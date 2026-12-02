@@ -15,6 +15,7 @@ public class TicketEditor(BackService back, TableModelRegistry registry, ModelRe
 
     public event Action<CommandCompletion>? Completed;
     private long _readNumber;
+    private readonly SemaphoreSlim _refresh = new(1, 1);
 
     public async Task<Guid?> CreateAsync(Guid itSystemId, bool add, CancellationToken ct)
     {
@@ -24,6 +25,7 @@ public class TicketEditor(BackService back, TableModelRegistry registry, ModelRe
 
     private async Task<TicketSnapshot> ReadAsync(Guid id, CancellationToken ct)
     {
+        var session = Session;
         try
         {
             for (var attempt = 0; attempt < 2; attempt++)
@@ -32,13 +34,16 @@ public class TicketEditor(BackService back, TableModelRegistry registry, ModelRe
         }
         catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Forbidden)
         {
-            if (Session is { } session && session.Id == id && !ct.IsCancellationRequested)
-            {
-                Session = null;
-                session.RevokeAccess();
-            }
+            if (session?.Id == id) Revoke(session, ct);
             throw;
         }
+    }
+
+    private void Revoke(TicketSession session, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested || !ReferenceEquals(Session, session)) return;
+        Session = null;
+        session.RevokeAccess();
     }
 
     private async Task<TicketSnapshot?> ReadSnapshotAsync(Guid id, CancellationToken ct)
@@ -65,8 +70,47 @@ public class TicketEditor(BackService back, TableModelRegistry registry, ModelRe
 
     public async Task RefreshAsync(TicketSession session, CancellationToken ct)
     {
-        var snapshot = await ReadAsync(session.Id, ct);
-        if (!ct.IsCancellationRequested && ReferenceEquals(Session, session)) session.Update(snapshot);
+        await _refresh.WaitAsync(ct);
+        try
+        {
+            if (!ReferenceEquals(Session, session)) return;
+            if (await RefreshActionsAsync(session, ct)) return;
+            var snapshot = await ReadAsync(session.Id, ct);
+            if (!ct.IsCancellationRequested && ReferenceEquals(Session, session)) session.Update(snapshot);
+        }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            Revoke(session, ct);
+            throw;
+        }
+        finally { _refresh.Release(); }
+    }
+
+    private async Task<bool> RefreshActionsAsync(TicketSession session, CancellationToken ct)
+    {
+        var after = session.Sequence;
+        long? head = null;
+        List<StoredAction> pending = [];
+        do
+        {
+            var start = after;
+            var page = await back.GetTicketActions(session.Id, after, ct, includeRequirements: true);
+            ct.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(Session, session)) return true;
+            if (!session.MatchesHistory(page)) return false;
+            head ??= page.HeadSequence;
+            if (page.HeadSequence < head || head < after) return false;
+            foreach (var action in page.Actions)
+            {
+                if (action.Sequence > head) break;
+                if (action.TicketId != session.Id || action.SchemaVersion != 1 || action.Sequence != after + 1) return false;
+                pending.Add(action);
+                after = action.Sequence;
+            }
+            if (after < head && (after == start || !page.HasMore)) return false;
+        } while (after < head);
+        session.AppendActions(pending);
+        return true;
     }
 
     public async Task<TicketSession> OpenAsync(Guid itSystemId, Guid id, CancellationToken ct)
@@ -190,7 +234,9 @@ public class TicketEditor(BackService back, TableModelRegistry registry, ModelRe
             return new(TransportStatus.Rejected, message);
         }
         if (action?.ActionId != envelope.ActionId || action.TicketId != session.Id) return new(TransportStatus.Unknown, "Не удалось сопоставить подтверждение с командой.");
-        session.Update(await ReadAsync(session.Id, ct));
+        if (!session.Actions.Any(a => a.ActionId == envelope.ActionId)) await RefreshAsync(session, ct);
+        if (!ReferenceEquals(Session, session) || !session.Actions.Any(a => a.ActionId == envelope.ActionId))
+            return new(TransportStatus.Unknown, "Изменение ещё не найдено в истории заявки.");
         Completed?.Invoke(new(envelope.ActionId, CompletionStatus.Confirmed));
         return new(TransportStatus.Accepted);
     }
@@ -198,8 +244,13 @@ public class TicketEditor(BackService back, TableModelRegistry registry, ModelRe
     public async Task<CommandCompletion?> GetOutcomeAsync(CommandEnvelope envelope, CancellationToken ct)
     {
         if (envelope.Context.TicketId is not Guid id) return null;
+        if (Session is { } session && session.Id == id)
+        {
+            await RefreshAsync(session, ct);
+            return ReferenceEquals(Session, session) && session.Actions.Any(a => a.ActionId == envelope.ActionId)
+                ? new(envelope.ActionId, CompletionStatus.Confirmed) : null;
+        }
         var snapshot = await ReadAsync(id, ct);
-        if (Session?.Id == id) Session.Update(snapshot);
         return snapshot.Actions.Any(a => a.ActionId == envelope.ActionId) ? new(envelope.ActionId, CompletionStatus.Confirmed) : null;
     }
 }

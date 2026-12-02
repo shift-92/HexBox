@@ -16,8 +16,13 @@ public sealed class EditorStateDiffer(ModelRegistry registry)
     {
         foreach (var key in original.Entities.Keys)
             if (!current.Entities.ContainsKey(key)) throw new ChangeValidationException($"Отсутствует исходная строка {key}; используйте логическое удаление.");
+        return CompareRows(original, current.Entities.Values, allowSchemaDrift);
+    }
+
+    internal IReadOnlyList<EntityDifference> CompareRows(EditorState original, IEnumerable<TicketEntityState> rows, bool allowSchemaDrift = false)
+    {
         var result = new List<EntityDifference>();
-        foreach (var row in current.Entities.Values)
+        foreach (var row in rows)
         {
             if (!original.Entities.TryGetValue(row.Key, out var before))
             {

@@ -33,12 +33,13 @@ public static class ChangeJson
 public static class StateJson
 {
     public static string Serialize(EditorState state) => JsonSerializer.Serialize(state.Entities.Values.OrderBy(x => x.Key.Type).ThenBy(x => x.Key.Id).ToArray(), ChangeJson.Options);
-    public static EditorState Deserialize(string json) => FromRows(JsonSerializer.Deserialize<List<TicketEntityState>>(json, ChangeJson.Options) ?? throw new ChangeValidationException("Empty state."));
-    public static EditorState FromRows(IEnumerable<TicketEntityState> rows)
+    public static EditorState Deserialize(string json) => IndexRows(JsonSerializer.Deserialize<List<TicketEntityState>>(json, ChangeJson.Options) ?? throw new ChangeValidationException("Empty state."));
+    public static EditorState FromRows(IEnumerable<TicketEntityState> rows) => IndexRows(rows.Select(row => row.Copy()));
+    private static EditorState IndexRows(IEnumerable<TicketEntityState> rows)
     {
         var state = new EditorState();
         foreach (var row in rows)
-            if (!state.Entities.TryAdd(row.Key, row.Copy())) throw new ChangeValidationException($"Duplicate entity {row.Key}.");
+            if (!state.Entities.TryAdd(row.Key, row)) throw new ChangeValidationException($"Duplicate entity {row.Key}.");
         return state;
     }
 }
@@ -61,7 +62,8 @@ public sealed record StoredAction(int SchemaVersion, Guid ActionId, Guid TicketI
 public sealed record PlannedChange(List<PatchOperation> Operations, List<DeletionGroup> DeletionGroups);
 public sealed record ApplyResult(EditorState State, List<PatchOperation> InverseOperations);
 public sealed record SessionInfoDto(Guid SessionId, long LastSequence, bool IsCompleted, List<TicketEntityState> OriginalRows);
-public sealed record HistoryPageDto(long HeadSequence, List<StoredAction> Actions, bool HasMore, string? AccessVersion = null);
+public sealed record HistoryPageDto(long HeadSequence, List<StoredAction> Actions, bool HasMore, string? AccessVersion = null,
+    int? StatusRevision = null, Dictionary<string, string[]>? RequiredFields = null);
 public sealed record ChangeErrorDto(string Code, string Message, long? ActualSequence = null);
 public sealed record TicketStatusDto(DateTime DateTimeUtc, EnumTicketStatus Status, Guid? RoleId, Guid? UserId, string? Comment, long SequenceId);
 public sealed record TicketInfoDto(Guid TicketId, Guid MainObjectKey, int LastSequence, EnumTicketStatus Status, TicketStatusDto[] Statuses, List<TicketEntityState> OriginalRows, List<TicketEntityState> CurrentRows, Dictionary<string, string[]>? ReadableFields = null, string? AccessVersion = null, Dictionary<string, string[]>? RequiredFields = null);

@@ -147,17 +147,19 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
         var current = row.CurrentJson == row.OriginalJson ? original : access.Rows(StateJson.Deserialize(row.CurrentJson));
 
         var required = await RequiredFieldsAsync(db, row, ct);
-        var visible = required.Select(pair => (pair.Key, Fields: pair.Value.Where(field => CanReadRequirement(access, pair.Key, field)).ToArray()))
-            .Where(pair => pair.Fields.Length > 0).ToDictionary(pair => pair.Key, pair => pair.Fields);
+        var visible = VisibleRequirements(required, access);
         return Ok(new TicketInfoDto(row.Id, row.MainObjectKey, row.LastSequence, row.Status, [.. row.Statuses.Select(x => new TicketStatusDto(x.DateTimeUtc, x.Status, x.RoleId, x.UserId, x.Comment, x.SequenceId))], original, current, access.ReadableFields, access.Version, visible));
     }
 
-    private async Task<Dictionary<string, string[]>> RequiredFieldsAsync(DataContext db, Common.Models.Ticket.Ticket ticket, CancellationToken ct)
+    private Task<Dictionary<string, string[]>> RequiredFieldsAsync(DataContext db, Common.Models.Ticket.Ticket ticket, CancellationToken ct) =>
+        RequiredFieldsAsync(db, ticket.Status, ticket.Statuses.MaxBy(s => (s.DateTimeUtc, s.SequenceId))?.RoleId, ct);
+
+    private async Task<Dictionary<string, string[]>> RequiredFieldsAsync(DataContext db, EnumTicketStatus status, Guid? assignedRole, CancellationToken ct)
     {
-        Guid? roleId = ticket.Status switch
+        Guid? roleId = status switch
         {
             EnumTicketStatus.Project => EnumRole.ManagerItSystem.ToGuid(),
-            EnumTicketStatus.Open or EnumTicketStatus.InWork => ticket.Statuses.MaxBy(s => (s.DateTimeUtc, s.SequenceId))?.RoleId,
+            EnumTicketStatus.Open or EnumTicketStatus.InWork => assignedRole,
             _ => null
         };
         if (roleId is null) return [];
@@ -165,6 +167,10 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
             .Select(a => a.Access).ToListAsync(ct);
         return TicketRequiredFields.ForRole(registry, grants);
     }
+
+    private static Dictionary<string, string[]> VisibleRequirements(Dictionary<string, string[]> required, TicketReadAccess access) =>
+        required.Select(pair => (pair.Key, Fields: pair.Value.Where(field => CanReadRequirement(access, pair.Key, field)).ToArray()))
+            .Where(pair => pair.Fields.Length > 0).ToDictionary(pair => pair.Key, pair => pair.Fields);
 
     private static bool CanReadRequirement(TicketReadAccess access, string type, string field)
     {
@@ -178,7 +184,7 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
     /// История после указанной версии
     /// </summary>
     [HttpGet("{ticketId:guid}/actions")]
-    public async Task<ActionResult<HistoryPageDto>> GetActions(Guid ticketId, [FromQuery] long afterSequence = 0, [FromQuery] int take = 200, CancellationToken ct = default)
+    public async Task<ActionResult<HistoryPageDto>> GetActions(Guid ticketId, [FromQuery] long afterSequence = 0, [FromQuery] int take = 200, CancellationToken ct = default, [FromQuery] bool includeRequirements = false)
     {
         var userId = HttpContext.Request.Headers.TryGetValue("cmdb-user-id", out var user) && Guid.TryParse(user.ToString(), out var u) ? u : throw new Exception("Не указан 'cmdb-user-id'.");
 
@@ -186,7 +192,10 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
 
         if (afterSequence < 0 || take is < 1 or > 1000) return BadRequest("Некорректные параметры страницы.");
 
-        var ticket = await db.Set<Common.Models.Ticket.Ticket>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == ticketId, ct);
+        var ticket = await db.Set<Common.Models.Ticket.Ticket>().Where(x => x.Id == ticketId)
+            .Select(x => new { x.MainObjectKey, x.LastSequence, x.Status, StatusRevision = x.Statuses.Count,
+                RoleId = x.Statuses.OrderByDescending(s => s.DateTimeUtc).ThenByDescending(s => s.SequenceId).Select(s => s.RoleId).FirstOrDefault() })
+            .SingleOrDefaultAsync(ct);
 
         if (ticket is null) return NotFound();
         var access = await ReadAccessAsync(db, userId, ticket.MainObjectKey, ct);
@@ -202,11 +211,12 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
         var actions = jsonRows.Select(DeserializeAction).Select(access.Action).ToList();
 
         var lastReturned = actions.Count == 0 ? afterSequence : actions[^1].Sequence;
+        var required = includeRequirements ? VisibleRequirements(await RequiredFieldsAsync(db, ticket.Status, ticket.RoleId, ct), access) : null;
 
         return Ok(new HistoryPageDto(
             HeadSequence: head,
             Actions: actions,
-            HasMore: lastReturned < head, AccessVersion: access.Version));
+            HasMore: lastReturned < head, AccessVersion: access.Version, StatusRevision: ticket.StatusRevision, RequiredFields: required));
     }
 
     /// <summary>
@@ -244,13 +254,8 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
         var key = new EntityKey(SystemModel.OBJECT_TYPE, systemId);
         return await SubmitCore(ticketId, new ChangeCommand
         {
-            TicketId = ticketId,
-            ActionId = change.ActionId,
-            Entity = key,
-            ExpectedSequence = change.ExpectedSequence,
-            Kind = "patch",
-            Title = "Изменение архитектурной схемы",
-            Operations = [Patch.Set(key, nameof(SystemModel.Schema), name)]
+            TicketId = ticketId, ActionId = change.ActionId, Entity = key, ExpectedSequence = change.ExpectedSequence,
+            Kind = "patch", Title = "Изменение архитектурной схемы", Operations = [Patch.Set(key, nameof(SystemModel.Schema), name)]
         }, change);
     }
 

@@ -101,7 +101,7 @@ public static class ScalarValues
                 DeferredRuleIp.Supports(model.Name, p.Name)) return DeferredRuleIp.Host(value);
             if (value.ValueKind == JsonValueKind.Undefined) throw new JsonException("Неопределённый JSON.");
             if (value.ValueKind == JsonValueKind.Null && p.PropertyType.IsValueType && Nullable.GetUnderlyingType(p.PropertyType) is null) throw new JsonException("Значение null не допускается.");
-            return JsonSerializer.Deserialize(value.GetRawText(), p.PropertyType, ChangeJson.Options);
+            return value.Deserialize(p.PropertyType, ChangeJson.Options);
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException or FormatException)
         {

@@ -77,21 +77,22 @@ public sealed class ChangePresenter(ModelRegistry registry, ChangePresentationOp
 }
 public sealed class ChangeViewBuilder(HistoryEngine engine, EditorStateDiffer differ, ChangePresenter presenter)
 {
-    public IReadOnlyList<ChangeLogEntry> BuildLog(EditorState original, IReadOnlyList<StoredAction> history)
+    public IReadOnlyList<ChangeLogEntry> BuildLog(EditorState original, IReadOnlyList<StoredAction> history) =>
+        history.Count == 0 ? [] : ReplayCommitted(original, history).Log;
+
+    // Журнал уже зафиксирован сервером. Копируем только изменяемые строки, остальные доступны для подписей ссылок.
+    public (EditorState Current, IReadOnlyList<ChangeLogEntry> Log, IReadOnlySet<EntityKey> Changed) ReplayCommitted(EditorState original, IReadOnlyList<StoredAction> history)
     {
-        if (history.Count == 0) return [];
-        var current = original.Copy();
+        var changed = history.SelectMany(action => action.Operations).Select(op => Patch.Parse(op.Path).Key).ToHashSet();
+        var display = new EditorState();
+        foreach (var (key, row) in original.Entities)
+            display.Entities.Add(key, changed.Contains(key) ? row.Copy() : row);
         var log = new List<ChangeLogEntry>();
         foreach (var action in history.OrderBy(x => x.Sequence))
         {
-            var next = engine.Apply(current, action.Operations);
-            var display = current.Copy();
             // Ссылка может указывать на строку, добавленную следующей операцией того же действия.
             foreach (var addition in action.Operations.Where(op => op.Op == "add"))
-            {
-                var row = addition.Value.Deserialize<TicketEntityState>(ChangeJson.Options)!;
-                display.Entities.Add(row.Key, row);
-            }
+                engine.ApplyOne(display, addition);
             var details = new List<ChangeDetail>();
             foreach (var op in action.Operations)
             {
@@ -111,23 +112,23 @@ public sealed class ChangeViewBuilder(HistoryEngine engine, EditorStateDiffer di
                 {
                     var deleted = op.Value.GetBoolean();
                     details.Add(new(deleted ? ChangeDetailKind.Deleted : ChangeDetailKind.Restored, key, presenter.TypeTitle(key.Type), title, null, "Состояние", entity.IsDeleted ? "Удалён" : "Активен", deleted ? "Удалён" : "Активен"));
-                    entity.IsDeleted = deleted;
                 }
                 else
                 {
                     var property = path.Property!;
                     details.Add(new(ChangeDetailKind.PropertyChanged, key, presenter.TypeTitle(key.Type), title, property, presenter.PropertyTitle(key.Type, property), presenter.Value(key, property, entity.Properties[property], display), presenter.Value(key, property, op.Value, display)));
-                    entity.Properties[property] = op.Value.Clone();
                 }
+                engine.ApplyOne(display, op);
             }
             log.Add(new(action.Sequence, action.ActionId, action.CreatedAt, action.UserId, action.Title, details) { UserName = presenter.UserName(action.UserId) });
-            current = next.State;
         }
-        return log;
+        return (display, log, changed);
     }
-    public IReadOnlyList<WorkItem> BuildWork(EditorState original, EditorState current)
+    public IReadOnlyList<WorkItem> BuildWork(EditorState original, EditorState current, IEnumerable<EntityKey>? candidates = null)
     {
-        return [.. differ.Compare(original, current).Select(change =>
+        var differences = candidates is null ? differ.Compare(original, current) :
+            differ.CompareRows(original, candidates.Select(key => current.Entities[key]));
+        return [.. differences.Select(change =>
         {
             var kind = change.Kind switch { EntityChangeKind.Added => WorkItemKind.Create, EntityChangeKind.Modified => WorkItemKind.Modify, _ => WorkItemKind.Remove };
             var fields = new List<WorkFieldChange>();

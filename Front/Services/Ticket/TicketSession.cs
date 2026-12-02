@@ -32,6 +32,8 @@ public sealed class TicketSession
     public EnumTicketStatus Status { get; private set; }
 
     private int _statusRevision = -1;
+    internal bool MatchesHistory(HistoryPageDto page) => page.AccessVersion == AccessVersion && page.StatusRevision == _statusRevision &&
+        page.RequiredFields is { } required && _requiredFields.SetEquals(required.SelectMany(pair => pair.Value.Select(field => (pair.Key, field))));
     private long _lastRead;
 
     public Guid ItSystemId { get; }
@@ -57,6 +59,7 @@ public sealed class TicketSession
 
     private Dictionary<CellKey, CellDifference> _collectionChanges = [];
     private HashSet<(string Type, string Field)> _requiredFields = [];
+    private Dictionary<string, string[]> _requirements = [];
     private HashSet<CellKey> _missingFields = [];
 
     private readonly ModelRegistry _fullSchema;
@@ -180,6 +183,7 @@ public sealed class TicketSession
         foreach (var type in _rows.Keys.ToArray()) _rows[type] = [];
         _collectionChanges.Clear();
         _requiredFields.Clear();
+        _requirements = [];
         _missingFields.Clear();
         foreach (var keys in _deleted.Values) keys.Clear();
         Actions = [];
@@ -217,29 +221,23 @@ public sealed class TicketSession
         var previousStatuses = Statuses;
         var initialLoad = _statusRevision < 0;
         var current = StateJson.FromRows(snapshot.CurrentRows);
-        _requiredFields = requiredFields;
-        _missingFields = TicketRequiredFields.Missing(Schema, current, required, snapshot.CurrentStatus)
-            .Select(cell => new CellKey(new(cell.Entity.Type, cell.Entity.Id), cell.Field)).ToHashSet();
         var original = StateJson.FromRows(snapshot.OriginalRows);
-        var rows = Materialize(snapshot.CurrentRows);
-        var deleted = _registry.All.ToDictionary(m => m.Type, m => snapshot.CurrentRows.Where(r => r.Key.Type == m.ObjectType && r.IsDeleted).Select(r => r.Key.Id).ToHashSet());
 
         var work = snapshot.LastSequence == 0 ? [] : _views.BuildWork(original, current);
         // История заявки дописывается. При сохранении не воспроизводим повторно весь журнал.
         var extendsHistory = !accessChanged && Actions.Count <= snapshot.Actions.Length && Actions.Select(a => a.ActionId).SequenceEqual(snapshot.Actions.Take(Actions.Count).Select(a => a.ActionId));
         var log = extendsHistory && Actions.Count > 0 ? [.. Log, .. _views.BuildLog(_current, snapshot.Actions[Actions.Count..])] : _views.BuildLog(original, snapshot.Actions);
-        var collections = CollectionChanges(original, current, work);
-        (Work, Log, Actions, _collectionChanges) = (work, log.Where(entry => entry.Details.Count > 0).ToArray(), snapshot.Actions, collections);
-        (_rows, _deleted, _original, _current, Sequence) = (rows, deleted, original, current, snapshot.LastSequence);
-        _hostOptions = BuildHostOptions();
+        UpdateRows(original, current, work, required, snapshot.CurrentStatus);
+        _requiredFields = requiredFields;
+        _requirements = required;
+        (Log, Actions, Sequence) = (log.Where(entry => entry.Details.Count > 0).ToArray(), snapshot.Actions, snapshot.LastSequence);
         _originalRows = null;
         (Status, _statusRevision) = (snapshot.CurrentStatus, snapshot.StatusRevision);
         Statuses = snapshot.Statuses.OrderBy(s => s.DateTimeUtc).ThenBy(s => s.SequenceId).ToArray();
         if (accessChanged) EventLog.Clear();
         if (!initialLoad)
         {
-            var actions = Log.Where(entry => entry.Sequence > previousSequence)
-                .Select(entry => new TableNotice(entry.CreatedAt, $"{(entry.UserId == Data.Context.UserId ? "Вы" : entry.UserName)} · {entry.Title}", false, entry.ActionId));
+            var actions = ActionNotices(Log.Where(entry => entry.Sequence > previousSequence));
             var statuses = Statuses.ExceptBy(previousStatuses.Select(status => status.SequenceId), status => status.SequenceId)
                 .Select(status => new TableNotice(DateTime.SpecifyKind(status.DateTimeUtc, DateTimeKind.Utc), $"Статус заявки — {Helper.GetStatus(status.Status)}", false));
             EventLog.AddRange(actions.Concat(statuses).OrderBy(notice => notice.Time));
@@ -247,26 +245,69 @@ public sealed class TicketSession
         Data.PublishInvalidation(new(_registry.All.Select(x => x.ObjectType).ToHashSet(), Sequence));
     }
 
+    internal void AppendActions(IReadOnlyList<StoredAction> actions)
+    {
+        if (actions.Count == 0) return;
+        var (current, log, changed) = _views.ReplayCommitted(_current, actions);
+        if (changed.Count > 0)
+        {
+            var candidates = Work.Select(item => item.Entity).Union(changed);
+            var work = _views.BuildWork(_original, current, candidates);
+            UpdateRows(_original, current, work, _requirements, Status, changed);
+        }
+        var visible = log.Where(entry => entry.Details.Count > 0).ToArray();
+        Actions = [.. Actions, .. actions];
+        Log = [.. Log, .. visible];
+        Sequence = actions[^1].Sequence;
+        EventLog.AddRange(ActionNotices(visible));
+        Data.PublishInvalidation(new(changed.Select(key => key.Type).ToHashSet(), Sequence));
+    }
+
+    private IEnumerable<TableNotice> ActionNotices(IEnumerable<ChangeLogEntry> log) => log.Select(entry =>
+        new TableNotice(entry.CreatedAt, $"{(entry.UserId == Data.Context.UserId ? "Вы" : entry.UserName)} · {entry.Title}", false, entry.ActionId));
+
+    private void UpdateRows(EditorState original, EditorState current, IReadOnlyList<WorkItem> work, Dictionary<string, string[]> required,
+        EnumTicketStatus status, IReadOnlySet<EntityKey>? changed = null)
+    {
+        var missing = TicketRequiredFields.Missing(Schema, current, required, status)
+            .Select(cell => new CellKey(new(cell.Entity.Type, cell.Entity.Id), cell.Field)).ToHashSet();
+        var collections = CollectionChanges(original, current, work);
+        var deletedByType = current.Entities.Values.Where(row => row.IsDeleted).ToLookup(row => row.Key.Type, row => row.Key.Id);
+        var deleted = _registry.All.ToDictionary(model => model.Type, model => deletedByType[model.ObjectType].ToHashSet());
+        var rows = Materialize(current, changed);
+        (_original, _current, _rows, _deleted) = (original, current, rows, deleted);
+        (Work, _collectionChanges, _missingFields) = (work, collections, missing);
+        _hostOptions = BuildHostOptions();
+    }
+
     internal void RefreshChangeLabels()
     {
         if (AccessRevoked || Actions.Count == 0) return;
-        Work = _views.BuildWork(_original, _current);
+        Work = _views.BuildWork(_original, _current, Work.Select(item => item.Entity));
         Log = _views.BuildLog(_original, Actions).Where(entry => entry.Details.Count > 0).ToArray();
     }
 
-    private Dictionary<Type, IReadOnlyList<object>> Materialize(IEnumerable<TicketEntityState> states)
+    private Dictionary<Type, IReadOnlyList<object>> Materialize(EditorState state, IReadOnlySet<EntityKey>? changed = null)
     {
+        IEnumerable<TicketEntityState> states = changed is null ? state.Entities.Values : changed.Select(key => state.Entities[key]);
         var byType = states.ToLookup(r => r.Key.Type);
-        var deletedRows = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        var rows = new Dictionary<Type, IReadOnlyList<object>>();
+        Dictionary<Type, IReadOnlyList<object>> rows = changed is null ? [] : new(_rows);
         foreach (var model in _registry.All)
-            rows[model.Type] = [.. byType[model.ObjectType].Select(r =>
+        {
+            if (changed is not null && !byType.Contains(model.ObjectType)) continue;
+            var updated = byType[model.ObjectType].Select(row => FlatMapper.MaterializeRow(model.Type, row, HostOptionId));
+            if (changed is null) rows[model.Type] = updated.ToArray();
+            else
             {
-                var row = FlatMapper.MaterializeRow(model.Type, r, HostOptionId);
-                if (r.IsDeleted) deletedRows.Add(row);
-                return (object)row;
-            })];
-        RowRelations.Rebuild(rows, child => !deletedRows.Contains(child));
+                var replacements = updated.ToDictionary(row => row.Id);
+                var merged = new List<object>(_rows[model.Type].Count);
+                foreach (var row in _rows[model.Type])
+                    merged.Add(replacements.Remove(((IModel)row).Id, out var replacement) ? replacement : row);
+                merged.AddRange(replacements.Values);
+                rows[model.Type] = merged;
+            }
+        }
+        RowRelations.Rebuild(rows, child => !state.Entities[new(((IModel)child).GetObjectType(), ((IModel)child).Id)].IsDeleted);
         return rows;
     }
 
@@ -291,7 +332,7 @@ public sealed class TicketSession
 
     private object? OriginalRow(EntityKey key)
     {
-        _originalRows ??= Materialize(_original.Entities.Values).SelectMany(group => group.Value.Select(row => KeyValuePair.Create(new EntityKey(_registry.Get(group.Key).ObjectType, ((IModel)row).Id), row))).ToDictionary();
+        _originalRows ??= Materialize(_original).SelectMany(group => group.Value.Select(row => KeyValuePair.Create(new EntityKey(_registry.Get(group.Key).ObjectType, ((IModel)row).Id), row))).ToDictionary();
         return _originalRows.GetValueOrDefault(key);
     }
 

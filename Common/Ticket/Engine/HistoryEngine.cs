@@ -39,7 +39,7 @@ public sealed class HistoryEngine(ModelRegistry registry)
         inverse.Reverse();
         return new(state, inverse);
     }
-    private PatchOperation ApplyOne(EditorState state, PatchOperation op)
+    internal PatchOperation ApplyOne(EditorState state, PatchOperation op)
     {
         var path = Patch.Parse(op.Path);
         var m = registry.Get(path.Key.Type);

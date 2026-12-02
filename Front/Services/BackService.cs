@@ -93,8 +93,8 @@ public class BackService(IHttpClientFactory httpClientFactory, CurrentUserServic
     public async Task<TicketInfoDto> GetTicket(Guid ticketId, CancellationToken ct = default)
         => JsonSerializer.Deserialize<TicketInfoDto>(await Return(HttpMethod.Get, $"ticket/{ticketId}", ct), ChangeJson.Options) ?? throw new InvalidOperationException("API вернул пустой ответ.");
 
-    public async Task<HistoryPageDto> GetTicketActions(Guid ticketId, long afterSequence, CancellationToken ct = default)
-        => JsonSerializer.Deserialize<HistoryPageDto>(await Return(HttpMethod.Get, $"ticket/{ticketId}/actions?afterSequence={afterSequence}&take=200", ct), ChangeJson.Options) ?? throw new InvalidOperationException("API вернул пустой ответ.");
+    public async Task<HistoryPageDto> GetTicketActions(Guid ticketId, long afterSequence, CancellationToken ct = default, bool includeRequirements = false)
+        => JsonSerializer.Deserialize<HistoryPageDto>(await Return(HttpMethod.Get, $"ticket/{ticketId}/actions?afterSequence={afterSequence}&take=200&includeRequirements={includeRequirements}", ct), ChangeJson.Options) ?? throw new InvalidOperationException("API вернул пустой ответ.");
 
     public async Task<StoredAction> SubmitTicketAction(ChangeCommand command, CancellationToken ct = default)
         => JsonSerializer.Deserialize<StoredAction>(await Return(HttpMethod.Post, $"ticket/{command.TicketId}/actions", command.JsonSerialize(), ct), ChangeJson.Options) ?? throw new InvalidOperationException("API вернул пустой ответ.");
