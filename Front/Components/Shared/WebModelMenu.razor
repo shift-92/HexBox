@@ -1,0 +1,61 @@
+﻿@foreach (var menuItem in MenuItems.Values.OrderBy(x => x.Order))
+{
+    @GetMenuItem(menuItem, menuItem.Divider)
+}
+
+@code {
+    [Parameter, EditorRequired] public required Dictionary<string, MenuItem> MenuItems { get; set; }
+
+    private RenderFragment GetMenuItem(MenuItem menuItem, MenuDivider divider) => @<text>
+        @if (divider == MenuDivider.Top)
+        {
+            <MudDivider Style="border-color: black;" />
+        }
+        @if (menuItem.Childs.Count > 0)
+        {
+            @GetChildMenu(menuItem)
+        }
+        else
+        {
+            @if (string.IsNullOrEmpty(menuItem.Href))
+            {
+                <MudMenuItem Label="@menuItem.Text" Icon="@menuItem.Icon()" Disabled="menuItem.Disabled" OnClick="menuItem.OnClick" AutoClose="menuItem.AutoClose" />
+            }
+            else
+            {
+                <MudMenuItem Label="@menuItem.Text" Icon="@menuItem.Icon()" Disabled="menuItem.Disabled" Href="@menuItem.Href" AutoClose="menuItem.AutoClose" />
+            }
+        }
+        @if (divider == MenuDivider.Bottom)
+        {
+            <MudDivider Style="border-color: black;" />
+        }
+    </text>;
+
+    private RenderFragment GetChildMenu(MenuItem menuItem) => @<MudMenu Dense Label="@menuItem.Text" StartIcon="@menuItem.Icon()" Disabled="menuItem.Disabled" Style="width: 100%;">
+        @foreach (var childItem in menuItem.Childs.Values.OrderBy(x => x.Order))
+        {
+            @GetMenuItem(childItem, childItem.Divider)
+        }
+    </MudMenu>;
+
+    public class MenuItem
+    {
+        public int Order { get; set; }
+        public Func<string?> Icon { get; set; } = () => null;
+        public string Text { get; set; } = string.Empty;
+        public Func<Task> OnClick { get; set; } = () => Task.CompletedTask;
+        public string? Href { get; set; }
+        public bool AutoClose { get; set; } = true;
+        public bool Disabled { get; set; }
+        public MenuDivider Divider { get; set; }
+        public Dictionary<string, MenuItem> Childs { get; set; } = [];
+    }
+
+    public enum MenuDivider
+    {
+        Non,
+        Top,
+        Bottom
+    }
+}

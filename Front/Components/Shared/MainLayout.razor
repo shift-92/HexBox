@@ -1,0 +1,561 @@
+﻿@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Sections
+@using Common.Models.Sys
+@implements IDisposable
+
+<MudThemeProvider @ref="_themeProvider"
+                  Theme="_layoutService.Theme"
+                  ObserveSystemDarkModeChange="@_layoutService.ObserveSystemDarkModeChange"
+                  IsDarkMode="@_layoutService.IsDarkMode"
+                  IsDarkModeChanged="@(dark => _layoutService.UpdateDarkModeState(dark))" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<PageTitle>CMDB</PageTitle>
+
+@if (_isRender)
+{
+    <MudLayout>
+        <style>
+            .cmdb-profile {
+                border-right: solid 1px var(--mud-palette-primary);
+                background-color: var(--mud-palette-background);
+                overflow-x: hidden;
+                transition: none !important;
+                padding-inline: 0 !important;
+            }
+
+            .cmdb-appbar {
+                transition: none !important;
+            }
+
+            .cmdb-body-content {
+                transition: none !important;
+            }
+
+            .cmdb-appbar-mascot {
+                background-image: url('img/mascot.png'), url('img/header_@($"{_layoutService.CurrentPaletteScheme.Replace("#", "")}").png');
+                background-position: center center, left center;
+                background-repeat: no-repeat, repeat-x;
+                background-size: contain, auto;
+            }
+
+            .cmdb-tooltip-content {
+                background-color: var(--mud-palette-background);
+                border-radius: 8px;
+                padding: 8px;
+                max-width: 400px;
+                box-shadow: 0 0 10px #000;
+                text-align: start;
+                word-wrap: break-word;
+            }
+
+            .zindex-2000 {
+                z-index: 2001 !important;
+            }
+        </style>
+        <MudAppBar Elevation="0" Dense Class="cmdb-appbar-mascot cmdb-appbar">
+            <SectionOutlet SectionId="@CatalogSearchSection" />
+        </MudAppBar>
+        @if (!_layoutService.CurrentNavMenu)
+        {
+            <div @onclick="() => _layoutService.SetNavMenu(!_layoutService.CurrentNavMenu)" class="d-flex align-center cursor-pointer" style="position: absolute; z-index: 1301; left: 0; top: 0;">
+                <MudIcon Icon="@Icons.Material.Filled.KeyboardDoubleArrowRight" Color="Color.Primary" />
+                <MudAvatar Size="Size.Large" Style="background-color: var(--mud-palette-background); border: solid 2px var(--mud-palette-primary);">
+                    @if (_currentUser.Photo.Length == 0)
+                    {
+                        @if (_layoutService.IsDarkMode)
+                        {
+                            <MudImage Src="img/avatar_dark.png" />
+                        }
+                        else
+                        {
+                            <MudImage Src="img/avatar_light.png" />
+                        }
+                    }
+                    else
+                    {
+                        <MudImage Src="@($"api/photo/{_currentUser.UserId}")" />
+                    }
+                </MudAvatar>
+            </div>
+        }
+
+        <MudDrawer Open="_layoutService.CurrentNavMenu" Anchor="Anchor.Start" Variant="DrawerVariant.Mini" Class="pa-2 cmdb-profile" Color="Color.Inherit" Elevation="0" Width="300px" MiniWidth="50px" Breakpoint="Breakpoint.Xs">
+            <div class="d-flex flex-column gap-1 align-center justify-end" style="height: 190px; overflow-y: auto; overflow-x: hidden;">
+                @{
+                    var roles = _currentUser.Roles().Select(x => x.Name).ToArray();
+                }
+                @if (_layoutService.CurrentNavMenu)
+                {
+                    <div @onclick="() => _layoutService.SetNavMenu(!_layoutService.CurrentNavMenu)" class="d-flex align-center justify-center cursor-pointer" style="height: 56px; width: 100%;">
+                        <MudIcon Icon="@Icons.Material.Filled.KeyboardDoubleArrowLeft" Color="Color.Primary" />
+                        <MudAvatar Size="Size.Large" Style="background-color: var(--mud-palette-background); border: solid 2px var(--mud-palette-primary);">
+                            @if (_currentUser.Photo.Length == 0)
+                            {
+                                @if (_layoutService.IsDarkMode)
+                                {
+                                    <MudImage Src="img/avatar_dark.png" />
+                                }
+                                else
+                                {
+                                    <MudImage Src="img/avatar_light.png" />
+                                }
+                            }
+                            else
+                            {
+                                <MudImage Src="@($"api/photo/{_currentUser.UserId}")" />
+                            }
+                        </MudAvatar>
+                    </div>
+                    <div class="d-flex gap-1">
+                        <MudText><b>@_currentUser.Name</b></MudText>
+                        <MudTooltip Color="Color.Inherit">
+                            <ChildContent>
+                                <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Logout" OnClick="TriggerLogout" />
+                            </ChildContent>
+                            <TooltipContent>
+                                <div class="cmdb-tooltip-content">
+                                    Выйти
+                                </div>
+                            </TooltipContent>
+                        </MudTooltip>
+                    </div>
+                    <div class="d-flex gap-2 flex-column align-center justify-center">
+                        <div class="d-flex gap-0 justify-center">
+                            @if (roles.Length > 0)
+                            {
+                                <MudTooltip Color="Color.Inherit">
+                                    <ChildContent>
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary">Роли: @(roles.Length)</MudChip>
+                                    </ChildContent>
+                                    <TooltipContent>
+                                        <div class="cmdb-tooltip-content">
+                                            @foreach (var role in roles)
+                                            {
+                                                <text>@role</text>
+                                                <br />
+                                            }
+                                        </div>
+                                    </TooltipContent>
+                                </MudTooltip>
+                            }
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div style="height: 56px;"></div>
+                    <MudTooltip Color="Color.Inherit" Placement="Placement.Right">
+                        <ChildContent>
+                            <MudButton DropShadow="false" Variant="Variant.Filled" Style="height: 36px; min-width: 36px; max-width: 36px;"><MudIcon Icon="@Icons.Material.Filled.Group" /></MudButton>
+                        </ChildContent>
+                        <TooltipContent>
+                            <div class="cmdb-tooltip-content">
+                                <text>Роли:</text>
+                                <br />
+                                @foreach (var role in roles)
+                                {
+                                    <text>@role</text>
+                                    <br />
+                                }
+                            </div>
+                        </TooltipContent>
+                    </MudTooltip>
+                }
+                @if (_layoutService.CurrentNavMenu)
+                {
+                    <div class="d-flex align-center justify-space-between gap-2 px-2" style="width: 100%;">
+                        <div>
+                            <MudText Align="Align.Start">Палитры</MudText>
+                            <div class="d-flex flex-wrap gap-1">
+                                @foreach (var schemeName in _layoutService.GetPaletteSchemeNames())
+                                {
+                                    <MudIconButton OnClick="() => _layoutService.SetPaletteScheme(schemeName)"
+                                                   Size="Size.Small"
+                                                   Icon="@Icons.Material.Filled.Square"
+                                                   Style="@($"color: {schemeName};")"
+                                                   Variant="Variant.Filled"
+                                                   Color="@(schemeName.Equals(_layoutService.CurrentPaletteScheme) ? Color.Primary : Color.Inherit)"
+                                                   DropShadow="false" />
+                                }
+                            </div>
+                        </div>
+                        <div>
+                            <MudText Align="Align.End">Темы</MudText>
+                            <div class="d-flex flex-wrap gap-1">
+                                @foreach (var mode in Enum.GetValues<LayoutService.DarkLightMode>())
+                                {
+                                    <MudTooltip Color="Color.Inherit">
+                                        <ChildContent>
+                                            <MudIconButton OnClick="async () => await _layoutService.ChangeDarkLightModeAsync(mode, await _themeProvider.GetSystemDarkModeAsync())"
+                                                           Size="Size.Small"
+                                                           Icon="@_layoutService.DarkLightModeButtonIcon(mode)"
+                                                           Variant="Variant.Filled"
+                                                           Color="@(mode.Equals(_layoutService.CurrentDarkLightMode) ? Color.Primary : Color.Inherit)"
+                                                           DropShadow="false" />
+                                        </ChildContent>
+                                        <TooltipContent>
+                                            <div class="cmdb-tooltip-content">
+                                                @_layoutService.DarkLightModeButtonText(mode)
+                                            </div>
+                                        </TooltipContent>
+                                    </MudTooltip>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div>
+                        <MudTooltip Color="Color.Inherit" Placement="Placement.Right">
+                            <ChildContent>
+                                <MudButton DropShadow="false" Variant="Variant.Filled" Style="height: 36px; min-width: 36px; max-width: 36px;" OnClick="() => _theme = !_theme"><MudIcon Icon="@_layoutService.DarkLightModeButtonIcon(_layoutService.CurrentDarkLightMode)" /></MudButton>
+                            </ChildContent>
+                            <TooltipContent>
+                                <div class="cmdb-tooltip-content">
+                                    Темы
+                                </div>
+                            </TooltipContent>
+                        </MudTooltip>
+                        <MudOverlay Visible="_theme" ZIndex="2000" OnClick="() => _theme = false" />
+                        <MudPopover Open="_theme"
+                                    Elevation="0"
+                                    AnchorOrigin="Origin.CenterRight"
+                                    TransformOrigin="Origin.CenterLeft"
+                                    Class="zindex-2000 pa-2">
+                            <MudText>Темы</MudText>
+                            <div class="d-flex flex-wrap gap-1">
+                                @foreach (var mode in Enum.GetValues<LayoutService.DarkLightMode>())
+                                {
+                                    <MudTooltip Color="Color.Inherit">
+                                        <ChildContent>
+                                            <MudIconButton OnClick="async () => await _layoutService.ChangeDarkLightModeAsync(mode, await _themeProvider.GetSystemDarkModeAsync())"
+                                                           Size="Size.Small"
+                                                           Icon="@_layoutService.DarkLightModeButtonIcon(mode)"
+                                                           Variant="Variant.Filled"
+                                                           Color="@(mode.Equals(_layoutService.CurrentDarkLightMode) ? Color.Primary : Color.Inherit)"
+                                                           DropShadow="false" />
+                                        </ChildContent>
+                                        <TooltipContent>
+                                            <div class="cmdb-tooltip-content">
+                                                @_layoutService.DarkLightModeButtonText(mode)
+                                            </div>
+                                        </TooltipContent>
+                                    </MudTooltip>
+                                }
+                            </div>
+                        </MudPopover>
+                    </div>
+                    <div>
+                        <MudTooltip Color="Color.Inherit" Placement="Placement.Right">
+                            <ChildContent>
+                                <MudButton DropShadow="false" Variant="Variant.Filled" Style="@($"height: 36px; min-width: 36px; max-width: 36px; color: {_layoutService.CurrentPaletteScheme};")" OnClick="() => _palette = !_palette"><MudIcon Icon="@Icons.Material.Filled.ColorLens" /></MudButton>
+                            </ChildContent>
+                            <TooltipContent>
+                                <div class="cmdb-tooltip-content">
+                                    Палитры
+                                </div>
+                            </TooltipContent>
+                        </MudTooltip>
+                        <MudOverlay Visible="_palette" ZIndex="2000" OnClick="() => _palette = false" />
+                        <MudPopover Open="_palette"
+                                    Elevation="0"
+                                    AnchorOrigin="Origin.CenterRight"
+                                    TransformOrigin="Origin.CenterLeft"
+                                    Class="zindex-2000 pa-2">
+                            <MudText>Палитры</MudText>
+                            <div class="d-flex flex-wrap gap-1">
+                                @foreach (var schemeName in _layoutService.GetPaletteSchemeNames())
+                                {
+                                    <MudIconButton OnClick="() => _layoutService.SetPaletteScheme(schemeName)"
+                                                   Size="Size.Small"
+                                                   Icon="@Icons.Material.Filled.Square"
+                                                   Style="@($"color: {schemeName};")"
+                                                   Variant="Variant.Filled"
+                                                   Color="@(schemeName.Equals(_layoutService.CurrentPaletteScheme) ? Color.Primary : Color.Inherit)"
+                                                   DropShadow="false" />
+                                }
+                            </div>
+                        </MudPopover>
+                    </div>
+                }
+            </div>
+
+            <MudDivider Class="my-2" />
+                        <div class="d-flex flex-column gap-1 justify-start align-center" style="height: calc(100vh - 190px - 52px - 16px); overflow-y: auto; overflow-x: hidden;">
+                @foreach (var item in _currentUser.MenuItems)
+                {
+                    var uri = new Uri(_currentUser.Url);
+                    var color = item.Childs.Any(x => x.Href.Equals(uri.LocalPath, StringComparison.OrdinalIgnoreCase)) ? Color.Primary : Color.Default;
+                    var isOne = item.Childs.Count == 1;
+                    @if (_layoutService.CurrentNavMenu)
+                    {
+                        if (isOne)
+                        {
+                            <MudButton DropShadow="false" Variant="Variant.Filled" Color="color" Class="d-flex justify-start" Style="min-height: 36px; min-width: 290px;" Href="@item.Childs.First().Href">
+                                <div class="d-flex justify-start gap-2">
+                                    <MudIcon Icon="@item.Icon" />
+                                    <MudText Style="white-space: nowrap;">@item.Name</MudText>
+                                </div>
+                            </MudButton>
+                        }
+                        else
+                        {
+                            <MudButton DropShadow="false" Variant="Variant.Filled" Color="color" Class="d-flex justify-start" Style="min-height: 36px; min-width: 290px;" OnClick="@(() => OpenMenu(item.Name))">
+                                <div class="d-flex justify-start gap-2">
+                                    <MudIcon Icon="@item.Icon" />
+                                    <MudText Style="white-space: nowrap;">@item.Name</MudText>
+                                </div>
+                            </MudButton>
+                        }
+                    }
+                    else
+                    {
+                        if (isOne)
+                        {
+                            <MudTooltip Color="Color.Inherit" Placement="Placement.Right" Arrow>
+                                <ChildContent>
+                                    <MudButton DropShadow="false" Variant="Variant.Filled" Color="color" Style="height: 36px; min-width: 36px; max-width: 36px;" Href="@item.Childs.First().Href"><MudIcon Icon="@item.Icon" /></MudButton>
+                                </ChildContent>
+                                <TooltipContent>
+                                    <div class="cmdb-tooltip-content">
+                                        @item.Name
+                                    </div>
+                                </TooltipContent>
+                            </MudTooltip>
+                        }
+                        else
+                        {
+                            <MudTooltip Color="Color.Inherit" Placement="Placement.Right" Arrow>
+                                <ChildContent>
+                                    <MudButton DropShadow="false" Variant="Variant.Filled" Color="color" Style="height: 36px; min-width: 36px; max-width: 36px;" OnClick="@(() => OpenMenu(item.Name))"><MudIcon Icon="@item.Icon" /></MudButton>
+                                </ChildContent>
+                                <TooltipContent>
+                                    <div class="cmdb-tooltip-content">
+                                        @item.Name
+                                    </div>
+                                </TooltipContent>
+                            </MudTooltip>
+                        }
+                    }
+                    @if (!isOne && _typeMenu == item.Name)
+                    {
+                        @foreach (var child in item.Childs)
+                        {
+                            var childColor = child.Href.Equals(uri.LocalPath, StringComparison.OrdinalIgnoreCase) ? Color.Primary : Color.Default;
+                            @if (_layoutService.CurrentNavMenu)
+                            {
+                                <MudButton DropShadow="false" Size="Size.Small" Variant="Variant.Filled" Color="childColor" Class="ml-4 d-flex justify-start" Style="min-height: 22px; min-width: 270px;" Href="@child.Href" Disabled="@child.Disabled">
+                                    <div class="d-flex justify-start gap-2">
+                                        <MudIcon Size="Size.Small" Icon="@child.Icon" />
+                                        <MudText Typo="Typo.body2" Style="white-space: nowrap;">@child.Name</MudText>
+                                    </div>
+                                </MudButton>
+                            }
+                            else
+                            {
+                                <MudTooltip Color="Color.Inherit" Placement="Placement.Right" Arrow>
+                                    <ChildContent>
+                                        <MudButton DropShadow="false" Variant="Variant.Filled" Color="childColor" Class="ml-2" Style="height: 22px; min-width: 22px; max-width: 22px;" Href="@child.Href" Disabled="@child.Disabled"><MudIcon Size="Size.Small" Icon="@child.Icon" /></MudButton>
+                                    </ChildContent>
+                                    <TooltipContent>
+                                        <div class="cmdb-tooltip-content">
+                                            @child.Name
+                                        </div>
+                                    </TooltipContent>
+                                </MudTooltip>
+                            }
+                        }
+                    }
+                }
+            </div>
+
+            <MudDivider Class="my-2" />
+
+            <div class="d-flex flex-column gap-1 justify-end align-center" style="height: 52px; overflow-y: auto; overflow-x: hidden;">
+                @if (_layoutService.CurrentNavMenu)
+                {
+                    <MudButton DropShadow="false" Variant="Variant.Filled" Class="d-flex justify-start" Style="height: 22px; min-width: 290px;" OnClick="OpenDialogFeedback">
+                        <div class="d-flex justify-start gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.Feedback" Size="Size.Small" />
+                            <MudText Typo="Typo.body2" Style="white-space: nowrap;">Обратная связь</MudText>
+                        </div>
+                    </MudButton>
+                    <MudButton DropShadow="false" Variant="Variant.Filled" Class="d-flex justify-start" Style="height: 22px; min-width: 290px;" OnClick="OpenDialogVersion">
+                        <div class="d-flex justify-start gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" />
+                            <MudText Typo="Typo.body2" Style="white-space: nowrap;">Версия</MudText>
+                        </div>
+                    </MudButton>
+                }
+                else
+                {
+                    <MudTooltip Color="Color.Inherit" Placement="Placement.Right">
+                        <ChildContent>
+                            <MudButton DropShadow="false" Variant="Variant.Filled" Style="height: 22px; min-width: 22px; max-width: 22px;" OnClick="OpenDialogFeedback"><MudIcon Icon="@Icons.Material.Filled.Feedback" Size="Size.Small" /></MudButton>
+                        </ChildContent>
+                        <TooltipContent>
+                            <div class="cmdb-tooltip-content">
+                                Обратная связь
+                            </div>
+                        </TooltipContent>
+                    </MudTooltip>
+                    <MudTooltip Color="Color.Inherit" Placement="Placement.Right">
+                        <ChildContent>
+                            <MudButton DropShadow="false" Variant="Variant.Filled" Style="height: 22px; min-width: 22px; max-width: 22px;" OnClick="OpenDialogVersion"><MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" /></MudButton>
+                        </ChildContent>
+                        <TooltipContent>
+                            <div class="cmdb-tooltip-content">
+                                Версия
+                            </div>
+                        </TooltipContent>
+                    </MudTooltip>
+                }
+            </div>
+        </MudDrawer>
+        <MudMainContent Class="cmdb-body-content">
+            <div class="pa-4">
+                <ErrorBoundary @ref="_boundary">
+                    <ChildContent>
+                        @Body
+                    </ChildContent>
+                    <ErrorContent Context="ex">
+                        @if (ex is AggregateException aggEx)
+                        {
+                            <ErrorView ErrorText="@(aggEx.Flatten().InnerExceptions.FirstOrDefault()?.Message ?? ex.Message)" />
+                        }
+                        else
+                        {
+                            <ErrorView ErrorText="@ex.Message" />
+                        }
+                    </ErrorContent>
+                </ErrorBoundary>
+            </div>
+        </MudMainContent>
+    </MudLayout>
+}
+else
+{
+    <div class="temp-root"></div>
+    <script>
+        var paletteScheme = localStorage.getItem("PaletteScheme") ?? '#c7e0b8';
+        var darkLightColor = 'rgb(236,239,241)';
+        var darkLightTheme = localStorage.getItem("DarkLightTheme") ?? 0;
+        if (darkLightTheme == 2 || (darkLightTheme == 0 && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            darkLightColor = 'rgb(50,51,61)';
+        }
+        document.getElementsByClassName('temp-root')[0].innerHTML = '<style>:root{ --mud-palette-primary: ' + paletteScheme + '; --mud-palette-background: ' + darkLightColor + '; }</style>';
+    </script>
+    <Load />
+}
+
+        @code {
+    public static readonly object CatalogSearchSection = new();
+    [CascadingParameter] public Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+    [Inject] private LayoutService _layoutService { get; set; } = default!;
+    [Inject] private IDialogService _dialogService { get; set; } = default!;
+    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+    [Inject] private IHttpContextAccessor _httpContextAccessor { get; set; } = default!;
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private NavigationManager _navigation { get; set; } = default!;
+    [Inject] private WebDataService _webData { get; set; } = default!;
+    private ErrorBoundary? _boundary;
+    protected override void OnParametersSet() => _boundary?.Recover();
+    private bool _isRender;
+    private MudThemeProvider _themeProvider = default!;
+
+    private bool _theme, _palette;
+
+    private string _typeMenu = string.Empty;
+    private void OpenMenu(string type)
+    {
+        if (_typeMenu == type) _typeMenu = string.Empty;
+        else _typeMenu = type;
+    }
+
+    private async Task OpenDialogFeedback()
+    {
+        var parameters = new DialogParameters<DialogFeedBack>();
+        var dialog = await _dialogService.ShowAsync<DialogFeedBack>(FeedBack.OBJECT_NAME, parameters, Helper.DialogOptions);
+        await dialog.Result;
+    }
+
+    private async Task OpenDialogVersion()
+    {
+        var parameters = new DialogParameters<DialogVersion>();
+        var dialog = await _dialogService.ShowAsync<DialogVersion>("Версия", parameters, Helper.DialogOptions);
+        await dialog.Result;
+    }
+
+    protected override void OnInitialized()
+    {
+        _layoutService.StateHasChanged += OnStateHasChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _layoutService.UpdateDarkModeState(await _themeProvider.GetSystemDarkModeAsync());
+            await _layoutService.ApplyStartAsync();
+            await _themeProvider.WatchSystemDarkModeAsync(_layoutService.OnSystemModeChangedAsync);
+
+            while (WorkerService.Start == default) await Task.Delay(100);
+            _navigation.LocationChanged += HandleLocationChanged;
+            _webData.WebDataEvent += UpdateMenu;
+            if (AuthenticationStateTask != null)
+            {
+                await _currentUser.SetCurrentUser
+                (
+                    (await AuthenticationStateTask).User,
+                    _httpContextAccessor?.HttpContext?.Connection?.RemoteIpAddress?.MapToIPv4().ToString(),
+                    -(await _js.InvokeAsync<int>("timeZoneOffset")),
+                    _webData
+                );
+                _currentUser.SetUrl(_navigation.Uri);
+            }
+            var uri = new Uri(_currentUser.Url).GetLeftPart(UriPartial.Path);
+            _typeMenu = _currentUser.MenuItems.FirstOrDefault(x => x.Childs.Any(x => uri.EndsWith(x.Href, StringComparison.OrdinalIgnoreCase)))?.Name ?? string.Empty;
+            _isRender = true;
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task UpdateMenu(string type, Guid sessionId, Guid userId, EventHubService.Operation Operation, string? message)
+    {
+        if (RoleAccessPolicy.Events.Contains(type))
+        {
+            await _currentUser.SetMenu(_webData);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _currentUser.SetUrl(e.Location);
+        var uri = new Uri(_currentUser.Url);
+        _typeMenu = _currentUser.MenuItems.FirstOrDefault(x => x.Childs.Any(x => x.Href.Equals(uri.LocalPath, StringComparison.OrdinalIgnoreCase)))?.Name ?? string.Empty;
+        StateHasChanged();
+    }
+
+    private void OnStateHasChanged(object? sender, EventArgs e) => StateHasChanged();
+
+    public void Dispose()
+    {
+        _layoutService.StateHasChanged -= OnStateHasChanged;
+        _navigation.LocationChanged -= HandleLocationChanged;
+        _webData.WebDataEvent -= UpdateMenu;
+        _currentUser.Cts.Cancel();
+        _currentUser.Cts.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    private void TriggerLogout()
+    {
+        _navigation.NavigateTo($"/logout?redirectUri={_navigation.ToBaseRelativePath(_navigation.Uri)}", true);
+    }
+}

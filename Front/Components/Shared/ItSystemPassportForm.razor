@@ -1,0 +1,84 @@
+@using ItSystemModel = Common.Models.ItSystem.ItSystem
+@using Front.Models.Cmdb.ItSystem
+@using Front.UniversalTables.Components
+@using Front.UniversalTables.Models
+@using Front.UniversalTables.Services
+@inject DraftFactory Drafts
+@inject ISnackbar Snackbar
+
+@if (_form is { } form && form.Draft.Fields.Count > 0)
+{
+    <UniversalForm Session="form" Data="Data" Title="" ShowActions="@form.Draft.Fields.Any(f => !f.ReadOnly)"
+                   ShowDifferences="true" BusyChanged="SetSaving" Cancelled="Reset" Saved="Saved" />
+}
+else
+{
+    <MudText>Нет доступных полей паспорта.</MudText>
+}
+
+@code {
+    [Parameter, EditorRequired] public ITableDataSource Data { get; set; } = default!;
+    [Parameter] public Guid ItSystemId { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+
+    private FormSession? _form;
+    private bool _saving;
+
+    private ItSystemModel? CurrentRow => Data.Rows(typeof(ItSystemModel)).Cast<ItSystemModel>().SingleOrDefault(row => row.Id == ItSystemId);
+
+    protected override void OnParametersSet() => Refresh();
+
+    private void Refresh()
+    {
+        if (_saving) return;
+        var row = CurrentRow;
+        if (_form is null || row is null)
+        {
+            _form = CreateForm(row);
+            return;
+        }
+
+        // Снимок заявки обновляется и при изменениях на других вкладках.
+        // Заменяем только поля паспорта, для которых пришло новое значение.
+        var fields = _form.Draft.Fields;
+        if (!fields.Any(f => !Equals(f.OriginalValue, f.Column.Read(row)))) return;
+        var updated = CreateForm(row)!;
+        for (var i = 0; i < updated.Draft.Fields.Count; i++)
+        {
+            var next = updated.Draft.Fields[i];
+            var previous = fields.FirstOrDefault(f => f.Column.Id == next.Column.Id);
+            if (previous is null || previous.ReadOnly != next.ReadOnly) continue;
+            if (Equals(previous.OriginalValue, next.OriginalValue))
+                updated.Draft.Fields[i] = previous;
+            else if (previous.Error is not null || !Equals(previous.Value, previous.OriginalValue) && !Equals(previous.Value, next.Value))
+                Snackbar.Add($"Поле «{next.Column.Title}» изменилось в заявке. Загружено актуальное значение.", Severity.Warning);
+        }
+        _form = updated;
+    }
+
+    private FormSession? CreateForm(ItSystemModel? row)
+    {
+        if (row is null) return null;
+        var form = Drafts.Create(typeof(ItSystemModel), Data, ChangeKind.Edit, row, includeCollections: false);
+        if (ReadOnly || !Data.CanEdit(form.Draft.Root))
+        {
+            foreach (var field in form.Draft.Fields) field.ReadOnly = true;
+        }
+        return form;
+    }
+
+    private void SetSaving(bool saving)
+    {
+        _saving = saving;
+        if (!saving) Refresh();
+    }
+
+    private void Reset() => _form = CreateForm(CurrentRow);
+
+    private void Saved(DispatchResult result)
+    {
+        Reset();
+        Snackbar.Add(result.Status == DispatchStatus.NotChanged ? "Изменений нет." : "Изменения паспорта сохранены в заявке.",
+            Severity.Success);
+    }
+}

@@ -1,0 +1,218 @@
+@using DirectoryGroup = Common.Models.Group.Group
+@using IChildUser = Common.Interfaces.IChildUser
+@using Common.Models.Team
+@using DirectoryUser = Common.Models.User.User
+@using Common.Models.Vm
+@using Common.Models.Rule
+@using Front.Components.Shared
+@using Tree = Front.Components.Shared.TreeView<Front.UniversalTables.Components.DirectorySelection.Node>
+@implements IDisposable
+@inject IDirectorySync DirectorySync
+@inject ISnackbar Snackbar
+
+<div class="directory-selection">
+    @if (!ReadOnly)
+    {
+        <section @ondragover:preventDefault @ondrop="DropRemove">
+            <header>
+                <label>Каталог
+                    <input type="search" class="ut-input" placeholder="Поиск" @bind="_search" @bind:event="oninput" @bind:after="BuildTree" />
+                </label>
+                <small>Перетащите запись или дважды нажмите на неё.</small>
+            </header>
+            <div class="directory-scroll">
+                <TreeView T="Node" Items="_tree" UpdateTree="_revision" ItemHeight="32">
+                    <View>
+                        @if (context.Item.Option is { } option)
+                        {
+                            var enabled = CanAdd && option.Selectable && !_selectedIds.Contains(option.Id);
+                            <button type="button" class="directory-item" disabled="@(!enabled)" draggable="@(enabled ? "true" : "false")"
+                                    @ondragstart="() => StartDrag(option, true)" @ondragend="ClearDrag"
+                                    @ondblclick="() => Add(option)" @onkeydown="e => Activate(e, () => Add(option))">
+                                @option.Label
+                            </button>
+                        }
+                        else { <strong>@context.Item.Name</strong> }
+                    </View>
+                    <EmptyContent>Нет доступных значений</EmptyContent>
+                </TreeView>
+            </div>
+        </section>
+    }
+    <section @ondragover:preventDefault @ondrop="DropAdd">
+        <header>
+            <strong>@(Multiple ? "Выбранные значения" : "Выбранное значение")</strong>
+            @if (DirectorySync.CanSynchronize)
+            {
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Sync" Disabled="_syncing" OnClick="SynchronizeAsync">
+                    @(_syncing ? "Идёт синхронизация…" : IsUserDirectory ? "Обновить пользователей" : "Обновить группы")
+                </MudButton>
+            }
+        </header>
+        <div class="directory-scroll" aria-live="polite">
+            @if (Selected.Count == 0) { <span>Не выбрано</span> }
+            @foreach (var option in Selected)
+            {
+                if (ReadOnly || !CanRemove(option))
+                {
+                    <div class="directory-item">@option.Label</div>
+                }
+                else
+                {
+                    <button @key="option.Id" type="button" class="directory-item" draggable="true"
+                            @ondragstart="() => StartDrag(option, false)" @ondragend="ClearDrag"
+                            @ondblclick="() => Remove(option)" @onkeydown="e => Activate(e, () => Remove(option))">
+                        @option.Label
+                    </button>
+                }
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter] public bool Multiple { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public bool CanAdd { get; set; } = true;
+    [Parameter] public Func<ReferenceOption, bool> CanRemove { get; set; } = _ => true;
+    [Parameter, EditorRequired] public IReadOnlyList<ReferenceOption> Selected { get; set; } = [];
+    [Parameter] public IReadOnlyList<ReferenceOption> Options { get; set; } = [];
+    [Parameter] public Func<IReadOnlyList<ReferenceOption>>? LoadOptions { get; set; }
+    [Parameter, EditorRequired] public Type TargetType { get; set; } = default!;
+    [Parameter, EditorRequired] public ITableDataSource Data { get; set; } = default!;
+    [Parameter] public EventCallback<ReferenceOption> Added { get; set; }
+    [Parameter] public EventCallback<ReferenceOption> Removed { get; set; }
+
+    internal static bool Supports(Type? type) => type == typeof(DirectoryUser) || type == typeof(DirectoryGroup) || type == typeof(TeamGroup);
+    internal static ReferenceOption DisplayOption(ITableDataSource data, ReferenceOption option)
+    {
+        if (option.Item is not Common.Interfaces.Models.IModel item) return option;
+        var type = item.GetType();
+        bool CanRead(string field) => data.CanReadCollectionField(type, field);
+        string? UserLabel(DirectoryUser user)
+        {
+            var name = user.ReadableName(CanRead);
+            return CanRead(nameof(DirectoryUser.Login)) && !string.IsNullOrEmpty(user.Login) && name != user.Login ? $"{name} ({user.Login})" : name;
+        }
+        var label = data.CanReadCollectionItem(item) && data.CanReadReferenceType(type) ? item switch
+        {
+            DirectoryUser user => UserLabel(user),
+            DirectoryGroup group when CanRead(nameof(DirectoryGroup.Name)) => group.Name,
+            TeamGroup => option.Label,
+            _ => null
+        } : null;
+        return option with { Label = string.IsNullOrWhiteSpace(label) ? option.Id.ToString() : label };
+    }
+    internal static Type? MemberType(CollectionBinding? relation) =>
+        relation is null ? null :
+        (typeof(IChildUser).IsAssignableFrom(relation.ElementType) || relation.ElementType == typeof(VmOwner) || relation.ElementType == typeof(VmAdmin)) && relation.ForeignKey != nameof(IChildUser.UserId) ? typeof(DirectoryUser) :
+        relation.ElementType == typeof(RuleUserNet) && relation.ForeignKey != nameof(RuleUserNet.GroupId) ? typeof(DirectoryGroup) : null;
+
+    public sealed class Node
+    {
+        public string Name { get; init; } = "";
+        public ReferenceOption? Option { get; init; }
+    }
+
+    private List<Tree.TreeItem> _tree = [];
+    private HashSet<Guid> _selectedIds = [];
+    private int _revision;
+    private string _search = "";
+    private ReferenceOption? _drag;
+    private bool _fromTree;
+    private bool _syncing, _disposed;
+    private bool IsUserDirectory => TargetType == typeof(DirectoryUser);
+    private IReadOnlyList<ReferenceOption> _options = [];
+
+    protected override void OnInitialized() => DirectorySync.Changed += DirectoryChanged;
+
+    protected override void OnParametersSet()
+    {
+        _selectedIds = Selected.Select(option => option.Id).ToHashSet();
+        RefreshOptions();
+    }
+
+    private void RefreshOptions()
+    {
+        var options = ReadOnly ? Array.Empty<ReferenceOption>() : LoadOptions?.Invoke() ?? Options;
+        if (!ReferenceEquals(_options, options))
+        {
+            var changed = !_options.SequenceEqual(options);
+            _options = options;
+            if (changed) BuildTree();
+        }
+    }
+
+    private void DirectoryChanged() => _ = InvokeAsync(() =>
+    {
+        if (_disposed) return;
+        RefreshOptions();
+        StateHasChanged();
+    });
+
+    private async Task SynchronizeAsync()
+    {
+        if (_syncing || !DirectorySync.CanSynchronize) return;
+        _syncing = true;
+        try
+        {
+            await DirectorySync.SynchronizeAsync(IsUserDirectory ? typeof(DirectoryUser) : typeof(DirectoryGroup));
+            Snackbar.Add(IsUserDirectory ? "Справочник пользователей обновлён." : "Справочник групп обновлён.", Severity.Success);
+        }
+        catch (OperationCanceledException) { Snackbar.Add("Истекло время ожидания ответа о синхронизации.", Severity.Warning); }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+        finally { _syncing = false; }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        DirectorySync.Changed -= DirectoryChanged;
+    }
+
+    private void BuildTree()
+    {
+        _tree = [];
+        var branches = new Dictionary<(Guid?, string), Tree.TreeItem>();
+        var userPath = Data.CanReadCollectionField(typeof(DirectoryUser), nameof(DirectoryUser.DistinguishedName));
+        var groupPath = Data.CanReadCollectionField(typeof(DirectoryGroup), nameof(DirectoryGroup.DistinguishedName));
+        var login = Data.CanReadCollectionField(typeof(DirectoryUser), nameof(DirectoryUser.Login));
+        foreach (var option in _options.OrderBy(o => o.Label, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (!option.Label.Contains(_search, StringComparison.OrdinalIgnoreCase) &&
+                !(login && option.Item is DirectoryUser u && u.Login.Contains(_search, StringComparison.OrdinalIgnoreCase))) continue;
+            var dn = option.DirectoryPath ?? (option.Item switch { DirectoryUser user when userPath => user.DistinguishedName, DirectoryGroup group when groupPath => group.DistinguishedName, _ => null });
+            Tree.TreeItem? parent = null;
+            foreach (var component in System.Text.RegularExpressions.Regex.Matches(dn ?? "", @"(?:\\.|[^,\\])+").Skip(1).Reverse())
+            {
+                var name = component.Value.Trim();
+                var key = (parent?.Id, name.ToUpperInvariant());
+                if (!branches.TryGetValue(key, out var branch))
+                {
+                    branch = new() { Parent = parent, Item = new() { Name = name }, IsExpanded = _search.Length > 0 };
+                    branches.Add(key, branch);
+                    (parent?.Items ?? _tree).Add(branch);
+                }
+                parent = branch;
+            }
+            (parent?.Items ?? _tree).Add(new() { Parent = parent, Item = new() { Option = option } });
+        }
+        _revision++;
+    }
+
+    private void StartDrag(ReferenceOption option, bool fromTree) { _drag = option; _fromTree = fromTree; }
+    private void ClearDrag() => _drag = null;
+    private Task DropAdd() => _fromTree && _drag is { } option ? Add(option) : Task.CompletedTask;
+    private Task DropRemove() => !_fromTree && _drag is { } option ? Remove(option) : Task.CompletedTask;
+    private Task Add(ReferenceOption option)
+    {
+        ClearDrag();
+        return !ReadOnly && CanAdd && option.Selectable && !_selectedIds.Contains(option.Id) ? Added.InvokeAsync(option) : Task.CompletedTask;
+    }
+    private Task Remove(ReferenceOption option)
+    {
+        ClearDrag();
+        return !ReadOnly && CanRemove(option) && _selectedIds.Contains(option.Id) ? Removed.InvokeAsync(option) : Task.CompletedTask;
+    }
+    private static Task Activate(KeyboardEventArgs e, Func<Task> action) => e.Key == "Enter" ? action() : Task.CompletedTask;
+}

@@ -1,0 +1,64 @@
+@using Common.Ticket.Models
+@implements IAsyncDisposable
+@inject CurrentUserService CurrentUser
+@inject WebDataService WebData
+@inject IJSRuntime JS
+
+<ol @ref="_root" class="ticket-statuses" aria-label="История статусов заявки">
+    @foreach (var entry in Statuses)
+    {
+        var details = StatusDetails(entry);
+        <li @key="entry.SequenceId" aria-current="@(entry.SequenceId == Statuses[^1].SequenceId ? "step" : null)">
+            <button class="status-label" type="button" data-ut-tooltip="@details" aria-description="@details">@Helper.GetStatus(entry.Status)</button>
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TicketStatusDto> Statuses { get; set; } = [];
+
+    private ElementReference _root;
+    private IJSObjectReference? _tooltip;
+    private bool _disposed;
+
+    private string StatusDetails(TicketStatusDto entry)
+    {
+        var role = entry.RoleId is Guid roleId
+            ? WebData.ReadableRowLabel(WebData.Roles.FirstOrDefault(row => row.Id == roleId), CurrentUser) ?? roleId.ToString()
+            : "—";
+        var user = entry.UserId is Guid userId
+            ? WebData.ReadableRowLabel(WebData.User.FindById(userId), CurrentUser) ?? userId.ToString()
+            : "—";
+        var time = entry.DateTimeUtc.AddMinutes(CurrentUser.TimeZone).ToString(Helper.FORMAT_MINUTE);
+        var comment = string.IsNullOrWhiteSpace(entry.Comment) ? "—" : entry.Comment;
+        return $"Роль: {role}\nПользователь: {user}\nВремя: {time}\nКомментарий: {comment}";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./universal-tables/tooltip.js");
+            if (_disposed) return;
+            _tooltip = await module.InvokeAsync<IJSObjectReference?>("attachTooltip", _root);
+            if (_disposed) await DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_tooltip is not { } tooltip) return;
+        _tooltip = null;
+        try
+        {
+            await using (tooltip)
+            {
+                await tooltip.InvokeVoidAsync("dispose");
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

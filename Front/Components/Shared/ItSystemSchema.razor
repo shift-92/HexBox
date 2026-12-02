@@ -1,0 +1,213 @@
+@using Common.Models.ItSystem
+@using Front.Services.Ticket
+@implements IDisposable
+@inject BackService Back
+@inject TicketEditor Editor
+@inject ISnackbar Snackbar
+
+<div class="pa-3">
+    @if (_loading)
+    {
+        <MudProgressCircular Indeterminate="true" Size="Size.Small" aria-label="Загрузка схемы" />
+    }
+    else if (_saved is null)
+    {
+        <MudText>@_error</MudText>
+        <MudButton OnClick="Load">Обновить</MudButton>
+    }
+    else
+    {
+        @if (CanEdit)
+        {
+            <div class="d-flex flex-wrap align-center gap-2 mb-3">
+                <MudFileUpload T="IBrowserFile" Accept="image/png,image/jpeg" FilesChanged="Choose" Disabled="_busy">
+                    <CustomContent>
+                        <MudButton OnClick="@context.OpenFilePickerAsync" Disabled="_busy" Variant="Variant.Outlined" Size="Size.Small">
+                            @(string.IsNullOrEmpty(_saved.Version) ? "Добавить изображение" : "Заменить изображение")
+                        </MudButton>
+                    </CustomContent>
+                    <SelectedTemplate />
+                </MudFileUpload>
+                <MudText Typo="Typo.caption">PNG или JPEG, до 5 МБ</MudText>
+                @if (!string.IsNullOrEmpty(_saved.Version) && !_deleting)
+                {
+                    <MudButton OnClick="MarkDeleted" Disabled="_busy" Color="Color.Error" Size="Size.Small">Удалить</MudButton>
+                }
+                @if (_pending is not null || _deleting)
+                {
+                    <MudButton OnClick="Save" Disabled="@(_busy || (!_deleting && !_decoded))" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">Сохранить</MudButton>
+                    <MudButton OnClick="Reset" Disabled="_busy" Size="Size.Small">Отмена</MudButton>
+                }
+            </div>
+        }
+        @if (_deleting)
+        {
+            <MudText>После сохранения схема будет удалена.</MudText>
+        }
+        else if (_preview is { } preview)
+        {
+            <img @key="preview" src="@preview" alt="Предпросмотр архитектурной схемы" style="max-width:100%;height:auto"
+                 @onload="() => PreviewLoaded(preview)" @onerror="() => PreviewFailed(preview)" />
+        }
+        else if (_saved.Source is { } source)
+        {
+            <img @key="source" src="@source" alt="Архитектурная схема ИТ-системы" style="max-width:100%;height:auto"
+                 @onerror="() => InvalidSavedImage(source)" />
+        }
+        else
+        {
+            <MudText>@(_saved.Deleted ? "Файл архитектурной схемы удалён." :
+                string.IsNullOrEmpty(_saved.Version) ? "Архитектурная схема отсутствует." : "Не удалось показать сохранённое изображение.")</MudText>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public Guid ItSystemId { get; set; }
+    [Parameter] public string? CatalogVersion { get; set; }
+    [Parameter] public bool Active { get; set; }
+    [Parameter] public TicketSession? Ticket { get; set; }
+    [Parameter] public bool CanEdit { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private PassportSchemaImage? _saved;
+    private byte[]? _pending;
+    private string? _preview;
+    private string? _error;
+    private (string? Live, string? Snapshot, EnumTicketStatus? Status)? _lastVersion;
+    private PassportSchemaChange? _change;
+    private int _loadNumber;
+    private bool _loading;
+    private bool _busy;
+    private bool _deleting;
+    private bool _decoded;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (!CanEdit) Reset();
+        if (!Active)
+        {
+            _lastVersion = null;
+            return Task.CompletedTask;
+        }
+        var snapshot = Ticket?.Data.Rows(typeof(ItSystem)).OfType<ItSystem>().FirstOrDefault(row => row.Id == ItSystemId);
+        var version = (CatalogVersion, snapshot?.Schema, Ticket?.Status);
+        if (_lastVersion == version) return Task.CompletedTask;
+        _lastVersion = version;
+        return Load();
+    }
+
+    private async Task Load()
+    {
+        var number = ++_loadNumber;
+        _loading = true;
+        try
+        {
+            var current = await Back.GetSchema(ItSystemId, Ticket?.Id, _lifetime.Token);
+            if (number != _loadNumber || _lifetime.IsCancellationRequested) return;
+            if (_saved?.Version != current.Version)
+            {
+                if (!_busy && (_pending is not null || _deleting))
+                    Snackbar.Add("Схема изменилась. Загружена актуальная версия.", Severity.Warning);
+                Reset();
+            }
+            _saved = current;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (number != _loadNumber || _lifetime.IsCancellationRequested) return;
+            Reset();
+            _saved = null;
+            _error = ResultError.Parse(ex.Message).Message;
+            Ticket?.EventLog.AddError(_error);
+        }
+        finally { if (number == _loadNumber) _loading = false; }
+    }
+
+    private async Task Choose(IBrowserFile file)
+    {
+        if (_busy || !CanEdit || _saved is null) return;
+        var original = _saved.Version;
+        _busy = true;
+        try
+        {
+            if (file.Size is <= 0 or > PassportSchemaImage.MaxBytes)
+                throw new InvalidDataException("Выберите изображение PNG или JPEG размером до 5 МиБ.");
+            await using var stream = file.OpenReadStream(PassportSchemaImage.MaxBytes, _lifetime.Token);
+            var bytes = new byte[(int)file.Size];
+            await stream.ReadExactlyAsync(bytes, _lifetime.Token);
+            var type = PassportSchemaImage.MediaType(bytes) ?? throw new InvalidDataException("Поддерживаются изображения PNG и JPEG.");
+            if (_saved is null || _saved.Version != original || !CanEdit) return;
+            Reset();
+            _pending = bytes;
+            _preview = $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { ShowError(ex.Message); }
+        finally { _busy = false; }
+    }
+
+    private void PreviewLoaded(string source) { if (_preview == source) _decoded = true; }
+    private void PreviewFailed(string source)
+    {
+        if (_preview != source) return;
+        Reset();
+        ShowError("Браузер не смог открыть выбранное изображение.");
+    }
+
+    private void InvalidSavedImage(string source)
+    {
+        if (_saved?.Source != source) return;
+        _saved = _saved with { Source = null };
+        Ticket?.EventLog.AddError("Не удалось показать сохранённое изображение.");
+    }
+
+    private void Reset()
+    {
+        _pending = null;
+        _change = null;
+        _preview = null;
+        _decoded = _deleting = false;
+    }
+
+    private void MarkDeleted()
+    {
+        Reset();
+        _deleting = true;
+    }
+
+    private async Task Save()
+    {
+        if (_busy || !CanEdit || _saved is null || (!_deleting && !_decoded)) return;
+        _busy = true;
+        try
+        {
+            _change ??= new(_saved.Version, _pending, Guid.NewGuid(), Ticket?.Sequence ?? 0);
+            await Back.ChangeSchema(ItSystemId, Ticket?.Id, _change, _lifetime.Token);
+            Reset();
+            if (Ticket is { } ticket) await Editor.RefreshAsync(ticket, _lifetime.Token);
+            await Load();
+            if (!_lifetime.IsCancellationRequested) Snackbar.Add("Изменения схемы сохранены.", Severity.Success);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            ShowError(ResultError.Parse(ex.Message).Message, Severity.Warning);
+            Reset();
+            if (Ticket is { } ticket) await Editor.RefreshAsync(ticket, _lifetime.Token);
+            await Load();
+        }
+        catch (Exception ex) { ShowError(ResultError.Parse(ex.Message).Message); }
+        finally { _busy = false; }
+    }
+
+    private void ShowError(string message, Severity severity = Severity.Error)
+    {
+        if (_lifetime.IsCancellationRequested) return;
+        Ticket?.EventLog.AddError(message);
+        Snackbar.Add(message, severity);
+    }
+
+    public void Dispose() { _lifetime.Cancel(); _lifetime.Dispose(); }
+}

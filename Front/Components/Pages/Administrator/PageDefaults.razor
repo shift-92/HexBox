@@ -1,0 +1,544 @@
+﻿@page "/administrator/defaults"
+@attribute [Authorize]
+@implements IDisposable
+
+<PageTitle>Настройки по умолчанию</PageTitle>
+<style>
+    .cmdb-tab-panel {
+        height: calc(100vh - 176px);
+        overflow-y: auto;
+    }
+</style>
+@if (_isRender)
+{
+    <NavMenuBreadcrumb Name="Настройки по умолчанию" />
+
+    <MudTabs @ref="_tabs" ActivePanelIndexChanged="ChangeTab">
+        <MudTabPanel Text="Уведомления">
+            <div class="cmdb-tab-panel">
+                <div class="d-flex gap-2 justify-end">
+                    <MudButton OnClick="@(() => Helper.ClipboardCopy(_snack, _js, $"{_navigate.BaseUri}ticketsystem"))" Variant="Variant.Filled" DropShadow="false" Color="Color.Primary"><MudText>Копировать ссылку</MudText></MudButton>
+                    <MudButton OnClick="SaveTicketHtmlAsync" Variant="Variant.Filled" DropShadow="false" Color="Color.Primary"><MudText>Сохранить</MudText></MudButton>
+                </div>
+                <MudTextField Sizing="InputSizing.Auto" @bind-Value="_ticketItSystemHtml" Variant="Variant.Outlined" Margin="Margin.Dense" Label="Тело сообщения" />
+                <br />
+                <MudIconButton Icon="@Icons.Material.Filled.Update" DropShadow="false" Size="Size.Small" Color="Color.Primary" OnClick="PreviewTicketHtmlAsync" />
+                <br />
+                <MudPaper Class="pa-0">
+                    <div style="width: 100%;" class="py-2">
+                        @((MarkupString)(_ticketItSystemHtmlView))
+                    </div>
+                </MudPaper>
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="Active Directory" PanelClass="cmdb-tab-panel">
+            <div class="cmdb-tab-panel">
+                <div class="mb-4">
+                    <MudText Typo="Typo.caption">Каталоги для поиска пользователей</MudText>
+                    <div class="d-flex gap-2">
+                        <MudTextField @bind-Value="_userDnValue"
+                                      Disabled="_load"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Label="DN каталога" />
+                        <MudIconButton OnClick="AddUserDn"
+                                       Disabled="_load"
+                                       Icon="@Icons.Material.Filled.Add" />
+                    </div>
+                    <div>
+                        @foreach (var value in _userDn)
+                        {
+                            <MudChip T="string"
+                                     Disabled="_load"
+                                     OnClose="@(async () => await DeleteUserDn(value))">
+                                @value
+                            </MudChip>
+                        }
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <MudText Typo="Typo.caption">Каталоги для исключения из поиска пользователей</MudText>
+                    <div class="d-flex gap-2">
+                        <MudTextField @bind-Value="_userDnExceptionValue"
+                                      Disabled="_load"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Label="Исключение DN каталога" />
+                        <MudIconButton OnClick="AddUserDnException"
+                                       Disabled="_load"
+                                       Icon="@Icons.Material.Filled.Add" />
+                    </div>
+                    <div>
+                        @foreach (var value in _userDnExceptions)
+                        {
+                            <MudChip T="string"
+                                     Disabled="_load"
+                                     OnClose="@(async () => await DeleteUserDnException(value))">
+                                @value
+                            </MudChip>
+                        }
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <MudDatePicker Date="_userWhenChange"
+                                   DateChanged="@(async x => { _userWhenChange = x; await UpdateWhenChanged("USER_WHEN_CHANGED", x); })"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Label="Дата последнего обновления пользователей" />
+                </div>
+                <div class="mb-4">
+                    <MudText Typo="Typo.caption">Каталоги для поиска групп</MudText>
+                    <div class="d-flex gap-2">
+                        <MudTextField @bind-Value="_groupDnValue"
+                                      Disabled="_load"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Label="DN каталога" />
+                        <MudIconButton OnClick="AddGroupDn"
+                                       Disabled="_load"
+                                       Icon="@Icons.Material.Filled.Add" />
+                    </div>
+                    <div>
+                        @foreach (var value in _groupDn)
+                        {
+                            <MudChip T="string"
+                                     Disabled="_load"
+                                     OnClose="@(async () => await DeleteGroupDn(value))">
+                                @value
+                            </MudChip>
+                        }
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <MudText Typo="Typo.caption">Каталоги для исключения из поиска групп</MudText>
+                    <div class="d-flex gap-2">
+                        <MudTextField @bind-Value="_groupDnExceptionValue"
+                                      Disabled="_load"
+                                      Variant="Variant.Outlined"
+                                      Margin="Margin.Dense"
+                                      Label="Исключение DN каталога" />
+                        <MudIconButton OnClick="AddGroupDnException"
+                                       Disabled="_load"
+                                       Icon="@Icons.Material.Filled.Add" />
+                    </div>
+                                        <div>
+                        @foreach (var value in _groupDnExceptions)
+                        {
+                            <MudChip T="string"
+                                     Disabled="_load"
+                                     OnClose="@(async () => await DeleteGroupDnException(value))">
+                                @value
+                            </MudChip>
+                        }
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <MudDatePicker Date="_groupWhenChange"
+                                   DateChanged="@(async x => { _groupWhenChange = x; await UpdateWhenChanged("GROUP_WHEN_CHANGED", x); })"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Label="Дата последнего обновления групп" />
+                </div>
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="Jira">
+            <div class="cmdb-tab-panel">
+                <MudTextField Label="Номер проекта"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Disabled="_load"
+                              T="string"
+                              Value="_issueServiceDeskId"
+                              ValueChanged="@(x => UpdateDefaults("ISSUE_SERVICE_DESK_ID", x))" />
+                <MudTextField Label="Номер шаблона"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Disabled="_load"
+                              T="string"
+                              Value="_issueRequestTypeId"
+                              ValueChanged="@(x => UpdateDefaults("ISSUE_REQUEST_TYPE_ID", x))" />
+                <MudTextField Label="Сервис заявки"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Disabled="_load"
+                              T="string"
+                              Value="_issueService"
+                              ValueChanged="@(x => UpdateDefaults("ISSUE_SERVICE", x))" />
+                <MudTextField Label="Услуга заявки"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Disabled="_load"
+                              T="string"
+                              Value="_issueTurn"
+                              ValueChanged="@(x => UpdateDefaults("ISSUE_TURN", x))" />
+                <MudTextField Label="Ключ закрытого статуса заявки"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Disabled="_load"
+                              T="string"
+                              Value="_issueCloseStatus"
+                              ValueChanged="@(x => UpdateDefaults("ISSUE_CLOSE_STATUS", x))" />
+                <MudTextField Label="Ключ переоткрытия заявки"
+                              Variant="Variant.Outlined"
+                              Margin="Margin.Dense"
+                              Disabled="_load"
+                              T="string"
+                              Value="_issueReopenTransition"
+                              ValueChanged="@(x => UpdateDefaults("ISSUE_REOPEN_TRANSITION", x))" />
+                <div class="mt-4">
+                    <MudDatePicker Date="_insightItSystemUpdated"
+                                   DateChanged="@(async x => { _insightItSystemUpdated = x; await UpdateWhenChanged("INSIGHT_ITSYSTEM_UPDATED", x); })"
+                                   Variant="Variant.Outlined"
+                                   Margin="Margin.Dense"
+                                   Label="Дата последнего обновления ИТ Систем" />
+                </div>
+                                <div class="mt-4">
+                    <MudText Typo="Typo.caption">Настройка получения свойств для ИТ Систем</MudText>
+                    <div class="d-flex gap-2 justify-space-between">
+                        <MudButton OnClick="() => _itSystemInsights.Add(new())" Size="Size.Small" Variant="Variant.Filled" DropShadow="false" Color="Color.Info"><MudText>Добавить</MudText></MudButton>
+                        <MudButton OnClick="@(() => UpdateDefaults("INSIGHT_ITSYSTEM", _itSystemInsights.JsonSerialize()))" Size="Size.Small" Variant="Variant.Filled" DropShadow="false" Color="Color.Primary"><MudText>Сохранить изменения</MudText></MudButton>
+                    </div>
+                    <div class="d-flex gap-4 mt-4">
+                        @foreach (var itSystemInsight in _itSystemInsights)
+                        {
+                            <MudCard Outlined>
+                                <MudCardContent>
+                                    <MudButton OnClick="() => _itSystemInsights.Remove(itSystemInsight)" Class="mb-2" Size="Size.Small" Variant="Variant.Filled" DropShadow="false" Color="Color.Error"><MudText>Удалить</MudText></MudButton>
+                                    <MudTextField Label="Схема объекта"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense"
+                                                  Disabled="_load"
+                                                  T="string"
+                                                  Value="itSystemInsight.Schema"
+                                                  ValueChanged="x => itSystemInsight.Schema = x" />
+                                    <MudTextField Label="Тип объекта"
+                                                  Variant="Variant.Outlined"
+                                                  Margin="Margin.Dense"
+                                                  Disabled="_load"
+                                                  T="string"
+                                                  Value="itSystemInsight.Type"
+                                                  ValueChanged="x => itSystemInsight.Type = x" />
+                                    <MudNumericField Label="Ключ паспорта"
+                                                     Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     HideSpinButtons
+                                                     Disabled="_load"
+                                                     T="int"
+                                                     Value="itSystemInsight.Passport"
+                                                     ValueChanged="x => itSystemInsight.Passport = x" />
+                                    <MudDivider Style="border-color: black;" Class="mt-2" />
+                                    <MudText>
+                                        <MudIconButton OnClick="() => itSystemInsight.Fields.TryAdd(string.Empty, 0)" Icon="@Icons.Material.Filled.Add" Color="Color.Info" Size="Size.Small" DropShadow="false" />
+                                        <b>Свойства:</b>
+                                    </MudText>
+                                    @foreach (var field in itSystemInsight.Fields.OrderBy(x => x.Key))
+                                    {
+                                        <div class="d-flex gap-2 align-center">
+                                            <MudTextField Label="Ключ"
+                                                          Variant="Variant.Outlined"
+                                                          Margin="Margin.Dense"
+                                                          Disabled="_load"
+                                                          T="string"
+                                                          @key="Guid.NewGuid()"
+                                                          Value="field.Key"
+                                                          ValueChanged="x => UpdateKey(itSystemInsight.Fields, field.Key, x)" />
+                                            <MudNumericField Label="Значение"
+                                                             Variant="Variant.Outlined"
+                                                             Margin="Margin.Dense"
+                                                             HideSpinButtons
+                                                             Disabled="_load"
+                                                             T="int"
+                                                             Value="field.Value"
+                                                             ValueChanged="x => itSystemInsight.Fields[field.Key] = x" />
+                                            <MudIconButton OnClick="() => itSystemInsight.Fields.Remove(field.Key)" Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" DropShadow="false" />
+                                        </div>
+                                    }
+                                    <MudDivider Style="border-color: black;" Class="mt-2" />
+                                    <MudText>
+                                        <MudIconButton OnClick="() => itSystemInsight.Includes.TryAdd(string.Empty, 0)" Icon="@Icons.Material.Filled.Add" Color="Color.Info" Size="Size.Small" DropShadow="false" />
+                                        <b>Зависимости:</b>
+                                    </MudText>
+                                    @foreach (var include in itSystemInsight.Includes.OrderBy(x => x.Key))
+                                    {
+                                        <div class="d-flex gap-2 align-center">
+                                            <MudTextField Label="Ключ"
+                                                          Variant="Variant.Outlined"
+                                                          Margin="Margin.Dense"
+                                                          Disabled="_load"
+                                                          T="string"
+                                                          @key="Guid.NewGuid()"
+                                                          Value="include.Key"
+                                                          Text="@include.Key"
+                                                          ValueChanged="x => UpdateKey(itSystemInsight.Includes, include.Key, x)" />
+                                            <MudNumericField Label="Значение"
+                                                             Variant="Variant.Outlined"
+                                                             Margin="Margin.Dense"
+                                                             HideSpinButtons
+                                                             Disabled="_load"
+                                                             T="int"
+                                                             Value="include.Value"
+                                                             ValueChanged="x => itSystemInsight.Includes[include.Key] = x" />
+                                            <MudIconButton OnClick="() => itSystemInsight.Includes.Remove(include.Key)" Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" DropShadow="false" />
+                                        </div>
+                                    }
+                                </MudCardContent>
+                            </MudCard>
+                        }
+                    </div>
+                </div>
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="NetBox">
+            <div class="cmdb-tab-panel">
+                <MudDatePicker Date="_netBoxVrfUpdated"
+                               DateChanged="@(async x => { _netBoxVrfUpdated = x; await UpdateWhenChanged("NETBOX_VRF_UPDATED", x); })"
+                               Editable
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Label="Дата последнего обновления зон безопасности" />
+                <MudDatePicker Date="_netBoxSubnetUpdated"
+                               DateChanged="@(async x => { _netBoxSubnetUpdated = x; await UpdateWhenChanged("NETBOX_SUBNET_UPDATED", x); })"
+                               Editable
+                               Variant="Variant.Outlined"
+                               Margin="Margin.Dense"
+                               Label="Дата последнего обновления подсетей" />
+            </div>
+        </MudTabPanel>
+        <MudTabPanel Text="Логирование">
+            <div class="cmdb-tab-panel">
+                <MudNumericField Label="Срок хранения логов в днях"
+                                 Variant="Variant.Outlined"
+                                 Margin="Margin.Dense"
+                                 HideSpinButtons
+                                 Disabled="_load"
+                                 T="int"
+                                 Min="1"
+                                 Value="_logStorage"
+                                 ValueChanged="@(x => UpdateDefaults("LOG_STORAGE", x))" />
+            </div>
+        </MudTabPanel>
+    </MudTabs>
+}
+else
+{
+    <div style="height: 100vh;">
+        <Load />
+    </div>
+}
+
+                                 @code {
+    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+    [Inject] private WebDataService _webData { get; set; } = default!;
+    [Inject] private BackService _back { get; set; } = default!;
+    [Inject] private NavigationManager _navigate { get; set; } = default!;
+    [Inject] private ISnackbar _snack { get; set; } = default!;
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+
+    [Parameter][SupplyParameterFromQuery(Name = "tab")] public int Tab { get; set; }
+
+    private MudTabs _tabs = null!;
+
+    private string _ticketItSystemHtml = string.Empty;
+    private string _ticketItSystemHtmlView = string.Empty;
+
+    private List<string> _userDn = [];
+    private string _userDnValue = string.Empty;
+    private List<string> _userDnExceptions = [];
+    private string _userDnExceptionValue = string.Empty;
+    private DateTime? _userWhenChange;
+    private List<string> _groupDn = [];
+    private string _groupDnValue = string.Empty;
+    private List<string> _groupDnExceptions = [];
+    private string _groupDnExceptionValue = string.Empty;
+    private DateTime? _groupWhenChange;
+
+    private string _issueServiceDeskId = string.Empty;
+    private string _issueRequestTypeId = string.Empty;
+    private string _issueService = string.Empty;
+    private string _issueTurn = string.Empty;
+    private string _issueCloseStatus = string.Empty;
+    private string _issueReopenTransition = string.Empty;
+
+    private DateTime? _insightItSystemUpdated;
+    private List<ItSystemInsight> _itSystemInsights = [];
+
+    private DateTime? _netBoxVrfUpdated;
+    private DateTime? _netBoxSubnetUpdated;
+    private int _logStorage;
+
+    private bool _isRender;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
+            await GetDefaults();
+            _webData.WebDataEvent += Event;
+            _isRender = true;
+            StateHasChanged();
+            await Task.Delay(100);
+            await _tabs.ActivatePanelAsync(Tab);
+        }
+    }
+
+    private async Task Event(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message)
+    {
+        try
+        {
+            if (RoleAccessPolicy.Events.Contains(type))
+            {
+                if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    private void ChangeTab(int index)
+    {
+        Tab = index;
+        _navigate.NavigateTo(_navigate.GetUriWithQueryParameter("tab", Tab), new NavigationOptions { ReplaceHistoryEntry = true });
+    }
+
+    private bool _load;
+    private async Task GetDefaults()
+    {
+        _load = true;
+        var settings = (await _back.GetDefaults([])).JsonDeserialize(new Dictionary<string, string>());
+        _ticketItSystemHtml = settings.TryGetValue("TICKET_IT_SYSTEM_HTML", out var TISH) ? TISH : _ticketItSystemHtml;
+        await PreviewTicketHtmlAsync();
+
+        _userDn = settings.TryGetValue("USER_DN", out var UD) ? UD.JsonDeserialize(new List<string>()) : _userDn;
+        _userDnExceptions = settings.TryGetValue("USER_DN_EXCEPTIONS", out var UDE) ? UDE.JsonDeserialize(new List<string>()) : _userDnExceptions;
+        _userWhenChange = settings.TryGetValue("USER_WHEN_CHANGED", out var UWC) ? DateTime.TryParse(UWC, out var UWC2) ? UWC2 : _userWhenChange : _userWhenChange;
+
+        _groupDn = settings.TryGetValue("GROUP_DN", out var GD) ? GD.JsonDeserialize(new List<string>()) : _groupDn;
+        _groupDnExceptions = settings.TryGetValue("GROUP_DN_EXCEPTIONS", out var GDE) ? GDE.JsonDeserialize(new List<string>()) : _groupDnExceptions;
+        _groupWhenChange = settings.TryGetValue("GROUP_WHEN_CHANGED", out var GWC) ? DateTime.TryParse(GWC, out var GWC2) ? GWC2 : _groupWhenChange : _groupWhenChange;
+
+        _issueServiceDeskId = settings.TryGetValue("ISSUE_SERVICE_DESK_ID", out var ISDI) ? ISDI : _issueServiceDeskId;
+        _issueRequestTypeId = settings.TryGetValue("ISSUE_REQUEST_TYPE_ID", out var IRTI) ? IRTI : _issueRequestTypeId;
+        _issueService = settings.TryGetValue("ISSUE_SERVICE", out var IS) ? IS : _issueService;
+        _issueTurn = settings.TryGetValue("ISSUE_TURN", out var IT) ? IT : _issueTurn;
+        _issueCloseStatus = settings.TryGetValue("ISSUE_CLOSE_STATUS", out var ICS) ? ICS : _issueCloseStatus;
+        _issueReopenTransition = settings.TryGetValue("ISSUE_REOPEN_TRANSITION", out var IRT) ? IRT : _issueReopenTransition;
+
+        _insightItSystemUpdated = settings.TryGetValue("INSIGHT_ITSYSTEM_UPDATED", out var IISU) ? DateTime.TryParse(IISU, out var IISU2) ? IISU2 : _insightItSystemUpdated : _insightItSystemUpdated;
+        _itSystemInsights = settings.TryGetValue("INSIGHT_ITSYSTEM", out var IIS) ? IIS.JsonDeserialize(new List<ItSystemInsight>()) : _itSystemInsights;
+
+        _netBoxVrfUpdated = settings.TryGetValue("NETBOX_VRF_UPDATED", out var NVU) ? DateTime.TryParse(NVU, out var NVU2) ? NVU2 : _netBoxVrfUpdated : _netBoxVrfUpdated;
+        _netBoxSubnetUpdated = settings.TryGetValue("NETBOX_SUBNET_UPDATED", out var NSNU) ? DateTime.TryParse(NSNU, out var NSNU2) ? NSNU2 : _netBoxSubnetUpdated : _netBoxSubnetUpdated;
+
+        _logStorage = settings.TryGetValue("LOG_STORAGE", out var LS) ? int.TryParse(LS, out var LS2) ? LS2 : 1 : 1;
+        _load = false;
+    }
+
+    private async Task PreviewTicketHtmlAsync()
+    {
+        if (await _ticketItSystemHtml.TryClearHtmlAsync(_js) is { } html) _ticketItSystemHtmlView = html;
+    }
+
+    private async Task SaveTicketHtmlAsync()
+    {
+        if (await _ticketItSystemHtml.TryClearHtmlAsync(_js) is { } html) await UpdateDefaults("TICKET_IT_SYSTEM_HTML", html);
+    }
+
+    private async Task UpdateDefaults(string key, object value)
+    {
+        var stringValue = value.ToString();
+        if (stringValue != null) await _back.UpdateDefaults(new Dictionary<string, string>() { { key, stringValue } });
+        await GetDefaults();
+    }
+
+    private async Task AddUserDn()
+    {
+        if (!string.IsNullOrWhiteSpace(_userDnValue) && !_userDn.Contains(_userDnValue))
+        {
+            _userDn.Add(_userDnValue.Trim());
+            await UpdateDefaults("USER_DN", _userDn.JsonSerialize());
+            _userDnValue = string.Empty;
+        }
+    }
+
+    private async Task DeleteUserDn(string value)
+    {
+        _userDn.Remove(value);
+        await UpdateDefaults("USER_DN", _userDn.JsonSerialize());
+    }
+
+    private async Task AddUserDnException()
+    {
+        if (!string.IsNullOrWhiteSpace(_userDnExceptionValue) && !_userDnExceptions.Contains(_userDnExceptionValue))
+        {
+            _userDnExceptions.Add(_userDnExceptionValue.Trim());
+            await UpdateDefaults("USER_DN_EXCEPTIONS", _userDnExceptions.JsonSerialize());
+            _userDnExceptionValue = string.Empty;
+        }
+    }
+
+    private async Task DeleteUserDnException(string value)
+    {
+        _userDnExceptions.Remove(value);
+        await UpdateDefaults("USER_DN_EXCEPTIONS", _userDnExceptions.JsonSerialize());
+    }
+
+    private async Task UpdateWhenChanged(string key, DateTime? dateTime)
+    {
+        if (!dateTime.HasValue) return;
+        await UpdateDefaults(key, dateTime.Value.ToString("yyyy-MM-ddTHH:mm:ss.fff"));
+    }
+
+    private async Task AddGroupDn()
+    {
+        if (!string.IsNullOrWhiteSpace(_groupDnValue) && !_groupDn.Contains(_groupDnValue))
+        {
+            _groupDn.Add(_groupDnValue.Trim());
+            await UpdateDefaults("GROUP_DN", _groupDn.JsonSerialize());
+            _groupDnValue = string.Empty;
+        }
+    }
+
+    private async Task DeleteGroupDn(string value)
+    {
+        _groupDn.Remove(value);
+        await UpdateDefaults("GROUP_DN", _groupDn.JsonSerialize());
+    }
+
+    private async Task AddGroupDnException()
+    {
+        if (!string.IsNullOrWhiteSpace(_groupDnExceptionValue) && !_groupDnExceptions.Contains(_groupDnExceptionValue))
+        {
+            _groupDnExceptions.Add(_groupDnExceptionValue.Trim());
+            await UpdateDefaults("GROUP_DN_EXCEPTIONS", _groupDnExceptions.JsonSerialize());
+            _groupDnExceptionValue = string.Empty;
+        }
+    }
+
+    private async Task DeleteGroupDnException(string value)
+    {
+        _groupDnExceptions.Remove(value);
+        await UpdateDefaults("GROUP_DN_EXCEPTIONS", _groupDnExceptions.JsonSerialize());
+    }
+
+    private void UpdateKey(Dictionary<string, int> dictionary, string oldKey, string newKey)
+    {
+        if (!dictionary.ContainsKey(newKey)) dictionary.UpdateKey(oldKey, newKey);
+    }
+
+    private class ItSystemInsight
+    {
+        public string Schema { get; set; } = string.Empty;
+        public string Type { get; set; } = string.Empty;
+        public int Passport { get; set; }
+        public Dictionary<string, int> Fields { get; set; } = [];
+        public Dictionary<string, int> Includes { get; set; } = [];
+    }
+
+    public void Dispose()
+    {
+        _webData.WebDataEvent -= Event;
+        GC.SuppressFinalize(this);
+    }
+}

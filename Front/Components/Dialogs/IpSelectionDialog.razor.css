@@ -1,0 +1,59 @@
+.ip-fields {
+    display: grid;
+    gap: 10px;
+}
+
+.ip-list {
+    padding: .5rem 0;
+}
+
+.ip-picker {
+    position: relative;
+}
+
+.ip-picker .ip-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+}
+
+.ip-picker footer {
+    flex-wrap: wrap;
+}
+
+.replacement-hint {
+    margin-inline-end: auto;
+}
+
+.available-ips {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--mud-palette-divider, #8884);
+}
+
+.available-ips li + li {
+    border-top: 1px solid var(--mud-palette-divider, #8884);
+}
+
+.available-ips .ip-option {
+    display: block;
+    width: 100%;
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 0;
+    text-align: start;
+    font-variant-numeric: tabular-nums;
+}
+
+.available-ips .ip-option:enabled:hover,
+.available-ips .ip-option:focus-visible {
+    background: var(--mud-palette-action-default-hover, #80808020);
+}
+
+.available-ips .ip-option:focus-visible {
+    outline: 2px solid var(--mud-palette-primary, #078dbb);
+    outline-offset: -2px;
+}

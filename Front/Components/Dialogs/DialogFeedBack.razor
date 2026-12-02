@@ -1,0 +1,65 @@
+﻿@using Common.Models.Sys
+<MudDialog Style="min-height: 200px; min-width: 60vw;">
+    <TitleContent>
+        <TitleDialog MudDialog="MudDialog" />
+    </TitleContent>
+    <DialogContent>
+        <MudOverlay Visible="_load">
+            <Load />
+        </MudOverlay>
+        <MudTextField @bind-Value="_message" Variant="Variant.Outlined" Sizing="InputSizing.Auto" Placeholder="Сообщение" Label="Сообщение" Lines="5" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Send" DropShadow="false" Variant="Variant.Filled" Color="Color.Primary" Disabled="_load">
+            <MudText>Отправить</MudText>
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Inject] public BackService Back { get; set; } = default!;
+    [Inject] public CurrentUserService CurrentUser { get; set; } = default!;
+    [Inject] public NavigationManager Navigation { get; set; } = default!;
+    [Inject] public ISnackbar Snack { get; set; } = default!;
+
+    [CascadingParameter] IMudDialogInstance? MudDialog { get; set; }
+    private string _message = string.Empty;
+    private bool _load;
+
+    private async Task Send()
+    {
+        _load = true;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_message)) throw new Exception(new ResultError { Message = "Не указано сообщение." }.JsonSerialize());
+            await Back.Action(FeedBack.OBJECT_TYPE, new[]
+            {
+                new
+                {
+                    op = "add",
+                    path = $"/{nameof(FeedBack.UserId)}",
+                    value = CurrentUser.UserId.ToString()
+                },
+                new
+                {
+                    op = "add",
+                    path = $"/{nameof(FeedBack.Url)}",
+                    value = new Uri(CurrentUser.Url).GetLeftPart(UriPartial.Path).Replace(Navigation.BaseUri, "")
+                },
+                new
+                {
+                    op = "add",
+                    path = $"/{nameof(FeedBack.Message)}",
+                    value = _message
+                }
+            }.JsonSerialize());
+            Snack.Add("Сообщение отправлено.", Severity.Success);
+            MudDialog?.Close();
+        }
+        catch (Exception ex)
+        {
+            Snack.AddError(ex);
+        }
+        _load = false;
+    }
+}

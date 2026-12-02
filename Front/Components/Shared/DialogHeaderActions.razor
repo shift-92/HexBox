@@ -1,0 +1,25 @@
+<div class="d-flex align-center gap-1 flex-shrink-0">
+    <MudTooltip Color="Color.Inherit" Disabled="TableTooltips">
+        <ChildContent>
+            <MudIconButton OnClick="() => Resize.InvokeAsync()" Variant="Variant.Filled" Size="Size.Small" DropShadow="false"
+                           Icon="@(Maximized ? Icons.Material.Filled.FullscreenExit : Icons.Material.Filled.Fullscreen)"
+                           aria-label="@ResizeLabel" aria-pressed="@(Maximized ? "true" : "false")" data-ut-tooltip="@(TableTooltips ? ResizeLabel : null)" />
+        </ChildContent>
+        <TooltipContent><div class="cmdb-tooltip">@ResizeLabel</div></TooltipContent>
+    </MudTooltip>
+    <MudTooltip Color="Color.Inherit" Disabled="TableTooltips">
+        <ChildContent>
+            <MudIconButton OnClick="() => Close.InvokeAsync()" Variant="Variant.Filled" Size="Size.Small" DropShadow="false"
+                           Icon="@Icons.Material.Filled.Done" Color="Color.Success" Disabled="CloseDisabled" aria-label="Закрыть" data-ut-tooltip="@(TableTooltips ? "Закрыть" : null)" />
+        </ChildContent>
+        <TooltipContent><div class="cmdb-tooltip">Закрыть</div></TooltipContent>
+    </MudTooltip>
+</div>
+@code {
+    [Parameter] public bool Maximized { get; set; }
+    [Parameter] public bool CloseDisabled { get; set; }
+    [Parameter] public bool TableTooltips { get; set; }
+    [Parameter, EditorRequired] public EventCallback Resize { get; set; }
+    [Parameter, EditorRequired] public EventCallback Close { get; set; }
+    private string ResizeLabel => Maximized ? "Свернуть в окно" : "Развернуть";
+}

@@ -1,0 +1,209 @@
+﻿@using MudBlazor.Services
+@implements IAsyncDisposable
+
+<style>
+    .tab-button {
+        min-width: min-content;
+        white-space: nowrap;
+    }
+
+    .tooltip-content {
+        background-color: var(--mud-palette-background);
+        border-radius: 8px;
+        padding: 8px;
+        max-width: 300px;
+        box-shadow: 0 0 10px #000;
+        text-align: start;
+        word-wrap: break-word;
+    }
+</style>
+
+@if (_isRender)
+{
+    var currentMenuItem = _currentUser.MenuItems.FirstOrDefault(c => c.Childs.Any(x => x.Name.Equals(Name)));
+    <div class="d-flex flex-nowrap overflow-hidden" style="width: calc(100% - 200px);">
+        <MudTooltip Color="Color.Inherit">
+            <ChildContent>
+                <MudButton DropShadow="false" Href="/types">
+                    <div class="d-flex gap-1 align-center">
+                        <MudIcon Size="Size.Small" Icon="@Icons.Material.Filled.Home" />
+                        @if (_currentBrowserWindowSize.Width > 1200)
+                        {
+                            <MudText><b>Главная</b></MudText>
+                        }
+                    </div>
+                </MudButton>
+            </ChildContent>
+            <TooltipContent>
+                <div class="tooltip-content">
+                    Главная
+                </div>
+            </TooltipContent>
+        </MudTooltip>
+
+        <MudMenu Dense @bind-Open="_isOpenMenu">
+            <ActivatorContent>
+                @if (_isOpenMenu)
+                {
+                    <MudButton OnClick="context.CloseAsync" Class="tab-button" DropShadow="false"><MudIcon Size="Size.Small" Icon="@Icons.Material.Filled.ArrowDownward" /></MudButton>
+                }
+                else
+                {
+                    <MudButton OnClick="context.OpenAsync" Class="tab-button" DropShadow="false"><MudIcon Size="Size.Small" Icon="@Icons.Material.Filled.ArrowForward" /></MudButton>
+                }
+            </ActivatorContent>
+            <ChildContent>
+                @if (currentMenuItem == null)
+                {
+                    foreach (var menuItem in _currentUser.MenuItems)
+                    {
+                        if (menuItem.Childs.Count == 1)
+                        {
+                            <MudMenuItem Icon="@menuItem.Icon" Label="@menuItem.Name" Href="@menuItem.Childs.First().Href" />
+                        }
+                        else
+                        {
+                            <MudMenu StartIcon="@menuItem.Icon" Label="@menuItem.Name" Dense>
+                                @foreach (var childMenuItem in menuItem.Childs)
+                                {
+                                    <MudMenuItem Icon="@childMenuItem.Icon" Label="@childMenuItem.Name" Href="@childMenuItem.Href" />
+                                }
+                            </MudMenu>
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var menuItem in _currentUser.MenuItems.Where(x => !x.Name.Equals(currentMenuItem.Name)))
+                    {
+                        if (menuItem.Childs.Count == 1)
+                        {
+                            <MudMenuItem Icon="@menuItem.Icon" Label="@menuItem.Name" Href="@menuItem.Childs.First().Href" />
+                        }
+                        else
+                        {
+                            <MudMenu StartIcon="@menuItem.Icon" Label="@menuItem.Name" Dense>
+                                @foreach (var childMenuItem in menuItem.Childs)
+                                {
+                                    <MudMenuItem Icon="@childMenuItem.Icon" Label="@childMenuItem.Name" Href="@childMenuItem.Href" />
+                                }
+                            </MudMenu>
+                        }
+                    }
+                }
+            </ChildContent>
+        </MudMenu>
+
+        @if (currentMenuItem == null)
+        {
+            <MudTooltip Color="Color.Inherit">
+                <ChildContent>
+                    <MudButton DropShadow="false">
+                        <div class="tab-button d-flex gap-1 align-center">
+                            <MudIcon Color="Color.Info" Size="Size.Small" Icon="@Icons.Material.Filled.Hive" />
+                            @if (_currentBrowserWindowSize.Width > 1200)
+                            {
+                                <MudText><b>@Name</b></MudText>
+                            }
+                        </div>
+                    </MudButton>
+                </ChildContent>
+                <TooltipContent>
+                    <div class="tooltip-content">
+                        @Name
+                    </div>
+                </TooltipContent>
+            </MudTooltip>
+        }
+        else
+        {
+            var isOne = currentMenuItem.Childs.Count == 1;
+            var currentChildMenuItem = currentMenuItem.Childs.First(x => x.Name.Equals(Name));
+            <MudTooltip Color="Color.Inherit">
+                <ChildContent>
+                    <MudButton DropShadow="false">
+                        <div class="tab-button d-flex gap-1 align-center">
+                            <MudIcon Size="Size.Small" Icon="@currentMenuItem.Icon" />
+                            @if (_currentBrowserWindowSize.Width > 1200)
+                            {
+                                <MudText><b>@currentMenuItem.Name</b></MudText>
+                            }
+                        </div>
+                    </MudButton>
+                </ChildContent>
+                <TooltipContent>
+                    <div class="tooltip-content">
+                        @currentMenuItem.Name
+                    </div>
+                </TooltipContent>
+            </MudTooltip>
+            @if (!isOne)
+            {
+                <MudMenu Dense @bind-Open="currentMenuItem.Open">
+                    <ActivatorContent>
+                        @if (currentMenuItem.Open)
+                        {
+                            <MudButton OnClick="context.CloseAsync" Class="tab-button" DropShadow="false"><MudIcon Size="Size.Small" Icon="@Icons.Material.Filled.ArrowDownward" /></MudButton>
+                        }
+                        else
+                        {
+                            <MudButton OnClick="context.OpenAsync" Class="tab-button" DropShadow="false"><MudIcon Size="Size.Small" Icon="@Icons.Material.Filled.ArrowForward" /></MudButton>
+                        }
+                    </ActivatorContent>
+                    <ChildContent>
+                        @foreach (var childMenuItem in currentMenuItem.Childs.Where(x => !x.Name.Equals(Name)))
+                        {
+                            <MudMenuItem Icon="@childMenuItem.Icon" Label="@childMenuItem.Name" Href="@childMenuItem.Href" Disabled="@childMenuItem.Disabled" />
+                        }
+                    </ChildContent>
+                </MudMenu>
+
+                <MudTooltip Color="Color.Inherit">
+                    <ChildContent>
+                        <MudButton DropShadow="false">
+                            <div class="tab-button d-flex gap-1 align-center">
+                                <MudIcon Size="Size.Small" Icon="@currentMenuItem.Icon" />
+                                @if (_currentBrowserWindowSize.Width > 1200)
+                                {
+                                    <MudText><b>@Name</b></MudText>
+                                }
+                            </div>
+                        </MudButton>
+                    </ChildContent>
+                    <TooltipContent>
+                        <div class="tooltip-content">
+                            @Name
+                        </div>
+                    </TooltipContent>
+                </MudTooltip>
+            }
+        }
+    </div>
+}
+@code {
+    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+    [Inject] public IBrowserViewportService BrowserViewport { get; set; } = default!;
+
+    [Parameter] public string Name { get; set; } = string.Empty;
+
+    private bool _isRender;
+    private bool _isOpenMenu;
+    private BrowserWindowSize _currentBrowserWindowSize = new();
+    private readonly Guid _observerId = Guid.NewGuid();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await BrowserViewport.SubscribeAsync(_observerId, x => { _currentBrowserWindowSize = x.BrowserWindowSize; StateHasChanged(); });
+            _isRender = true;
+            StateHasChanged();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await BrowserViewport.UnsubscribeAsync(_observerId);
+        GC.SuppressFinalize(this);
+    }
+}

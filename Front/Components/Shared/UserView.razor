@@ -1,0 +1,107 @@
+﻿@using DirectoryUser = Common.Models.User.User
+@inject WebDataService Cache
+@inject CurrentUserService CurrentUser
+<MudTooltip Color="Color.Inherit" RootStyle="@(OnlyPhoto ? "" : "width: 100%;")" Placement="@Placement">
+    <ChildContent>
+        @if (OnlyPhoto)
+        {
+            <div @oncontextmenu="@(OpenContextMenu)" @oncontextmenu:preventDefault @oncontextmenu:stopPropagation>
+                <MudAvatar Style="@($"width: {PhotoSize}; height: {PhotoSize};")">
+                    @if (CanRead(nameof(User.Photo)))
+                    {
+                        <MudImage Src="@($"api/photo/{User.Id}")" />
+                    }
+                </MudAvatar>
+            </div>
+        }
+        else
+        {
+            <div class="d-flex gap-1 align-center" style="width: 100%;" @oncontextmenu="@(OpenContextMenu)" @oncontextmenu:preventDefault @oncontextmenu:stopPropagation>
+                @if (CanRead(nameof(User.Deleted)) && User.Deleted)
+                {
+                    <MudIcon Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Delete" />
+                }
+                else if (CanRead(nameof(User.Disable)) && User.Disable)
+                {
+                    <MudIcon Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.DisabledByDefault" />
+                }
+                <MudAvatar Style="@($"width: {PhotoSize}; height: {PhotoSize};")">
+                    @if (CanRead(nameof(User.Photo)))
+                    {
+                        <MudImage Src="@($"api/photo/{User.Id}")" />
+                    }
+                </MudAvatar>
+                <MudText Style="@($"font-size: {FontSize}; width: 100%; overflow: hidden; text-overflow: ellipsis;")">
+                    <MudHighlighter Style="@($"font-size: {FontSize}; background-color: transparent; font-weight: bold; padding: 0;")"
+                                    Text="@($"{DisplayName} {AdditionText}")"
+                                    HighlightedTexts="@HighlightedTexts" />
+                </MudText>
+            </div>
+        }
+    </ChildContent>
+    <TooltipContent>
+        <div class="cmdb-tooltip">
+            @if (CanRead(nameof(User.Deleted)) && User.Deleted)
+            {
+                <MudText Style="@($"font-size: {FontSize};")" Color="Color.Error">Учетная запись удалена</MudText>
+            }
+            else if (CanRead(nameof(User.Disable)) && User.Disable)
+            {
+                <MudText Style="@($"font-size: {FontSize};")" Color="Color.Error">Учетная запись отключена</MudText>
+            }
+            <MudText Style="@($"font-size: {FontSize};")"><b>@DisplayName</b></MudText>
+            <MudText Style="@($"font-size: {FontSize};")">
+                @(CanRead(nameof(User.Login)) ? User.Login : null)
+                @if (CanRead(nameof(User.Mail)) && !string.IsNullOrWhiteSpace(User.Mail))
+                {
+                    <text>(@User.Mail)</text>
+                }
+            </MudText>
+            <MudText Style="@($"font-size: {FontSize};")">@(CanRead(nameof(User.Title)) ? User.Title : null)</MudText>
+            <MudText Style="@($"font-size: {FontSize};")">@(CanRead(nameof(User.DepartmentFullName)) ? User.DepartmentFullName : null)</MudText>
+        </div>
+    </TooltipContent>
+</MudTooltip>
+
+<MudMenu PositionAtCursor @ref="_contextMenu" Modal="false" Dense Class="zindex-2000">
+    @_contentMenu
+</MudMenu>
+
+@code {
+    [Parameter] public DirectoryUser User { get; set; } = new();
+    [Parameter] public bool OnlyPhoto { get; set; }
+    [Parameter] public string FontSize { get; set; } = "12px";
+    [Parameter] public string PhotoSize { get; set; } = "24px";
+    [Parameter] public IEnumerable<string> HighlightedTexts { get; set; } = [];
+    [Parameter] public string AdditionText { get; set; } = string.Empty;
+    [Parameter] public Placement Placement { get; set; } = Placement.Bottom;
+    [Inject] private IDialogService _dialogService { get; set; } = default!;
+
+    private bool CanRead(string field) => Cache.CanReadField(User, field, CurrentUser);
+    private string DisplayName => User.ReadableName(CanRead) is { Length: > 0 } name ? name : User.Id.ToString();
+
+    private MudMenu _contextMenu = null!;
+    public RenderFragment? _contentMenu;
+    private async Task OpenContextMenu(MouseEventArgs args)
+    {
+        Dictionary<string, WebModelMenu.MenuItem> items = [];
+        var i = 0;
+        items.Add("Свойство", new()
+        {
+            Order = i++,
+            Icon = () => Icons.Material.Filled.Ballot,
+            Text = "Свойство",
+            OnClick = async () =>
+            {
+                var parameters = new DialogParameters<DialogUserProperty>
+                {
+                    { x => x.User, User },
+                };
+                var dialog = await _dialogService.ShowAsync<DialogUserProperty>("Свойства пользователя", parameters, Helper.DialogOptions);
+                await dialog.Result;
+            }
+        });
+        _contentMenu = Helper.ContentMenu(items);
+        await _contextMenu.OpenMenuAsync(args);
+    }
+}

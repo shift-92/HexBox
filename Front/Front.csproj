@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <Revision>0</Revision>
+    <Build>$([System.DateTime]::Now.ToString("%d"))</Build>
+    <Minor>$([System.DateTime]::Now.ToString("%M"))</Minor>
+    <Major>$([System.DateTime]::Now.ToString("yyyy"))</Major>
+    <BuildVersion>$(Major).$(Minor).$(Build).$(Revision)</BuildVersion>
+
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SatelliteResourceLanguages>ru;ru-RU;en-US</SatelliteResourceLanguages>
+    <AspNetCoreHostingModel>OutOfProcess</AspNetCoreHostingModel>
+    <NoWarn>CSS039;CSS024;CSS025</NoWarn>
+    <NuGetAudit>False</NuGetAudit>
+    <Version>$(BuildVersion)</Version>
+    <FileVersion>$(BuildVersion)</FileVersion>
+    <AssemblyVersion>$(BuildVersion)</AssemblyVersion>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="icon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
+    <PackageReference Include="MudBlazor.Markdown" Version="9.12.0" />
+    <PackageReference Include="NLog.Web.AspNetCore" Version="6.3.0" />
+    <PackageReference Include="MudBlazor" Version="9.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Common\Common.csproj" />
+  </ItemGroup>
+
+</Project>

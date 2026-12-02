@@ -1,0 +1,43 @@
+<MudDialog ContentClass="ut-directory-content">
+    <TitleContent><TitleDialog MudDialog="Dialog" CloseRequested="Dialog.Cancel" /></TitleContent>
+    <DialogContent>
+        <DirectorySelection Data="Data" TargetType="TargetType" Multiple="Multiple" ReadOnly="ReadOnly" LoadOptions="LoadOptions" Selected="_selected"
+                            CanRemove="_ => Multiple || Clearable" Added="Add" Removed="Remove" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Dialog.Cancel">@(ReadOnly ? "Закрыть" : "Отмена")</MudButton>
+        @if (!ReadOnly)
+        {
+            <MudButton Color="Color.Primary" OnClick="Apply">Применить</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public ITableDataSource Data { get; set; } = default!;
+    [Parameter, EditorRequired] public Type TargetType { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<IReadOnlyList<ReferenceOption>> LoadOptions { get; set; } = default!;
+    [Parameter] public IReadOnlyList<ReferenceOption> Selected { get; set; } = [];
+    [Parameter] public bool Multiple { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public bool Clearable { get; set; }
+    private List<ReferenceOption> _selected = [];
+
+    protected override void OnInitialized() =>
+        _selected = (Multiple ? Selected.DistinctBy(o => o.Id) : Selected.Take(1)).ToList();
+
+    private void Add(ReferenceOption option)
+    {
+        if (ReadOnly || _selected.Any(o => o.Id == option.Id)) return;
+        if (!Multiple) _selected.Clear();
+        _selected.Add(option);
+    }
+
+    private void Remove(ReferenceOption option)
+    {
+        if (!ReadOnly && (Multiple || Clearable)) _selected.RemoveAll(o => o.Id == option.Id);
+    }
+
+    private void Apply() => Dialog.Close(DialogResult.Ok(_selected.ToArray()));
+}

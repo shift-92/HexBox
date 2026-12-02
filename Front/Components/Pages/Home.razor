@@ -1,0 +1,9 @@
+﻿@using ItSystemModel = Common.Models.ItSystem.ItSystem
+@page "/"
+@using Front.Models.Cmdb.ItSystem
+@attribute [Authorize]
+
+@code {
+    [Inject] private NavigationManager _navigate { get; set; } = default!;
+    protected override void OnInitialized() => _navigate.NavigateTo($"/types/{ItSystemModel.OBJECT_TYPE}");
+}

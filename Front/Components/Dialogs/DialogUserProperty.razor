@@ -1,0 +1,223 @@
+﻿@using DirectoryUser = Common.Models.User.User
+@implements IDisposable
+
+<style>
+    td.user {
+        padding-inline: 8px !important;
+        padding-block: 4px !important;
+    }
+
+    span.value .mud-icon-root {
+        width: 16px;
+        height: 16px;
+    }
+
+    button.user {
+        justify-content: end;
+        text-transform: none;
+    }
+</style>
+<MudDialog Style="min-height: 400px; min-width: 60vw;">
+    <TitleContent>
+        <TitleDialog MudDialog="MudDialog" @bind-Height="_height" />
+    </TitleContent>
+    <DialogContent>
+        <div class="d-flex gap-2 align-center">
+            <MudAvatar Variant="Variant.Outlined" Size="Size.Large" Elevation="2" Color="@((CanRead(User, nameof(DirectoryUser.Deleted)) && User.Deleted) || (CanRead(User, nameof(DirectoryUser.Disable)) && User.Disable) ? Color.Error : Color.Primary)" Rounded Class="border-2">
+                @if (CanRead(User, nameof(DirectoryUser.Photo)))
+                {
+                    <MudImage Src="@($"api/photo/{User.Id}")" />
+                }
+            </MudAvatar>
+            <div>
+                @GetValue(User.ReadableName(field => CanRead(User, field)))
+                <br />
+                @GetValue(CanRead(User, nameof(DirectoryUser.Login)) ? User.Login : null)
+                <br />
+                @GetValue(CanRead(User, nameof(DirectoryUser.Mail)) ? User.Mail : null)
+            </div>
+            <MudSpacer />
+            <div class="d-flex gap-1 flex-column">
+                <MudButton OnClick="() => _type = 0" Color="@(_type == 0 ? Color.Primary : Color.Default)" Class="user pa-0" Size="Size.Small">Информация</MudButton>
+                @if (_currentUser.IsAdmin())
+                {
+                    <MudButton OnClick="() => _type = 1" Color="@(_type == 1 ? Color.Primary : Color.Default)" Class="user pa-0" Size="Size.Small">Доступы</MudButton>
+                }
+                @if (_currentUser.IsAdmin())
+                {
+                    <MudButton OnClick="() => _type = 2" Color="@(_type == 2 ? Color.Primary : Color.Default)" Class="user pa-0" Size="Size.Small">Журнал изменений</MudButton>
+                }
+            </div>
+        </div>
+        @switch (_type)
+        {
+            case 0:
+                {
+                    <table>
+                        <tbody>
+                            @if (CanRead(User, nameof(DirectoryUser.Deleted)) && User.Deleted)
+                            {
+                                <tr>
+                                    <td class="user">Статус</td>
+                                    <td class="user"><MudChip T="string" Size="Size.Small" Color="Color.Error">Учетная запись удалена</MudChip></td>
+                                </tr>
+                            }
+                            else if (CanRead(User, nameof(DirectoryUser.Disable)) && User.Disable)
+                            {
+                                <tr>
+                                    <td class="user">Статус</td>
+                                    <td class="user"><MudChip T="string" Size="Size.Small" Color="Color.Error">Учетная запись отключена</MudChip></td>
+                                </tr>
+                            }
+                            @GetProperty("Должность", CanRead(User, nameof(DirectoryUser.Title)) ? User.Title : null)
+                            @GetProperty("Подразделение", CanRead(User, nameof(DirectoryUser.DepartmentFullName)) ? User.DepartmentFullName.Replace(":", " / ") : null)
+                            @GetProperty("Телефон", CanRead(User, nameof(DirectoryUser.Telephone)) ? User.Telephone : null)
+                            @GetProperty("Мобильный", CanRead(User, nameof(DirectoryUser.Mobile)) ? User.Mobile : null)
+                            @if (Manager is { } manager)
+                            {
+                                <tr>
+                                    <td class="user">Руководитель</td>
+                                    <td class="user">
+                                        <div class="d-flex gap-2 align-center">
+                                            <MudAvatar Variant="Variant.Outlined" Size="Size.Large" Elevation="0" Color="@((CanRead(manager, nameof(DirectoryUser.Deleted)) && manager.Deleted) || (CanRead(manager, nameof(DirectoryUser.Disable)) && manager.Disable) ? Color.Error : Color.Primary)" Rounded Class="border-2">
+                                                @if (CanRead(manager, nameof(DirectoryUser.Photo)))
+                                                {
+                                                    <MudImage Src="@($"api/photo/{manager.Id}")" />
+                                                }
+                                            </MudAvatar>
+                                            <div>
+                                                @GetValue(manager.ReadableName(field => CanRead(manager, field)))
+                                                <br />
+                                                @GetValue(CanRead(manager, nameof(DirectoryUser.Login)) ? manager.Login : null)
+                                                <br />
+                                                @GetValue(CanRead(manager, nameof(DirectoryUser.Mail)) ? manager.Mail : null)
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    break;
+                }
+            case 1:
+                {
+                    @if (_currentUser.IsAdmin())
+                    {
+                        var roles = _webData.Roles.Where(r => r.Id == EnumRole.AllUser.ToGuid() || r.Users.Any(u => u.UserId.Equals(User.Id)) || r.Teams.Any(t => t.Team?.TeamUsers.Any(u => u.UserId.Equals(User.Id)) == true)).ToArray();
+                        var accesses = roles.SelectMany(x => x.Accesses, (role, access) => new { Role = role.Name, access.Access, access.Level }).GroupBy(x => x.Access).OrderBy(x => x.Key).ToArray();
+                        <div style="max-height: @_height; overflow-y: auto; padding: 4px;">
+                            <div class="d-flex gap-1 align-center">
+                                <b>Роли:</b>
+                                <MudSpacer />
+                                <div style="width: 250px;">
+                                    <MudTextField T="string" @bind-Value="_searchRole" Immediate Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Поиск" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" FullWidth />
+                                </div>
+                            </div>
+                            <div class="d-flex gap-0 flex-wrap">
+                                @foreach (var role in roles)
+                                {
+                                    if (!string.IsNullOrWhiteSpace(_searchRole) && !role.Name.Contains(_searchRole, StringComparison.OrdinalIgnoreCase)) continue;
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary">@role.Name</MudChip>
+                                }
+                                <MudDivider />
+                            </div>
+
+                            <div class="d-flex gap-1 align-center w-100">
+                                <b>Доступы:</b>
+                                <MudSpacer />
+                                <div style="width: 250px;">
+                                    <MudTextField T="string" @bind-Value="_searchAccess" Immediate Variant="Variant.Outlined" Margin="Margin.Dense" Placeholder="Поиск" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" FullWidth />
+                                </div>
+                            </div>
+                            <table class="w-100">
+                                <tbody>
+                                    @foreach (var access in accesses)
+                                    {
+                                        if (!_webData.Meta.AccessNames.TryGetValue(access.Key, out var name)) continue;
+                                        if (!string.IsNullOrWhiteSpace(_searchAccess) && !name.Contains(_searchAccess, StringComparison.OrdinalIgnoreCase) && !access.Key.Contains(_searchAccess, StringComparison.OrdinalIgnoreCase)) continue;
+                                        <tr style="border-bottom: solid 1px black;">
+                                            <td class="user">@name</td>
+                                            <td class="user">@access.Key</td>
+                                            <td class="user">
+                                                @foreach (var role in access)
+                                                {
+                                                    <MudText>
+                                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary">@role.Role</MudChip>
+                                                        <MudText Typo="Typo.caption">@role.Level</MudText>
+                                                    </MudText>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    break;
+                }
+            case 2:
+                {
+                    @if (_currentUser.IsAdmin())
+                    {
+                        <UserChangeLog UserId="User.Id" Height="@_height" />
+                    }
+                    break;
+                }
+        }
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance? MudDialog { get; set; }
+    [Parameter, EditorRequired] public required DirectoryUser User { get; set; }
+    [Inject] private WebDataService _webData { get; set; } = default!;
+    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+    [Inject] private ISnackbar _snack { get; set; } = default!;
+    private bool CanRead(DirectoryUser person, string field) => _webData.CanReadField(person, field, _currentUser);
+    private DirectoryUser? Manager => CanRead(User, nameof(User.Manager)) && !string.IsNullOrEmpty(User.Manager)
+        ? _webData.Users.FirstOrDefault(person => person.DistinguishedName == User.Manager) : null;
+    private string _height = "400px";
+    private int _type;
+    private string _searchRole = string.Empty;
+    private string _searchAccess = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        _webData.WebDataEvent += Event;
+    }
+
+    private RenderFragment? GetProperty(string name, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            return @<tr>
+                <td class="user">@name</td>
+                <td class="user"><span class="value">@value <MudIconButton OnClick="() => Helper.ClipboardCopy(_snack, _js, value)" Icon="@Icons.Material.Filled.CopyAll" Size="Size.Small" DropShadow="false" /></span></td>
+            </tr>;
+        }
+        return null;
+    }
+
+    private RenderFragment? GetValue(string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            return @<span class="value">
+                @value <MudIconButton OnClick="() => Helper.ClipboardCopy(_snack, _js, value)" Icon="@Icons.Material.Filled.CopyAll" Size="Size.Small" DropShadow="false" />
+            </span>;
+        }
+        return null;
+    }
+
+    private Task Event(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message) =>
+        type == DirectoryUser.OBJECT_TYPE || RoleAccessPolicy.Events.Contains(type)
+            ? InvokeAsync(StateHasChanged) : Task.CompletedTask;
+
+    public void Dispose()
+    {
+        _webData.WebDataEvent -= Event;
+        GC.SuppressFinalize(this);
+    }
+}

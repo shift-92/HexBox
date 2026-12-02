@@ -1,0 +1,187 @@
+﻿@page "/types/{ObjectType}"
+@page "/types"
+@using Front.UniversalTables.Services
+@attribute [Authorize]
+
+<PageTitle>CMDB</PageTitle>
+
+@if (!string.IsNullOrEmpty(ObjectType))
+{
+    if (WebType is not null && UseUniversalTable(WebType))
+    {
+        <DynamicComponent Type="@(typeof(CatalogTable<>).MakeGenericType(WebType))" />
+    }
+    else
+    {
+        <Page404 />
+    }
+}
+else
+{
+    <style>
+        .accordion-fullscreen-container {
+            height: calc(100vh - 64px);
+            overflow: hidden;
+        }
+
+        .accordion-scroll-area {
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .custom-accordion {
+            background-color: var(--mud-palette-background-paper) !important;
+            border-radius: 8px !important;
+        }
+
+        .sub-tiles-container {
+            background-color: var(--mud-palette-background-grey);
+            border-radius: 6px;
+        }
+
+        .menu-tile-item {
+            cursor: pointer;
+            min-height: 100px;
+            background-color: var(--mud-palette-background-paper) !important;
+            border: 1px solid var(--mud-palette-lines-inputs) !important;
+            border-radius: 8px !important;
+            transition: all 0.15s ease-in-out;
+        }
+
+            .menu-tile-item:hover {
+                transform: translateY(-2px);
+                box-shadow: var(--mud-elevation-3) !important;
+                border-color: var(--mud-palette-primary) !important;
+                background-color: rgba(var(--mud-palette-primary-rgb), 0.02) !important;
+            }
+
+                .menu-tile-item:hover .mud-icon-root {
+                    transform: scale(1.1);
+                }
+
+        .menu-tile-item .mud-icon-root {
+            transition: transform 0.15s ease;
+        }
+
+        .single-item-panel {
+            cursor: pointer;
+            transition: all 0.15s ease-in-out;
+        }
+
+            .single-item-panel:hover {
+                transform: translateY(-1px);
+                background-color: rgba(var(--mud-palette-primary-rgb), 0.02) !important;
+                border-color: var(--mud-palette-primary) !important;
+            }
+
+                .single-item-panel:hover .mud-icon-root {
+                    transform: scale(1.05);
+                }
+
+        .single-item-panel .mud-icon-root {
+            transition: transform 0.15s ease;
+        }
+
+        .custom-accordion .mud-expand-panel-header {
+            min-height: 48px !important;
+            height: 48px !important;
+            position: relative;
+        }
+
+        .panel-link-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            color: inherit !important;
+            text-decoration: none !important;
+        }
+
+        .disabled-link {
+            pointer-events: none;
+            opacity: 0.5;
+            cursor: default;
+        }
+    </style>
+    <MudContainer MaxWidth="MaxWidth.False" Class="pa-6 accordion-fullscreen-container d-flex flex-column">
+        <div class="accordion-scroll-area flex-grow-1">
+            <MudExpansionPanels Outlined Elevation="0" Class="custom-accordion">
+                @foreach (var item in _currentUser.MenuItems)
+                {
+                    var hasSingleItem = item.Childs.Count == 1;
+                    var targetUrl = hasSingleItem ? item.Childs.First().Href : null;
+
+                    <MudExpansionPanel HideIcon="hasSingleItem" Class="@(hasSingleItem ? "single-item-panel" : "")">
+                        <TitleContent>
+                            @if (hasSingleItem)
+                            {
+                                <a href="@targetUrl" class="panel-link-overlay px-6">
+                                    <div class="d-flex align-center">
+                                        <MudIcon Icon="@item.Icon" Color="Color.Primary" Class="mr-3" />
+                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold">@item.Name</MudText>
+                                    </div>
+                                </a>
+                            }
+                            else
+                            {
+                                <div class="d-flex align-center justify-space-between w-100 pr-4">
+                                    <div class="d-flex align-center">
+                                        <MudIcon Icon="@item.Icon" Color="Color.Primary" Class="mr-3" />
+                                        <MudText Typo="Typo.subtitle1" Class="font-weight-bold">@item.Name</MudText>
+                                    </div>
+                                    <MudChip T="int" Size="Size.Small" Variant="Variant.Filled" Color="Color.Default">
+                                        @item.Childs.Count
+                                    </MudChip>
+                                </div>
+                            }
+                        </TitleContent>
+                        <ChildContent>
+                            @if (!hasSingleItem)
+                            {
+                                <div class="sub-tiles-container pa-2">
+                                    <MudGrid Justify="Justify.FlexStart">
+                                        @foreach (var child in item.Childs)
+                                        {
+                                            <MudItem xs="12" sm="6" md="4" lg="3" xl="2">
+                                                <a href="@(child.Disabled ? null : child.Href)" class="text-decoration-none w-100 @(child.Disabled ? "disabled-link" : "")" tabindex="@(child.Disabled ? "-1" : "0")" aria-disabled="@(child.Disabled ? "true" : "false")">
+                                                    <MudPaper Elevation="1" Outlined Class="menu-tile-item d-flex flex-column align-center justify-center pa-4">
+                                                        <MudIcon Icon="@child.Icon" Size="Size.Medium" Color="Color.Secondary" Class="mb-2" Disabled="child.Disabled" />
+                                                        <MudText Typo="Typo.body2" Align="Align.Center" Class="font-weight-medium text-truncate w-100">
+                                                            @child.Name
+                                                        </MudText>
+                                                    </MudPaper>
+                                                </a>
+                                            </MudItem>
+                                        }
+                                    </MudGrid>
+                                </div>
+                            }
+                        </ChildContent>
+                    </MudExpansionPanel>
+                }
+            </MudExpansionPanels>
+        </div>
+    </MudContainer>
+}
+
+@code {
+    [Parameter] public string ObjectType { get; set; } = string.Empty;
+    [Inject] private TableModelRegistry Registry { get; set; } = default!;
+    [Inject] private WebDataService _webData { get; set; } = default!;
+    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+
+    private Type? WebType;
+
+    private bool UseUniversalTable(Type type) => Registry.Contains(type) && Registry.Get(type).CatalogDefault;
+
+    protected override void OnParametersSet()
+    {
+        WebType = null;
+        if (!string.IsNullOrEmpty(ObjectType) && _webData.GetData().TryGetValue(ObjectType, out var dataSetting)) WebType = dataSetting.Type;
+    }
+}

@@ -1,0 +1,366 @@
+.socket {
+    width: calc(200px * var(--load-size));
+    height: calc(200px * var(--load-size));
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.hex-brick {
+    background: var(--load-color);
+    width: calc(30px * var(--load-size));
+    height: calc(17px * var(--load-size));
+    position: absolute;
+    top: calc(5px * var(--load-size));
+    animation-name: fade;
+    animation-duration: 2s;
+    animation-iteration-count: infinite;
+    -webkit-animation-name: fade;
+    -webkit-animation-duration: 2s;
+    -webkit-animation-iteration-count: infinite;
+}
+
+.h2 {
+    transform: rotate(60deg);
+    -webkit-transform: rotate(60deg);
+}
+
+.h3 {
+    transform: rotate(-60deg);
+    -webkit-transform: rotate(-60deg);
+}
+
+.gel {
+    height: calc(30px * var(--load-size));
+    width: calc(30px * var(--load-size));
+    transition: all .3s;
+    -webkit-transition: all .3s;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+}
+
+.center-gel {
+    margin-left: calc(-15px * var(--load-size));
+    margin-top: calc(-15px * var(--load-size));
+    animation-name: pulse;
+    animation-duration: 2s;
+    animation-iteration-count: infinite;
+    -webkit-animation-name: pulse;
+    -webkit-animation-duration: 2s;
+    -webkit-animation-iteration-count: infinite;
+}
+
+.c1 {
+    margin-left: calc(-47px * var(--load-size));
+    margin-top: calc(-15px * var(--load-size));
+}
+
+.c2 {
+    margin-left: calc(-31px * var(--load-size));
+    margin-top: calc(-43px * var(--load-size));
+}
+
+.c3 {
+    margin-left: calc(1px * var(--load-size));
+    margin-top: calc(-43px * var(--load-size));
+}
+
+.c4 {
+    margin-left: calc(17px * var(--load-size));
+    margin-top: calc(-15px * var(--load-size));
+}
+
+.c5 {
+    margin-left: calc(-31px * var(--load-size));
+    margin-top: calc(13px * var(--load-size));
+}
+
+.c6 {
+    margin-left: calc(1px * var(--load-size));
+    margin-top: calc(13px * var(--load-size));
+}
+
+.c7 {
+    margin-left: calc(-63px * var(--load-size));
+    margin-top: calc(-43px * var(--load-size));
+}
+
+.c8 {
+    margin-left: calc(33px * var(--load-size));
+    margin-top: calc(-43px * var(--load-size));
+}
+
+.c9 {
+    margin-left: calc(-15px * var(--load-size));
+    margin-top: calc(41px * var(--load-size));
+}
+
+.c10 {
+    margin-left: calc(-63px * var(--load-size));
+    margin-top: calc(13px * var(--load-size));
+}
+
+.c11 {
+    margin-left: calc(33px * var(--load-size));
+    margin-top: calc(13px * var(--load-size));
+}
+
+.c12 {
+    margin-left: calc(-15px * var(--load-size));
+    margin-top: calc(-71px * var(--load-size));
+}
+
+.c13 {
+    margin-left: calc(-47px * var(--load-size));
+    margin-top: calc(-71px * var(--load-size));
+}
+
+.c14 {
+    margin-left: calc(17px * var(--load-size));
+    margin-top: calc(-71px * var(--load-size));
+}
+
+.c15 {
+    margin-left: calc(-47px * var(--load-size));
+    margin-top: calc(41px * var(--load-size));
+}
+
+.c16 {
+    margin-left: calc(17px * var(--load-size));
+    margin-top: calc(41px * var(--load-size));
+}
+
+.c17 {
+    margin-left: calc(-79px * var(--load-size));
+    margin-top: calc(-15px * var(--load-size));
+}
+
+.c18 {
+    margin-left: calc(49px * var(--load-size));
+    margin-top: calc(-15px * var(--load-size));
+}
+
+.c19 {
+    margin-left: calc(-63px * var(--load-size));
+    margin-top: calc(-99px * var(--load-size));
+}
+
+.c20 {
+    margin-left: calc(33px * var(--load-size));
+    margin-top: calc(-99px * var(--load-size));
+}
+
+.c21 {
+    margin-left: calc(1px * var(--load-size));
+    margin-top: calc(-99px * var(--load-size));
+}
+
+.c22 {
+    margin-left: calc(-31px * var(--load-size));
+    margin-top: calc(-99px * var(--load-size));
+}
+
+.c23 {
+    margin-left: calc(-63px * var(--load-size));
+    margin-top: calc(69px * var(--load-size));
+}
+
+.c24 {
+    margin-left: calc(33px * var(--load-size));
+    margin-top: calc(69px * var(--load-size));
+}
+
+.c25 {
+    margin-left: calc(1px * var(--load-size));
+    margin-top: calc(69px * var(--load-size));
+}
+
+.c26 {
+    margin-left: calc(-31px * var(--load-size));
+    margin-top: calc(69px * var(--load-size));
+}
+
+.c27 {
+    margin-left: calc(-79px * var(--load-size));
+    margin-top: calc(-15px * var(--load-size));
+}
+
+.c28 {
+    margin-left: calc(-95px * var(--load-size));
+    margin-top: calc(-43px * var(--load-size));
+}
+
+.c29 {
+    margin-left: calc(-95px * var(--load-size));
+    margin-top: calc(13px * var(--load-size));
+}
+
+.c30 {
+    margin-left: calc(49px * var(--load-size));
+    margin-top: calc(41px * var(--load-size));
+}
+
+.c31 {
+    margin-left: calc(-79px * var(--load-size));
+    margin-top: calc(-71px * var(--load-size));
+}
+
+.c32 {
+    margin-left: calc(-111px * var(--load-size));
+    margin-top: calc(-15px * var(--load-size));
+}
+
+.c33 {
+    margin-left: calc(65px * var(--load-size));
+    margin-top: calc(-43px * var(--load-size));
+}
+
+.c34 {
+    margin-left: calc(65px * var(--load-size));
+    margin-top: calc(13px * var(--load-size));
+}
+
+.c35 {
+    margin-left: calc(-79px * var(--load-size));
+    margin-top: calc(41px * var(--load-size));
+}
+
+.c36 {
+    margin-left: calc(49px * var(--load-size));
+    margin-top: calc(-71px * var(--load-size));
+}
+
+.c37 {
+    margin-left: calc(81px * var(--load-size));
+    margin-top: calc(-15px * var(--load-size));
+}
+
+.r1 {
+    animation-name: pulse;
+    animation-duration: 2s;
+    animation-iteration-count: infinite;
+    animation-delay: .2s;
+    -webkit-animation-name: pulse;
+    -webkit-animation-duration: 2s;
+    -webkit-animation-iteration-count: infinite;
+    -webkit-animation-delay: .2s;
+}
+
+.r2 {
+    animation-name: pulse;
+    animation-duration: 2s;
+    animation-iteration-count: infinite;
+    animation-delay: .4s;
+    -webkit-animation-name: pulse;
+    -webkit-animation-duration: 2s;
+    -webkit-animation-iteration-count: infinite;
+    -webkit-animation-delay: .4s;
+}
+
+.r3 {
+    animation-name: pulse;
+    animation-duration: 2s;
+    animation-iteration-count: infinite;
+    animation-delay: .6s;
+    -webkit-animation-name: pulse;
+    -webkit-animation-duration: 2s;
+    -webkit-animation-iteration-count: infinite;
+    -webkit-animation-delay: .6s;
+}
+
+.r1 > .hex-brick {
+    animation-name: fade;
+    animation-duration: 2s;
+    animation-iteration-count: infinite;
+    animation-delay: .2s;
+    -webkit-animation-name: fade;
+    -webkit-animation-duration: 2s;
+    -webkit-animation-iteration-count: infinite;
+    -webkit-animation-delay: .2s;
+}
+
+.r2 > .hex-brick {
+    animation-name: fade;
+    animation-duration: 2s;
+    animation-iteration-count: infinite;
+    animation-delay: .4s;
+    -webkit-animation-name: fade;
+    -webkit-animation-duration: 2s;
+    -webkit-animation-iteration-count: infinite;
+    -webkit-animation-delay: .4s;
+}
+
+.r3 > .hex-brick {
+    animation-name: fade;
+    animation-duration: 2s;
+    animation-iteration-count: infinite;
+    animation-delay: .6s;
+    -webkit-animation-name: fade;
+    -webkit-animation-duration: 2s;
+    -webkit-animation-iteration-count: infinite;
+    -webkit-animation-delay: .6s;
+}
+
+@keyframes pulse {
+    0% {
+        -webkit-transform: scale(1);
+        transform: scale(1);
+    }
+
+    50% {
+        -webkit-transform: scale(0.01);
+        transform: scale(0.01);
+    }
+
+    100% {
+        -webkit-transform: scale(1);
+        transform: scale(1);
+    }
+}
+
+@keyframes fade {
+    0% {
+        background: var(--load-color);
+    }
+
+    50% {
+        background: var(--load-color2);
+    }
+
+    100% {
+        background: var(--load-color);
+    }
+}
+
+@-webkit-keyframes pulse {
+    0% {
+        -webkit-transform: scale(1);
+        transform: scale(1);
+    }
+
+    50% {
+        -webkit-transform: scale(0.01);
+        transform: scale(0.01);
+    }
+
+    100% {
+        -webkit-transform: scale(1);
+        transform: scale(1);
+    }
+}
+
+@-webkit-keyframes fade {
+    0% {
+        background: var(--load-color);
+    }
+
+    50% {
+        background: var(--load-color2);
+    }
+
+    100% {
+        background: var(--load-color);
+    }
+}

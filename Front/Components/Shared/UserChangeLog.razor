@@ -1,0 +1,105 @@
+﻿@using Common.Models.History
+
+<MudDataGrid @ref="_dataGrid" T="History" ServerData="ServerDataFunc" FixedHeader Height="@Height" Elevation="0" Dense Hover ShowColumnOptions="false" SortMode="SortMode.None" Breakpoint="Breakpoint.None" Class="history">
+    <ColGroup>
+        <col style="width: 25%" />
+        <col style="width: 15%" />
+        <col style="width: 40%" />
+        <col style="width: 20%" />
+    </ColGroup>
+    <Columns>
+        <TemplateColumn>
+            <HeaderTemplate>
+                <b class="px-2">Дата</b>
+            </HeaderTemplate>
+            <CellTemplate>
+                <span class="px-2">
+                    @context.Item.DateTimeUtc.AddMinutes(_currentUser.TimeZone).ToString(Helper.FORMAT_MINUTE)
+                </span>
+            </CellTemplate>
+        </TemplateColumn>
+
+        <TemplateColumn>
+            <HeaderTemplate>
+                <b class="px-2">Действие</b>
+            </HeaderTemplate>
+            <CellTemplate>
+                <div class="px-2">
+                    @ActionString(context.Item.Action)
+                </div>
+            </CellTemplate>
+        </TemplateColumn>
+
+        <TemplateColumn>
+            <HeaderTemplate>
+                <b class="px-2">Тип</b>
+            </HeaderTemplate>
+            <CellTemplate>
+                <div class="px-2">
+                    @if (_webData.Meta.MetaData.TryGetValue(context.Item.Type, out var type))
+                    {
+                        @type.DisplayName
+                    }
+                    else
+                    {
+                        @context.Item.Type
+                    }
+                </div>
+            </CellTemplate>
+        </TemplateColumn>
+
+        <TemplateColumn>
+            <HeaderTemplate>
+                <b class="px-2">Объект</b>
+            </HeaderTemplate>
+            <CellTemplate>
+                <div class="px-2">
+                    @(_webData.ReadableRowLabel(_webData.GetItem(context.Item.Type, context.Item.Key), _currentUser) ?? context.Item.Key)
+                </div>
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <PagerContent>
+        <MudDataGridPager T="History" RowsPerPageString="" InfoFormat="{first_item}-{last_item} из {all_items}" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    [Parameter, EditorRequired] public required Guid UserId { get; set; }
+    [Parameter] public string Height { get; set; } = "400px";
+    [Inject] private BackService _back { get; set; } = default!;
+    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+    [Inject] private WebDataService _webData { get; set; } = default!;
+    private MudDataGrid<History>? _dataGrid;
+    private readonly HistoryPager<History> _pager = new();
+
+    private async Task<GridData<History>> ServerDataFunc(GridState<History> gridState, CancellationToken ct)
+    {
+        try
+        {
+            var query = new QueryParameters()
+            {
+                Order = $"{nameof(History.DateTimeUtc)} desc, {nameof(History.SequenceId)} desc",
+                Where = $"{nameof(History.UserId)} = \"{UserId}\"",
+                Select = $"new({nameof(History.DateTimeUtc)}, {nameof(History.Action)}, {nameof(History.Type)}, {nameof(History.Key)})"
+            };
+            return await _pager.LoadAsync(_back, History.OBJECT_TYPE, query, gridState, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            return new GridData<History>
+            {
+                Items = [],
+                TotalItems = 0
+            };
+        }
+    }
+
+    private static RenderFragment? ActionString(EnumHistoryType action) => action switch
+    {
+        EnumHistoryType.Add => @<MudChip T="string" Size="Size.Small" Color="Color.Success">Добавлено</MudChip>,
+        EnumHistoryType.Update => @<MudChip T="string" Size="Size.Small" Color="Color.Info">Обновлено</MudChip>,
+        EnumHistoryType.Delete => @<MudChip T="string" Size="Size.Small" Color="Color.Error">Удалено</MudChip>,
+        _ => null
+    };
+}

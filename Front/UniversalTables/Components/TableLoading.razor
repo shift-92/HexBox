@@ -1,0 +1,21 @@
+@namespace Front.UniversalTables.Components
+@using Front.Components.Shared
+@inject TableOptions Options
+<div class="@(Compact ? "ut-cell-loading" : "ut-loading-overlay")" role="status" aria-label="@Label" @onkeydown:stopPropagation="true">
+    @if ((Compact ? Options.CellLoadingTemplate : Options.BlockingOperationTemplate) is { } template)
+    {
+        @template
+    }
+    else if (Compact)
+    {
+        <Load Line Mini Size="0.4" />
+    }
+    else
+    {
+        <Load />
+    }
+</div>
+@code {
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public string Label { get; set; } = "Загрузка";
+}

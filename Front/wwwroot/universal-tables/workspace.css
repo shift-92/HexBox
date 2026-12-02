@@ -1,0 +1,30 @@
+.ut5-layer{position:fixed;inset:0;z-index:max(1301,calc(var(--mud-zindex-appbar,1300) + 1),calc(var(--mud-zindex-drawer,1100) + 1));display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+.ut5-layer[inert]{pointer-events:none}
+.ut5-backdrop{position:absolute;inset:0;background:#0006}
+.ut5-dialog{position:relative;display:flex;flex-direction:column;width:min(1100px,100%);max-height:calc(100dvh - 40px);min-width:0;border-radius:6px;background:var(--mud-palette-surface,#303038);color:var(--mud-palette-text-primary,#eee);box-shadow:0 15px 50px #0006;outline:none}
+.ut5-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--mud-palette-divider,#8884)}
+.ut5-dialog-header>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ut5-dialog-content{padding:16px;overflow:auto;min-height:0}
+.ut5-collection-editor{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.ut5-collection-editor>.ut5-dialog-content{display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden}
+.ut5-collection-editor:has(.directory-selection),.mud-dialog:has(.ut-directory-content){height:100%}
+.ut5-collection-editor:has(.directory-selection)>.ut5-dialog-content>div,
+.ut5-collection-editor:has(.directory-selection)>.ut5-dialog-content>div>div:first-child,
+.mud-dialog:has(.ut-directory-content)>.mud-focus-trap,
+.mud-dialog:has(.ut-directory-content) .mud-focus-trap-child-container,
+.mud-dialog .ut-directory-content{display:flex;flex-direction:column;min-height:0;flex:1}
+.ut5-collection-editor .ip-picker{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0}
+.ut5-collection-editor .ip-picker>.ut4-form-body{display:block;min-height:0;overflow:auto}
+.ut5-collection-editor .ip-columns{grid-auto-rows:auto;align-items:start}
+.ut5-collection-editor .ip-column{display:block;min-width:0}
+.ut5-collection-editor .ip-list{min-height:0;max-height:clamp(5rem,calc(100dvh - 25rem),18rem);overflow-y:auto;overscroll-behavior-y:contain}
+.ut5-dialog-form-content{display:flex;flex-direction:column;overflow:hidden}
+/* Carry the dialog's height constraint through the blocking-operation wrappers. */
+.ut5-dialog-form-content>div,.ut5-dialog-form-content>div>div:first-child,.ut5-dialog-form-content .ut4-form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.ut5-layer-maximized{padding:0}
+.ut5-layer-maximized>.ut5-dialog{width:100%;height:100%;max-height:100%;border-radius:0}
+.ut5-dialog-header{flex-shrink:0}
+.ut5-layer-maximized>.ut5-dialog>.ut5-dialog-content{flex:1}
+.ut5-layer-maximized>.ut5-dialog>.ut5-dialog-table-content{display:flex;flex-direction:column;overflow:hidden}
+/* Override the table's configured inline height only while its dialog is maximized. */
+.ut5-layer-maximized>.ut5-dialog>.ut5-dialog-table-content>.ut{flex:1;min-height:0;min-width:0;width:100%;height:auto!important;box-sizing:border-box}

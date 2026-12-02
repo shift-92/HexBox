@@ -1,0 +1,126 @@
+@using IpModel = Common.Models.Ip.Ip
+@using Front.Models.Cmdb.Ip
+@using Front.UniversalTables.Components
+
+<section class="ut4-form ip-picker">
+    <div class="ut4-form-body" inert="@(_busy ? "inert" : null)">
+        <div class="ut4-fields ip-columns">
+            @if (CanAdd || CanReplace)
+            {
+                <div class="ip-column">
+                    <div class="ip-fields">
+                        @if (ShowVrf)
+                        {
+                            <div class="ut4-field">
+                                <label>Зона безопасности</label>
+                                <ReferenceAutocomplete Title="Зона безопасности" Value="@(_vrf is null ? null : VrfOption(_vrf))" ValueChanged="ChangeVrf"
+                                                       Items="VrfOptions" Clearable="true" Disabled="_busy" />
+                            </div>
+                        }
+                        <div class="ut4-field">
+                            <label>Подсеть</label>
+                            <ReferenceAutocomplete Title="Подсеть" Value="@(_subnet is null ? null : SubnetOption(_subnet))" ValueChanged="ChangeSubnet"
+                                                   Items="SubnetOptions" Clearable="true" Disabled="_busy" />
+                        </div>
+                        @if (!Data.Context.IsCatalog || (CanAdd && !ReplacingInCatalog))
+                        {
+                            <div class="ut4-field">
+                                <label>Тип IP
+                                    <select class="ut-input" @bind="_typeId" disabled="@_busy">
+                                        @foreach (var type in IpTypes)
+                                        {
+                                            <option value="@type.Id">@type.Label</option>
+                                        }
+                                    </select>
+                                </label>
+                            </div>
+                        }
+                        <div class="ut4-field">
+                            <label>Поиск свободного IP
+                                <input type="search" class="ut-input" @bind="_search" @bind:event="oninput" />
+                            </label>
+                        </div>
+                    </div>
+                    <div class="ip-list" @ondragover:preventDefault @ondrop="DropRemove">
+                        @if (_subnet is { Status: EnumSubnetStatus.Active } selectedSubnet)
+                        {
+                            var addresses = Available(selectedSubnet);
+                            @if (addresses.Count > 0)
+                            {
+                                var canChoose = CanChoose;
+                                <ul class="available-ips" aria-label="Свободные IP-адреса">
+                                    @foreach (var address in addresses.Take(_limit))
+                                    {
+                                        <li @key="address">
+                                            <button type="button" class="ip-option" disabled="@(!canChoose)"
+                                                    data-ut-tooltip="@(_replacement is null ? $"Выбрать {address}" : $"Заменить {_originalAddress} на {address}")"
+                                                    draggable="@(canChoose ? "true" : "false")" @ondragstart="() => _dragAddress = address" @ondragend="ClearDrag"
+                                                    @onclick="() => Choose(address)">@address</button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            else { <MudText>Свободных адресов не найдено</MudText> }
+                            @if (addresses.Count > _limit) { <button type="button" data-ut-tooltip="Показать следующие адреса" @onclick="ShowMore">Показать ещё</button> }
+                        }
+                    </div>
+                </div>
+            }
+            <div class="ip-column">
+                @if (!Data.Context.IsCatalog)
+                {
+                    <div class="ut4-field">
+                        <label>Поиск назначенного IP
+                            <input type="search" class="ut-input" @bind="_assignedSearch" @bind:event="oninput" />
+                        </label>
+                    </div>
+                }
+                <div class="ip-list" @ondragover:preventDefault @ondrop="DropAdd">
+                    @{ var rows = Assigned().ToList(); }
+                    @if (rows.Count == 0) { <MudText>Нет IP-адресов</MudText> }
+                    @foreach (var ip in rows)
+                    {
+                        var deleted = IsDeleted(ip);
+                        <div @key="ip.Id" class="d-flex align-center gap-2" draggable="@(CanRemove && !deleted ? "true" : "false")"
+                             @ondragstart="() => _dragIp = ip" @ondragend="ClearDrag">
+                            <span>@ip.Address</span>
+                            @if (ParentField != nameof(IpModel.TypeId) && CanRead(nameof(IpModel.TypeId))) { <span>@TypeName(ip)</span> }
+                            @if (deleted) { <span>Удалён в заявке</span> }
+                            <MudSpacer />
+                            @if (deleted && CanRestore)
+                            {
+                                <button type="button" data-ut-tooltip="Восстановить IP в заявке" disabled="@_busy" @onclick="() => SelectDeletion(ip, true)">Восстановить</button>
+                            }
+                            @if (!deleted && CanReplace)
+                            {
+                                <button type="button" class="ip-action" data-ut-tooltip="Заменить IP" aria-label="Заменить IP" disabled="@_busy" @onclick="() => SelectReplacement(ip)">
+                                    <MudIcon Icon="@Icons.Material.Filled.SwapHoriz" />
+                                </button>
+                            }
+                            @if (!deleted && CanRemove)
+                            {
+                                <button type="button" class="ip-action" data-ut-tooltip="Удалить IP" aria-label="Удалить IP" disabled="@_busy" @onclick="() => SelectDeletion(ip, false)">
+                                    <MudIcon Icon="@Icons.Material.Filled.Delete" />
+                                </button>
+                            }
+                            <button type="button" class="ip-action" data-ut-tooltip="Скопировать IP" aria-label="Скопировать IP" @onclick="() => Copy(ip)">
+                                <MudIcon Icon="@Icons.Material.Filled.CopyAll" />
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+        @if (Pending && !_busy) { <OperationRecovery Data="Data" /> }
+    </div>
+    <footer>
+        @if (_replacement is not null)
+        {
+            <span class="replacement-hint" role="status">Выберите адрес для замены @_originalAddress</span>
+            <button type="button" data-ut-tooltip="Вернуться к выбору IP" disabled="@_busy" @onclick="CancelReplacement">Отменить замену</button>
+        }
+        <button type="button" data-ut-tooltip="Закрыть окно выбора IP" disabled="@_busy" @onclick="Close">Закрыть</button>
+    </footer>
+    @if (_busy) { <TableLoading Label="Сохранение IP-адреса" /> }
+</section>

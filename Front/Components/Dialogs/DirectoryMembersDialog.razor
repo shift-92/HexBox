@@ -1,0 +1,176 @@
+@using IChildUser = Common.Interfaces.IChildUser
+@using DirectoryUser = Common.Models.User.User
+@using Common.Models.Vm
+@using Common.Models.Rule
+@using System.Text.Json
+@using Common.Interfaces.Models
+@using Front.Services.Ticket
+@using Front.UniversalTables.Components
+@using Front.UniversalTables.Configuration
+@using Front.UniversalTables.Drafts
+@using Front.UniversalTables.Models
+@using Front.UniversalTables.Services
+@implements IDisposable
+@inject DraftFactory Drafts
+@inject TableModelRegistry Registry
+@inject CommandDispatcher Dispatcher
+@inject CurrentUserService User
+@inject WebDataService Cache
+
+<BlockingOperation Busy="_busy">
+    <DirectorySelection Data="Data" TargetType="Target" Multiple ReadOnly="@(!CanAdd && !_selected.Any(CanRemove))"
+                        Selected="_selected" Options="_options" CanAdd="@(CanAdd && !_busy && !Pending)" CanRemove="CanRemove"
+                        Added="AddAsync" Removed="Remove" />
+    @if (_error is not null) { <p role="alert" class="ut4-error">@_error</p> }
+    <div class="ut-buttons">
+        @if (Pending) { <button type="button" disabled="@_busy" @onclick="Workspace.OpenRecovery">Сверить операцию</button> }
+        @if (Writable && (CanAdd || Catalog?.CanEditRows == true || _selected.Any(CanRemove) || Ticket))
+        {
+            <button type="button" disabled="@_busy" @onclick="OpenTable">Таблица связей</button>
+        }
+    </div>
+</BlockingOperation>
+
+@code {
+    [Parameter, EditorRequired] public WorkspaceController Workspace { get; set; } = default!;
+    [Parameter, EditorRequired] public WorkspaceWindow Window { get; set; } = default!;
+    [Parameter] public bool ReadOnly { get; set; }
+
+    private CollectionBinding Relation => Window.CollectionColumn!.Collection!;
+    private Type Target => DirectorySelection.MemberType(Relation)!;
+    private string MemberField => Target == typeof(DirectoryUser) ? nameof(IChildUser.UserId) : nameof(RuleUserNet.GroupId);
+    private TableKey Parent => Window.Entity!.Value;
+    private ITableDataSource Owner => Window.CollectionOwnerData ?? Workspace.Data;
+    private ITableDataSource Data => Window.CollectionData ?? Workspace.Data;
+    private ICatalogTableData? Catalog => Data as ICatalogTableData;
+    private string LinkType => Registry.Get(Relation.ElementType).ObjectType;
+    private bool Ticket => Data.Context.Mode == TableMode.Ticket;
+    private bool Writable => !ReadOnly && Owner.Rows(Registry.Get(Parent.ObjectType).Type).OfType<IModel>().Any(row => row.Id == Parent.Id) &&
+        (Catalog is not null || Ticket && Owner.CanEdit(Parent) && TicketEditPolicy.ByType.ContainsKey(LinkType) && TicketWrite(null));
+    private bool CanAdd => Writable && (Catalog?.CanCreateRows ?? (TicketWrite(MemberField) && TicketWrite(Relation.ForeignKey) &&
+        TicketEditPolicy.ByType[LinkType].Parents.Contains(Relation.ForeignKey))) && _member is not null;
+    private bool Pending => Ticket ? Dispatcher.IsBlocked(Data.Context.OperationScope(Parent)) :
+        Dispatcher.Pending.Any(p => p.Command.Context == Data.Context && p.Command.Request.Deserialize<EditRequest>(TableJson.Options) is { } edit &&
+            edit.Root.ObjectType == LinkType && edit.Kind == ChangeKind.Add && edit.FixedValues.TryGetValue(Relation.ForeignKey, out var id) && id.GetGuid() == Parent.Id);
+    private bool TicketWrite(string? field)
+    {
+        var meta = Cache.Meta.MetaData.GetValueOrDefault(LinkType);
+        return field is null ? User.IsAccess(meta, EnumLevelAccess.TicketWrite) :
+            Data.CanReadField(Relation.ElementType, field) && User.IsAccess(meta?.Fields.FirstOrDefault(f => f.Name == field), EnumLevelAccess.TicketWrite);
+    }
+
+    private ReferenceOption[] _selected = [], _options = [];
+    private Dictionary<Guid, IModel[]> _links = [];
+    private FormDraft? _draft;
+    private FieldDraft? _member;
+    private ITableDataSource? _creation;
+    private bool _busy, _disposed;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        Data.Invalidated += Invalidated;
+        Refresh();
+    }
+
+    private IEnumerable<IModel> Rows()
+    {
+        if (Catalog is null && !Ticket)
+        {
+            var parent = Owner.Rows(Registry.Get(Parent.ObjectType).Type).OfType<IModel>().FirstOrDefault(row => row.Id == Parent.Id);
+            return parent is not null && Window.CollectionColumn!.Read(parent) is IEnumerable<IModel> members
+                ? members.Where(Data.CanReadCollectionItem) : [];
+        }
+        return Data.Rows(Relation.ElementType).OfType<IModel>()
+            .Where(row => Equals(FormDraft.ReadPath(row, Relation.ForeignKey), Parent.Id) && Data.CanReadCollectionItem(row) &&
+                (!Ticket || !Data.GetRowState(new(LinkType, row.Id)).IsDeleted));
+    }
+
+    private static Guid MemberId(IModel row) => row switch
+    {
+        IChildUser person => person.UserId,
+        VmAdmin admin => admin.UserId,
+        VmOwner owner => owner.UserId,
+        RuleUserNet group => group.GroupId,
+        _ => throw new InvalidOperationException(row.GetObjectType())
+    };
+
+    private void Refresh()
+    {
+        _links = Data.CanReadCollectionField(Relation.ElementType, MemberField) ? Rows().GroupBy(MemberId).ToDictionary(g => g.Key, g => g.ToArray()) : [];
+        _selected = _links.Select(pair =>
+        {
+            var id = pair.Key;
+            IModel? target = Ticket ? null : Target == typeof(DirectoryUser) ? Cache.User.FindById(id) : Cache.RuleGroup(id);
+            var option = new ReferenceOption(id, id.ToString()) { Item = target?.Id == id ? target : null };
+            if (option.Item is null && Ticket) option = Data.ResolveReference(Target, id) ?? option;
+            return DirectorySelection.DisplayOption(Data, option);
+        }).OrderBy(o => o.Label, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        _member = null;
+        _options = [];
+        if (!Writable || Catalog is { CanCreateRows: false } || Ticket && (!TicketWrite(MemberField) || !TicketWrite(Relation.ForeignKey))) return;
+        try
+        {
+            _creation = Catalog?.CreationData() ?? Data;
+            _draft = Drafts.Create(Relation.ElementType, _creation, ChangeKind.Add,
+                fixedValues: new Dictionary<string, object?> { [Relation.ForeignKey] = Parent.Id }, includeCollections: false).Draft;
+            _member = _draft.Fields.FirstOrDefault(f => f.Column.Reference?.ForeignKeyPath == MemberField && !_draft.IsDisabled(f));
+            if (CanAdd) _options = _creation.EditReferenceOptions(Target).Where(o => _draft.CanSelect(_member!, o))
+                .Select(o => DirectorySelection.DisplayOption(_creation, o)).ToArray();
+        }
+        catch (InvalidOperationException ex) { if (_error != ex.Message) SetError(ex.Message); }
+    }
+
+    private bool CanRemove(ReferenceOption option) => !_busy && !Pending && Writable && _links.TryGetValue(option.Id, out var rows) &&
+        rows.Length == 1 && (Catalog is { } catalog ? catalog.DeletionTarget(rows[0]) is not null : Data.CanEdit(new(LinkType, rows[0].Id)));
+
+    private void Remove(ReferenceOption option)
+    {
+        if (!CanRemove(option)) return;
+        var row = _links[option.Id][0];
+        if (!Rows().Any(r => r.Id == row.Id && MemberId(r) == option.Id)) return;
+        if (Catalog is { } catalog)
+        {
+            if (catalog.DeletionTarget(row) is { } target) Workspace.OpenDeletion(target.Row, target: target, source: catalog);
+        }
+        else Workspace.OpenDeletion(new(LinkType, row.Id));
+    }
+
+    private async Task AddAsync(ReferenceOption selected)
+    {
+        if (!CanAdd || _busy || Pending || Rows().Any(row => MemberId(row) == selected.Id) ||
+            _creation!.ResolveEditReference(Target, selected.Id) is not { } option || !_draft!.CanSelect(_member!, option)) return;
+        _busy = true;
+        Workspace.SetBusy(Window.Id, true);
+        _error = null;
+        try
+        {
+            _draft.SetValue(_member!, option.Id);
+            Drafts.ValidateSubmission(_draft, _creation);
+            var command = CommandEnvelope.Create(Data.Context, _draft.Build(_creation));
+            var result = await Dispatcher.SendAsync(command, TimeSpan.FromSeconds(30));
+            if (result.Status is DispatchStatus.Unknown or DispatchStatus.Rejected) SetError(result.Message ?? "Не удалось подтвердить добавление.", result.ActionId);
+            else if (!_disposed) Catalog?.RefreshRows();
+        }
+        catch (InvalidOperationException ex) { SetError(ex.Message); }
+        finally
+        {
+            _busy = false;
+            Workspace.SetBusy(Window.Id, false);
+            if (!_disposed) Refresh();
+        }
+    }
+
+    private void SetError(string message, Guid? actionId = null)
+    {
+        _error = message;
+        if (!_disposed) Data.EventLog?.AddError(message, actionId);
+    }
+
+    private void OpenTable() => Workspace.OpenTable(Relation.ElementType, Relation.ForeignKey, Parent.Id, Window.Title);
+    private void Invalidated(DataInvalidation change) => _ = InvokeAsync(() =>
+    {
+        if (!_disposed && !_busy) { Refresh(); StateHasChanged(); }
+    });
+    public void Dispose() { _disposed = true; Data.Invalidated -= Invalidated; }
+}

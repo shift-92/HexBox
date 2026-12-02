@@ -1,0 +1,228 @@
+@namespace Front.UniversalTables.Components
+@implements IDisposable
+@inject IDeletionService Deletions
+@inject CommandDispatcher Dispatcher
+@inject ISnackbar Snackbar
+<BlockingOperation Busy="@(_busy || _loading)">
+<section class="ut4-delete">
+    <header><h3>@(Restore ? "Восстановление" : "Удаление")</h3></header>
+    @if(SelectedRoots is not null) { <p>Выбрано записей: @SelectedRoots.Count</p> }
+    @if(_loading) { <p>Проверяем зависимости…</p> }
+    else if(_preview is not null)
+    {
+        @if(!_preview.Allowed && _preview.CatalogDependencies is null) { <div class="ut4-error">@(_preview.Reason ?? "Операция запрещена.")</div> }
+        @foreach(var group in _preview.Dependencies)
+        {
+            <button type="button" class="ut4-dependency" disabled="@_busy" @onclick="()=>DependencyRequested.InvokeAsync(group)">
+                <span>@group.Title</span><strong>@group.Count</strong>
+            </button>
+        }
+        @if (CatalogTarget is { } target)
+        {
+            <dl>
+                <dt>Запись</dt><dd>@target.RowLabel</dd>
+                @if (target.Parents.Count > 0) { <dt>Родитель</dt><dd>@target.ParentLabel</dd> }
+            </dl>
+            @if (_preview.CatalogDependencies is { } dependencies)
+            {
+                @if (_preview.Allowed) { <p>Зависимых записей нет.</p> }
+                else
+                {
+                    <h4>Зависимые записи</h4>
+                    @foreach (var group in dependencies.Groups)
+                    {
+                        var open = CatalogDependencyAction?.Invoke(group) ?? default;
+                        <div class="ut4-dependency-group">
+                            @if (group.Labels.Length > 0)
+                            {
+                                <details open="@(group.Count <= 10)">
+                                    <summary>@group.Title (@group.Count)</summary>
+                                    <ul>@foreach (var label in group.Labels) { <li>@label</li> }</ul>
+                                </details>
+                            }
+                            else { <span>@group.Title (@group.Count)</span> }
+                            @if (open.HasDelegate)
+                            {
+                                <button type="button" class="ut4-dependency-open" aria-label="@($"Открыть — {group.Title}")" disabled="@_busy" @onclick="open">Открыть</button>
+                            }
+                        </div>
+                    }
+                    @if (dependencies.HasHiddenDependencies) { <p>Есть зависимости, сведения о которых недоступны.</p> }
+                    @if (target.ConfirmationMessage is null) { <p>Для удаления сначала перенесите или удалите зависимые записи.</p> }
+                }
+            }
+            @if (target.ConfirmationMessage is { } message) { <p>@message</p> }
+        }
+        else { <p>Объектов в плане: @_preview.Affected.Count</p> }
+        @if(SelectedRoots is not null && _preview.Allowed)
+        {
+            @if(_preview.Effects.Count==0) { <p>Зависимых записей нет.</p> }
+            @foreach(var group in _preview.Effects.GroupBy(e=>e.ClearedLinks.Count==0))
+            {
+                <details><summary>@(group.Key ? "Каскадное удаление" : "Сброс ссылок") (@group.Count())</summary>
+                    <ul>@foreach(var effect in group)
+                    {
+                        <li>@effect.Title: @effect.Entity.Id @string.Join(", ",effect.ClearedLinks)</li>
+                    }</ul>
+                </details>
+            }
+        }
+        @if(Restore) { <p>Восстановление выполняется по актуальной группе удаления, без автоматической отмены чужих изменений FK.</p> }
+        else if(Data.Context.Mode==TableMode.Ticket) { <p>Политики Cascade, Restrict и SetNull определяются движком истории.</p> }
+    }
+    @if(_error is not null) { <div class="ut4-error" role="alert">@_error</div> }
+    <footer>
+        @if(_busy) { <span>Ожидание подтверждения…</span> }
+        <button type="button" disabled="@_busy" @onclick="()=>Cancelled.InvokeAsync()">Отмена</button>
+        @if (CatalogTarget is not null && !_uncertain && !_loading && _preview?.Allowed != true)
+        {
+            <button type="button" disabled="@_busy" @onclick="RefreshPreviewAsync">Обновить</button>
+        }
+        @if (_uncertain && _catalogCommand is not null)
+        {
+            <button type="button" disabled="@_busy" @onclick="CheckDeletionAsync">Сверить с сервером</button>
+        }
+        <button type="button" disabled="@(_loading || _busy || _uncertain || _preview?.Allowed!=true)" @onclick="ConfirmAsync">Подтвердить</button>
+    </footer>
+</section>
+</BlockingOperation>
+@code {
+    [Parameter,EditorRequired] public TableKey Root {get;set;}
+    [Parameter] public IReadOnlyList<TableKey>? SelectedRoots {get;set;}
+    [Parameter,EditorRequired] public ITableDataSource Data {get;set;}=default!;
+    [Parameter] public bool Restore {get;set;}
+    [Parameter] public CatalogDeleteTarget? CatalogTarget {get;set;}
+    [Parameter] public bool Active { get; set; } = true;
+    [Parameter] public EventCallback<DependencyGroup> DependencyRequested {get;set;}
+    [Parameter] public Func<Common.Models.CatalogDependencyGroup, EventCallback>? CatalogDependencyAction { get; set; }
+    [Parameter] public EventCallback<DispatchResult> Completed {get;set;}
+    [Parameter] public EventCallback Cancelled {get;set;}
+    [Parameter] public EventCallback<bool> BusyChanged {get;set;}
+    private readonly CancellationTokenSource _lifetime=new();
+    private DeletePreview? _preview;
+    private CommandEnvelope? _catalogCommand;
+    private bool _loading=true,_busy,_uncertain,_disposed;
+    private string? _error;
+    private long _previewRevision;
+    private bool _wasActive = true;
+    protected override Task OnParametersSetAsync()
+    {
+        var returned = Active && !_wasActive;
+        _wasActive = Active;
+        return returned && CatalogTarget is not null && !_busy && !_uncertain ? RefreshPreviewAsync() : Task.CompletedTask;
+    }
+    protected override Task OnInitializedAsync()
+    {
+        Data.Invalidated += Invalidated;
+        return RefreshPreviewAsync();
+    }
+    private void Invalidated(DataInvalidation change) => _ = InvokeAsync(async () =>
+    {
+        if (_disposed || !Active || _busy || _uncertain || SelectedRoots is not null) return;
+        await RefreshPreviewAsync();
+        if (!_disposed) StateHasChanged();
+    });
+    private async Task RefreshPreviewAsync()
+    {
+        var revision = ++_previewRevision;
+        _loading = true;
+        _error = null;
+        try
+        {
+            if(Restore && Data.Context.Mode!=TableMode.Ticket) throw new InvalidOperationException("Восстановление доступно только в заявке.");
+            var preview = await Preview();
+            if (!_disposed && revision == _previewRevision)
+            {
+                if (!preview.Allowed && (_preview?.Allowed != false || _preview.Reason != preview.Reason))
+                    Data.EventLog?.AddError(preview.Reason ?? "Операция запрещена.");
+                _preview = preview;
+            }
+        }
+        catch(Exception ex)
+        {
+            if (!_disposed && revision == _previewRevision)
+            {
+                _preview = null;
+                _error = ex.Message;
+                Data.EventLog?.AddError(_error);
+            }
+        }
+        finally { if (revision == _previewRevision) _loading = false; }
+    }
+    private Task<DeletePreview> Preview()
+    {
+        if (Data.Context.IsCatalog)
+        {
+            if (CatalogTarget?.Row == Root && !Restore && SelectedRoots is null && Data is Front.Services.ICatalogTableData catalog)
+                return catalog.PreviewDeleteAsync(Root, _lifetime.Token);
+            return Task.FromResult(new DeletePreview(false, "Удаление недоступно.", [], []));
+        }
+        return SelectedRoots is not null ? Deletions.PreviewDeleteManyAsync(SelectedRoots,_lifetime.Token) : Restore
+            ? Deletions.PreviewRestoreAsync(Root,_lifetime.Token) : Deletions.PreviewDeleteAsync(Root,_lifetime.Token);
+    }
+    private async Task ConfirmAsync()
+    {
+        if(_loading || _busy || _uncertain || _preview?.Allowed!=true) return;
+        _busy=true; _error=null;
+        DispatchResult? result=null;
+        try
+        {
+            await BusyChanged.InvokeAsync(true);
+            // Обновление предварительного просмотра не является окончательным: транспортный уровень/сервер должны выполнять перепланирование атомарно в момент отправки.
+            var shownVersion=_preview.Version;
+            _preview=await Preview();
+            if(!_preview.Allowed)
+            {
+                Data.EventLog?.AddError(_preview.Reason ?? "Операция запрещена.");
+                return;
+            }
+            if(SelectedRoots is not null && shownVersion!=_preview.Version)
+            {
+                _error="Данные изменились. Проверьте обновлённый план и подтвердите удаление ещё раз.";
+                Data.EventLog?.AddError(_error);
+                return;
+            }
+            var kind=SelectedRoots is not null ? ChangeKind.DeleteMany : Restore ? ChangeKind.Restore : ChangeKind.Delete;
+            var request=new EditRequest(kind,Root,null,[],[],new Dictionary<string,System.Text.Json.JsonElement>())
+                {SelectedRoots=SelectedRoots,PreviewVersion=_preview.Version,ExpectedParents=CatalogTarget?.Parents};
+            var command=CommandEnvelope.Create(Data.Context,request);
+            if(Dispatcher.IsBlocked(command.Scope)) throw new InvalidOperationException("Есть неподтверждённая операция.");
+            if (CatalogTarget is not null) _catalogCommand=command;
+            result=await Dispatcher.SendAsync(command,TimeSpan.FromSeconds(30),_lifetime.Token);
+            _uncertain=result.Status==DispatchStatus.Unknown;
+            if(result.Status is DispatchStatus.Unknown or DispatchStatus.Rejected) _error=result.Message ?? "Операция не подтверждена.";
+        }
+        catch(OperationCanceledException) when(_disposed) { }
+        catch(Exception ex) { if(!_disposed) _error=ex.Message; }
+        finally
+        {
+            _busy=false;
+            if(!_disposed) await BusyChanged.InvokeAsync(false);
+        }
+        if(_disposed) return;
+        if(_error is not null)
+        {
+            Data.EventLog?.AddError(_error, result?.ActionId);
+            Snackbar.Add(_error,Severity.Error);
+        }
+        if(result?.Status is DispatchStatus.Confirmed or DispatchStatus.NotChanged) await Completed.InvokeAsync(result);
+    }
+    private async Task CheckDeletionAsync()
+    {
+        if (_busy || _catalogCommand is not { } command) return;
+        _busy=true;
+        CommandCompletion? outcome=null;
+        try
+        {
+            await BusyChanged.InvokeAsync(true);
+            outcome=await Dispatcher.ReconcileAsync(command,_lifetime.Token);
+            if (outcome is null) _error="Сервер пока не подтвердил удаление.";
+        }
+        catch(OperationCanceledException) when (_disposed) { }
+        catch(Exception ex) { if (!_disposed) _error=ex.Message; }
+        finally { _busy=false; if (!_disposed) await BusyChanged.InvokeAsync(false); }
+        if (!_disposed && outcome?.Status==CompletionStatus.Confirmed)
+            await Completed.InvokeAsync(new(command.ActionId,DispatchStatus.Confirmed,outcome.Message));
+    }
+    public void Dispose() { _disposed=true; Data.Invalidated -= Invalidated; _lifetime.Cancel(); _lifetime.Dispose(); }
+}

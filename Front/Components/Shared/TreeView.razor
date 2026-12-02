@@ -1,0 +1,45 @@
+﻿@typeparam T
+
+<style>
+    .tree-view:hover {
+        background-color: var(--mud-palette-action-default-hover);
+    }
+</style>
+
+@if (MultiSelected)
+{
+    <MudCheckBox T="bool" Value="_items.All(x => x.Select)" ValueChanged="x => _items.ForEach(i => Select(x, i))" Label="Выбрать всё" Size="Size.Small" Dense />
+}
+
+<div style="@(Height.HasValue ? $"max-height: {Height.Value}px; overflow-y: auto;" : "")">
+    <Virtualize TItem="TreeItem" Items="_items" ItemSize="ItemHeight">
+        <EmptyContent>
+            @EmptyContent
+        </EmptyContent>
+        <ChildContent>
+            <div class="d-flex gap-2 align-center tree-view" style="margin-left: calc(@(context.Margin.ToString()) * 4px); height: @(ItemHeight)px; overflow: hidden;">
+                @if (context.Items.Count > 0)
+                {
+                    <MudIconButton Size="Size.Small"
+                                   Icon="@(context.IsExpanded ? Icons.Material.TwoTone.ExpandMore : Icons.Material.TwoTone.ChevronRight)"
+                                   OnClick="() => { context.IsExpanded = !context.IsExpanded; Update(); }" />
+                }
+                else
+                {
+                    <div style="width: 26px;"></div>
+                }
+                @if (MultiSelected)
+                {
+                    <div @onclick="() => Select(!context.Select, context)" class="d-flex gap-2 align-center cursor-pointer w100">
+                        <MudIcon Size="Size.Small" Icon="@(context.Select ? Icons.Material.Filled.CheckBox : Icons.Material.Filled.CheckBoxOutlineBlank)" />
+                        @View.Invoke(context)
+                    </div>
+                }
+                else
+                {
+                    @View.Invoke(context)
+                }
+            </div>
+        </ChildContent>
+    </Virtualize>
+</div>

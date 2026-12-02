@@ -1,0 +1,137 @@
+﻿@using Common.Ticket.Services
+@using MudBlazor
+@inject CurrentUserService CurrentUser
+
+<style>
+    .changes-table {
+        overflow-x: auto;
+    }
+
+    .change-value {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        min-width: 140px;
+        max-width: 420px;
+    }
+</style>
+
+<MudPaper Class="pa-4" Outlined="true">
+    <MudStack Row="true"
+              AlignItems="AlignItems.Center"
+              Justify="Justify.SpaceBetween"
+              Class="mb-3">
+        <MudText Typo="Typo.h6">
+            История изменений
+        </MudText>
+
+        <MudText Typo="Typo.body2" Color="Color.Secondary">
+            Действий: @Entries.Count
+        </MudText>
+    </MudStack>
+
+    <MudTextField T="string"
+                  @bind-Value="_search"
+                  Label="Поиск по автору, объекту, полю или значению"
+                  Variant="Variant.Outlined"
+                  Margin="Margin.Dense"
+                  Immediate="true"
+                  Clearable="true"
+                  Class="mb-3" />
+
+    @if (Entries.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">
+            Изменений пока нет.
+        </MudAlert>
+    }
+    else
+    {
+        <MudExpansionPanels MultiExpansion="true">
+            @foreach (var entry in FilteredEntries)
+            {
+                <MudExpansionPanel @key="entry.ActionId"
+                                   Text="@Header(entry)">
+                    <MudSimpleTable Dense="true"
+                                    Bordered="true"
+                                    Striped="true"
+                                    Class="changes-table">
+                        <thead>
+                            <tr>
+                                <th>Операция</th>
+                                <th>Объект</th>
+                                <th>Поле</th>
+                                <th>Было</th>
+                                <th>Стало</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var detail in entry.Details)
+                            {
+                                <tr>
+                                    <td>
+                                        <MudChip T="string" Size="Size.Small" Color="@OperationColor(detail.Kind)">
+                                            @OperationTitle(detail.Kind)
+                                        </MudChip>
+                                    </td>
+                                    <td>
+                                        <div>@detail.EntityType</div>
+                                        <strong>@detail.EntityName</strong>
+                                    </td>
+                                    <td>@(detail.PropertyTitle ?? "-")</td>
+                                    <td class="change-value">
+                                        @(detail.Before ?? "-")
+                                    </td>
+                                    <td class="change-value">
+                                        @(detail.After ?? "-")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudExpansionPanel>
+            }
+        </MudExpansionPanels>
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ChangeLogEntry> Entries { get; set; } = Array.Empty<ChangeLogEntry>();
+
+    private string? _search;
+
+    private IEnumerable<ChangeLogEntry> FilteredEntries => Entries.Where(Matches).OrderByDescending(x => x.Sequence);
+
+    private bool Matches(ChangeLogEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(_search)) return true;
+
+        bool Contains(string? value) => value?.Contains(_search, StringComparison.OrdinalIgnoreCase) == true;
+
+        return Contains(entry.UserName) || Contains(entry.Title) || entry.Details.Any(x => Contains(x.EntityType) || Contains(x.EntityName) || Contains(x.Entity.Id.ToString()) || Contains(x.PropertyTitle) || Contains(x.Before) || Contains(x.After));
+    }
+
+    private string Header(ChangeLogEntry entry)
+    {
+        var date = entry.CreatedAt.ToOffset(TimeSpan.FromMinutes(CurrentUser.TimeZone));
+
+        return $"#{entry.Sequence} · {date:dd.MM.yyyy HH:mm:ss zzz} · {entry.UserName} · {entry.Title}";
+    }
+
+    private static string OperationTitle(ChangeDetailKind kind) => kind switch
+    {
+        ChangeDetailKind.Added => "Добавление",
+        ChangeDetailKind.PropertyChanged => "Изменение",
+        ChangeDetailKind.Deleted => "Удаление",
+        ChangeDetailKind.Restored => "Восстановление",
+        _ => kind.ToString()
+    };
+
+    private static Color OperationColor(ChangeDetailKind kind) => kind switch
+    {
+        ChangeDetailKind.Added => Color.Success,
+        ChangeDetailKind.Deleted => Color.Error,
+        ChangeDetailKind.Restored => Color.Info,
+        _ => Color.Default
+    };
+}

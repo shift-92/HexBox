@@ -1,0 +1,50 @@
+﻿@inject ILogger<Routes> _logger
+@inject NavigationManager _navigationManager
+<CascadingAuthenticationState>
+    <Router AppAssembly="@typeof(Program).Assembly">
+        <Found Context="routeData">
+            <ErrorBoundary>
+                <ChildContent>
+                    <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)">
+                        <Authorizing>
+                            <p>Определение состояния сессии, пожалуйста, подождите...</p>
+                        </Authorizing>
+                        <NotAuthorized>
+                            <RedirectToLogin />
+                        </NotAuthorized>
+                    </AuthorizeRouteView>
+                    <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+                </ChildContent>
+                <ErrorContent Context="ex">
+                    @{
+                        _logger.LogError("{ex}", ex);
+                    }
+                    <div class="temp-root"></div>
+                    <div class="d-flex flex-column justify-center align-center pa-4" style="background-color: rgba(244,67,54,0.058823529411764705); color: rgba(244,67,54,1); border-radius: 8px; word-break: break-all;">
+                        <div class="d-flex align-center pa-4">
+                            <MudIcon Icon="@Icons.Material.Outlined.Info" Class="mr-2" />
+                            @if (ex is AggregateException aggEx)
+                            {
+                                <MudText>@(aggEx.Flatten().InnerExceptions.FirstOrDefault()?.Message ?? ex.Message)</MudText>
+                            }
+                            else
+                            {
+                                <MudText>@ex.Message</MudText>
+                            }
+                        </div>
+                    </div>
+                    <script>
+                        var darkLightColor = 'rgb(236,239,241)';
+                        var darkLightTheme = localStorage.getItem("DarkLightTheme") ?? 0;
+                        if (darkLightTheme == 2 || (darkLightTheme == 0 && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                            darkLightColor = 'rgb(50,51,61)';
+                        }
+                        document.getElementsByClassName('temp-root')[0].innerHTML = '<style>:root{ --mud-palette-background: ' + darkLightColor + '; }</style>';
+                    </script>
+                </ErrorContent>
+            </ErrorBoundary>
+        </Found>
+        <NotFound>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>

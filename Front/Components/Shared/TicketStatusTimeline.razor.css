@@ -1,0 +1,57 @@
+.ticket-statuses {
+    flex: 0 0 clamp(5.75rem, 11vw, 8rem);
+    max-height: calc(100dvh - 9rem);
+    overflow-y: auto;
+    list-style: none;
+    padding: .5rem .25rem;
+    border-inline-end: 1px solid var(--mud-palette-divider);
+}
+
+.ticket-statuses li {
+    position: relative;
+    color: var(--mud-palette-text-secondary);
+}
+
+.ticket-statuses li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: .45rem;
+    top: 1rem;
+    height: 100%;
+    border-inline-start: 1px solid var(--mud-palette-divider);
+    pointer-events: none;
+}
+
+.status-label {
+    position: relative;
+    width: 100%;
+    padding: .5rem .25rem .5rem 1.15rem;
+    color: inherit;
+    font: inherit;
+    font-size: .78rem;
+    line-height: 1rem;
+    text-align: start;
+    cursor: help;
+}
+
+.status-label::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: .25rem;
+    top: .8rem;
+    width: .45rem;
+    height: .45rem;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.ticket-statuses li[aria-current="step"] {
+    color: var(--mud-palette-primary);
+    font-weight: 600;
+}
+
+.status-label:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
+

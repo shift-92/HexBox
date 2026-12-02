@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Aspire/Aspire.csproj" Id="44379484-f162-4a1e-a84d-4c83f21e95c5" />
+  <Project Path="Back/Back.csproj" Id="a1572951-f4b9-46f1-9626-e717d115b8fc" />
+  <Project Path="Common/Common.csproj" Id="e56eb083-8b28-4be0-a91c-731cfeaa77cc" />
+  <Project Path="Event/Event.csproj" Id="8b5802a5-a773-4fbe-ad87-a61a21db8e77" />
+  <Project Path="Front/Front.csproj" Id="ad60236c-1710-465c-9100-9e8bee3c7fb0" />
+  <Project Path="Worker/Worker.csproj" Id="dfa1fcc2-2d97-4993-ab9c-c098f6876202" />
+</Solution>

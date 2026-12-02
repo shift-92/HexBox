@@ -1,0 +1,57 @@
+﻿@using ItSystemModel = Common.Models.ItSystem.ItSystem
+@attribute [Route("types/" + ItSystemModel.OBJECT_TYPE)]
+@attribute [Authorize]
+@using Front.UniversalTables.Services
+@using Front.UniversalTables.Components
+@using Microsoft.AspNetCore.WebUtilities
+@inject CurrentUserService CurrentUser
+@inject WebDataService WebData
+@inject TableQueryUrl QueryUrl
+@implements IDisposable
+
+<CatalogTable TModel="ItSystemModel" RowFilter="@(MineOnly ? MySystem : null)">
+    <ViewToolbar>
+        <TableToolbarButton Label="Мои системы" Icon="@Icons.Material.Filled.Person" Color="@(MineOnly ? Color.Primary : Color.Default)"
+                            Pressed="@(MineOnly ? "true" : "false")" OnClick="ToggleMine" />
+    </ViewToolbar>
+    <RowControls Context="system">
+        @if (system.Deleted)
+        {
+            <MudIcon Icon="@Icons.Material.Filled.Clear" Size="Size.Small" Color="Color.Error" Title="К удалению" />
+        }
+        else
+        {
+            var status = WebData.ActiveTickets.GetValueOrDefault(system.Id);
+            var (color, title) = status switch
+            {
+                EnumTicketStatus.Project => (Color.Warning, "Паспорт — проект"),
+                EnumTicketStatus.Open or EnumTicketStatus.InWork => (Color.Secondary, "Паспорт — заявка в работе"),
+                _ => (Color.Primary, "Паспорт")
+            };
+            var canOpen = CurrentUser.IsTicketAccess() || CurrentUser.HasPassportAssignment(system);
+            <MudIconButton Icon="@Icons.Material.Filled.DocumentScanner" Size="Size.Small" Color="@color"
+                           title="@title" aria-label="@title" Href="@(canOpen ? PassportUrl(system.Id) : null)" Disabled="@(!canOpen)" />
+        }
+    </RowControls>
+</CatalogTable>
+
+@code {
+    [SupplyParameterFromQuery(Name = "mine")] public string? Mine { get; set; }
+    private bool MineOnly => Mine == "1";
+
+    private void ToggleMine() => QueryUrl.WriteParameters(new Dictionary<string, object?> { ["mine"] = MineOnly ? null : "1" });
+
+    private bool MySystem(ItSystemModel system) => CurrentUser.HasPassportAssignment(system) ||
+        system.Administrators.Any(link => link.UserId == CurrentUser.UserId);
+
+    private string PassportUrl(Guid id)
+    {
+        var path = $"/types/{ItSystemModel.OBJECT_TYPE}/{id}";
+        var query = new Uri(QueryUrl.CurrentUri).Query;
+        return query.Length > 1 ? QueryHelpers.AddQueryString(path, "list", query[1..]) : path;
+    }
+
+    protected override void OnInitialized() => WebData.TicketEvent += TicketChanged;
+    private Task TicketChanged(Guid ticketId, Guid objectId, EnumTicketStatus status) => InvokeAsync(StateHasChanged);
+    public void Dispose() => WebData.TicketEvent -= TicketChanged;
+}

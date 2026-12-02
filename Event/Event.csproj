@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<Revision>0</Revision>
+		<Build>$([System.DateTime]::Now.ToString("%d"))</Build>
+		<Minor>$([System.DateTime]::Now.ToString("%M"))</Minor>
+		<Major>$([System.DateTime]::Now.ToString("yyyy"))</Major>
+		<BuildVersion>$(Major).$(Minor).$(Build).$(Revision)</BuildVersion>
+
+		<TargetFramework>net11.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<ApplicationIcon>icon.ico</ApplicationIcon>
+		<NuGetAudit>false</NuGetAudit>
+		<Version>$(BuildVersion)</Version>
+		<FileVersion>$(BuildVersion)</FileVersion>
+		<AssemblyVersion>$(BuildVersion)</AssemblyVersion>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
+		<DebugType>none</DebugType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Content Include="icon.ico" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+		<PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.0" />
+	</ItemGroup>
+
+</Project>

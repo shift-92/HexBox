@@ -1,0 +1,186 @@
+﻿@using Common.Models.Sys
+@using Front.UniversalTables.Configuration
+@using Front.UniversalTables.Services
+<MudDialog Style="min-height: 400px; min-width: 60vw;">
+    <TitleContent>
+        <TitleDialog MudDialog="MudDialog" />
+    </TitleContent>
+    <DialogContent>
+        <div class="mb-4">
+            @if (_metaField != null)
+            {
+                <MudStack Wrap="Wrap.Wrap" Spacing="1" Row AlignItems="AlignItems.Start">
+                    <MudTextField Value="_metaField.Name" Label="Наименование" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly />
+                    <MudTextField Value="_metaField.Access" Label="Доступ" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly />
+                    <MudFlexBreak />
+                    <MudTextField Value="_metaField.DisplayName" Label="Отображаемое имя" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly />
+                    <MudTextField Value="_metaField.Type" Label="Тип" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly />
+                    <MudFlexBreak />
+                    @if (!ReadOnly || _metaField.HasLengthConstraint)
+                    {
+                        <MudTextField Value="_metaField.MinimumLength" Label="Минимальная длина" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly />
+                        <MudTextField Value="_metaField.MaximumLength" Label="Максимальная длина" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly />
+                    }
+                    @if (!ReadOnly || _metaField.HasRangeConstraint)
+                    {
+                        <MudTextField Value="_metaField.Min" Label="Минимальное значение" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly />
+                        <MudTextField Value="_metaField.Max" Label="Максимальное значение" Variant="Variant.Outlined" Margin="Margin.Dense" ReadOnly />
+                    }
+                    <MudFlexBreak />
+                    <MudCheckBox Value="_metaField.Nullable" Label="Nullable" ReadOnly />
+                    <MudCheckBox Value="_metaField.Index" Label="Index" ReadOnly />
+                    <MudCheckBox Value="_metaField.Latin" Label="Latin" ReadOnly />
+                    <MudCheckBox Value="_metaField.NotEmpty" Label="NotEmpty" ReadOnly />
+                    <MudCheckBox Value="_metaField.IpAddress" Label="IpAddress" ReadOnly />
+                    <MudCheckBox Value="_metaField.Subnet" Label="Subnet" ReadOnly />
+                    <MudCheckBox Value="_metaField.IsUrl" Label="IsUrl" ReadOnly />
+                </MudStack>
+            }
+            <MudText Typo="Typo.subtitle2" Class="mt-2">Доступ для отображения в каталоге</MudText>
+            <MudText Typo="Typo.body2">@DescribeRead(Source.Type, null)</MudText>
+            @if (_paths.Length > 1)
+            {
+                <MudText Typo="Typo.body2" Class="mt-2">Достаточно одного из вариантов. Внутри варианта нужны все перечисленные права.</MudText>
+            }
+            @foreach (var path in _paths)
+            {
+                @if (path.Label is not null)
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mt-2">@path.Label</MudText>
+                }
+                <ul class="pl-5">
+                    @foreach (var requirement in path.Requirements)
+                    {
+                        <li>@requirement</li>
+                    }
+                </ul>
+            }
+            @if (Column.Collection is not null || Column.IsComputed && _paths.Length > 0)
+            {
+                <MudText Typo="Typo.caption">@(Column.ReadAccessNote ?? "Значение зависит от связанных записей, доступных пользователю.")</MudText>
+            }
+        </div>
+        <MudTextField @bind-Value="_descriptionField" Immediate ReadOnly="@(!CanEdit)" Label="Описание столбца" Variant="Variant.Outlined" Margin="Margin.Dense" Lines="2" Sizing="InputSizing.Auto" />
+        <MudTextField @bind-Value="_title" Immediate ReadOnly="@(!CanEdit)" MaxLength="200" Label="Общий заголовок" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudNumericField T="int?" @bind-Value="_order" ReadOnly="@(!CanEdit)" Min="0" Label="Общий порядок" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudNumericField T="int?" @bind-Value="_width" ReadOnly="@(!CanEdit)" Min="1" Label="Общая ширина, пиксели" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudSelect T="bool?" @bind-Value="_visible" ReadOnly="@(!CanEdit)" Label="Общая видимость" Placeholder="Из конфигурации" Variant="Variant.Outlined" Margin="Margin.Dense">
+            <MudSelectItem T="bool?" Value="@((bool?)null)">Из конфигурации</MudSelectItem>
+            <MudSelectItem T="bool?" Value="true">Показывать</MudSelectItem>
+            <MudSelectItem T="bool?" Value="false">Скрывать</MudSelectItem>
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        @if (CanEdit)
+        {
+            <MudButton OnClick="Save" Color="Color.Primary" Variant="Variant.Filled" DropShadow="false" Disabled="@(!HasChanges || _saving)"><MudText>Сохранить</MudText></MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Inject] private WebDataService _webData { get; set; } = default!;
+    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+    [Inject] private BackService _back { get; set; } = default!;
+    [Inject] private ISnackbar _snack { get; set; } = default!;
+    [Inject] private IJSRuntime _js { get; set; } = default!;
+    [CascadingParameter] IMudDialogInstance? MudDialog { get; set; }
+    [Parameter] public required ModelRegistration Source { get; set; }
+    [Parameter] public required TableColumn Column { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    private string Type => Column.SettingsObjectType ?? Source.ObjectType;
+    private string Field => Column.MetadataField;
+    private (string? Label, string[] Requirements)[] _paths = [];
+    private MetaDataService.MetaField? _metaField;
+    private string? _descriptionField;
+    private string? _title;
+    private int? _order, _width;
+    private bool? _visible;
+    private bool _saving;
+    private bool CanEdit => !ReadOnly && _currentUser.IsAdmin();
+    private (string? Description, string? Title, int? Order, int? Width, bool? Visible) _original;
+    private bool HasChanges => (_descriptionField, _title, _order, _width, _visible) != _original;
+    private FieldSetting? CurrentSetting() => _webData.FieldSettings
+        .Where(x => WebDataService.CanonicalCatalog(x.Type) == WebDataService.CanonicalCatalog(Type) && x.Field == Field).MaxBy(x => x.SequenceId);
+
+    protected override void OnInitialized()
+    {
+        if (!_currentUser.IsAdmin()) return;
+        if (!Column.IsComputed && Column.Collection is null && _webData.Meta.MetaData.TryGetValue(Type, out var metaType))
+            _metaField = metaType.Fields.FirstOrDefault(x => x.Name.Equals(Field));
+        _paths = Source.ReadPaths(Column).Select(path => (path.Label, path.Requirements
+            .SelectMany(DescribeRequirement).Distinct().ToArray())).ToArray();
+        var setting = CurrentSetting();
+        _original = (_descriptionField, _title, _order, _width, _visible) =
+            (setting?.Description, setting?.Title, setting?.Order, setting?.Width, setting?.Visible);
+    }
+
+    private IEnumerable<string> DescribeRequirement(ColumnReadRequirement requirement)
+    {
+        var type = requirement.ModelType;
+        var field = requirement.FieldName;
+        // CatalogTableData follows a profile's one-to-one navigation through its Id.
+        while (field?.IndexOf('.') is >= 0 and var dot && type.GetProperty(field[..dot]) is { } navigation)
+        {
+            yield return DescribeRead(type, nameof(Common.Interfaces.Models.IModel.Id));
+            type = navigation.PropertyType;
+            field = field[(dot + 1)..];
+        }
+        yield return DescribeRead(type, field);
+    }
+
+    private string DescribeRead(System.Type type, string? field)
+    {
+        var objectType = _webData.GetCache(type).Name;
+        var meta = _webData.Meta.MetaData.GetValueOrDefault(objectType);
+        if (field is null)
+            return $"«{meta?.DisplayName ?? objectType}» ({objectType}) — чтение объекта (код {meta?.Access ?? "не указан"}) или любого его поля.";
+        var info = meta?.Fields.FirstOrDefault(f => f.Name == field);
+        return $"Чтение {objectType}.{field} — {info?.DisplayName ?? field} (код {info?.Access ?? "не указан"})";
+    }
+
+    private async Task Save()
+    {
+        if (!CanEdit || _saving || !HasChanges) return;
+        _saving = true;
+        try
+        {
+            var description = _descriptionField;
+            if (description != _original.Description)
+            {
+                if (!string.IsNullOrWhiteSpace(description))
+                {
+                    description = await description.TryClearHtmlAsync(_js);
+                    if (description is null) return;
+                }
+                if (string.IsNullOrWhiteSpace(description)) description = null;
+            }
+            if (!CanEdit) return;
+            var title = string.IsNullOrWhiteSpace(_title) ? null : _title.Trim();
+            if (CurrentSetting() is { } setting)
+            {
+                var changes = new List<object>();
+                void Replace(string field, object? value) => changes.Add(new { op = "replace", path = "/" + field, value });
+                if (description != _original.Description) Replace(nameof(FieldSetting.Description), description);
+                if (title != _original.Title) Replace(nameof(FieldSetting.Title), title);
+                if (_order != _original.Order) Replace(nameof(FieldSetting.Order), _order);
+                if (_width != _original.Width) Replace(nameof(FieldSetting.Width), _width);
+                if (_visible != _original.Visible) Replace(nameof(FieldSetting.Visible), _visible);
+                if (changes.Count > 0) await _back.Action(FieldSetting.OBJECT_TYPE, changes.JsonSerialize(), setting.Id);
+            }
+            else if (!string.IsNullOrWhiteSpace(description) || title != null || _order.HasValue || _width.HasValue || _visible.HasValue)
+            {
+                await _back.Add(FieldSetting.OBJECT_TYPE, new FieldSetting
+                {
+                    Type = Type, Field = Field, Description = description, Title = title, Order = _order, Width = _width, Visible = _visible
+                }.JsonSerialize());
+            }
+            MudDialog?.Close();
+        }
+        catch (Exception ex)
+        {
+            _snack.AddError(ex);
+        }
+        finally { _saving = false; }
+    }
+}

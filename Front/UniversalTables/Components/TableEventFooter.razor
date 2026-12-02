@@ -1,0 +1,44 @@
+@namespace Front.UniversalTables.Components
+@implements IDisposable
+
+<footer class="ut-footer" inert="@(Busy ? "inert" : null)">
+    <span>@(Count == Total ? Total.ToString() : $"{Count} / {Total}")</span>
+    <button title="@(Events.LastOrDefault()?.Message)" @onclick="() => _expanded = !_expanded">@(Events.LastOrDefault()?.Message ?? "Нет событий")</button>
+</footer>
+@if (_expanded)
+{
+    <div class="ut-log">
+        <div class="ut-log-entries">
+            @foreach (var entry in Events)
+            {
+                <div class="@(entry.IsError ? "ut-error" : "")">@entry.Time.ToLocalTime().ToString("HH:mm:ss") — @entry.Message</div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Count { get; set; }
+    [Parameter] public int Total { get; set; }
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public IReadOnlyList<TableNotice> LocalEvents { get; set; } = [];
+    [Parameter] public TableEventLog? EventLog { get; set; }
+    private IReadOnlyList<TableNotice> Events => EventLog?.Entries ?? LocalEvents;
+    private TableEventLog? _subscribed;
+    private bool _expanded;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_subscribed, EventLog)) return;
+        if (_subscribed is not null) _subscribed.Changed -= OnChanged;
+        _subscribed = EventLog;
+        if (_subscribed is not null) _subscribed.Changed += OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        if (_subscribed is not null) _subscribed.Changed -= OnChanged;
+    }
+}

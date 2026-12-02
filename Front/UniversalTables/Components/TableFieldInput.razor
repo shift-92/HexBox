@@ -1,0 +1,258 @@
+@namespace Front.UniversalTables.Components
+@implements IDisposable
+@using Microsoft.AspNetCore.Components.Forms
+@using System.ComponentModel
+@using Front.UniversalTables.Drafts
+@inject TableOptions Options
+@inject IDialogService Dialogs
+@inject IJSRuntime JS
+@if (Field.Column.EditorTemplate is not null)
+{
+    <fieldset disabled="@Disabled" style="display:contents" @onfocusout="ValidateOnBlur">@Field.Column.EditorTemplate(Field)</fieldset>
+}
+else if (Field.Column.Reference is { } directory && DirectorySelection.Supports(directory.TargetType))
+{
+    @if (ExpandDirectory)
+    {
+        <DirectorySelection Data="Data" TargetType="directory.TargetType" LoadOptions="DirectoryOptions" Selected="SelectedDirectory" ReadOnly="@(ViewOnly || Disabled)"
+                            CanRemove="_ => CanClearReference" Added="SelectAsync" Removed="_ => SelectAsync(null)" />
+    }
+    else
+    {
+        <button type="button" class="ut-input @(Disabled ? "ut-input-readonly" : null)" disabled="@Field.Busy" @attributes="Accessibility" @onclick="OpenDirectoryAsync">@(_selected?.Label ?? (Disabled ? "Не задано" : "Выбрать…"))</button>
+    }
+}
+else if (Field.Column.Reference is { } reference)
+{
+    <ReferenceAutocomplete Value="_selected" ValueChanged="SelectAsync" Items="()=>Data.EditReferenceOptions(reference.TargetType).Where(option => Draft.CanSelect(Field, option))"
+        Disabled="Disabled" Clearable="CanClearReference" Title="@Field.Column.Title" InputAttributes="Accessibility" Blurred="ValidateOnBlur" />
+}
+else if (_type == typeof(bool) || _type.IsEnum)
+{
+    @if (InlineCell)
+    {
+        <button type="button" class="ut-input ut-select-trigger" disabled="@Disabled" popovertarget="@_listId" aria-haspopup="listbox"
+                aria-label="@($"{Field.Column.Title}: {SelectedLabel}")"><span>@SelectedLabel</span></button>
+    }
+    <select class="ut-input" id="@(InlineCell ? _listId : null)" popover="@(InlineCell ? "auto" : null)"
+            size="@InlineListSize"
+            value="@_text" disabled="@Disabled" @onchange="Input" @onblur="ValidateOnBlur" aria-label="@Field.Column.Title" @attributes="Accessibility">
+        @if (_nullable) { <option value="">Не задано</option> }
+        @if (_type == typeof(bool))
+        {
+            <option value="true">Да</option><option value="false">Нет</option>
+        }
+        else
+        {
+            @foreach(var name in Enum.GetNames(_type)) { <option value="@name">@name</option> }
+        }
+    </select>
+}
+else if (_type == typeof(byte[]))
+{
+    <InputFile OnChange="ReadFile" disabled="@Disabled" aria-label="@Field.Column.Title" />
+    @if (Field.Value is byte[] { Length: > 0 })
+    {
+        <button type="button" disabled="@Disabled" @onclick="() => ApplyTemplateInput(Array.Empty<byte>())">Очистить</button>
+    }
+}
+else if (LongText && _type == typeof(string) && Field.Column.NetworkMask is null)
+{
+    <textarea class="ut-input ut-long-text" disabled="@Disabled" value="@_text" @oninput="Input" @onblur="ValidateOnBlur" aria-label="@Field.Column.Title" @attributes="Accessibility"></textarea>
+}
+else if (Options.Culture is null && (_type == typeof(DateOnly) || _type == typeof(DateTime)))
+{
+    <input class="ut-input" data-cmdb-date type="@(_type == typeof(DateOnly) ? "date" : "datetime-local")" step="any"
+        value="@_text" disabled="@Disabled" aria-label="@Field.Column.Title" @attributes="Accessibility"
+        @oncmdbdateinput="DateInput" @onblur="ValidateOnBlur" />
+}
+else
+{
+    <input class="ut-input" type="text" value="@_text" disabled="@Disabled"
+        aria-label="@Field.Column.Title" @attributes="Accessibility" @onblur="ValidateOnBlur"
+        data-network-mask="@Field.Column.NetworkMask" placeholder="@NetworkExample" spellcheck="@(NetworkExample is null ? null : "false")"
+        @oninput="@(ApplyOnChange ? default(EventCallback<ChangeEventArgs>) : EventCallback.Factory.Create<ChangeEventArgs>(this, Input))"
+        @onchange="@(ApplyOnChange ? EventCallback.Factory.Create<ChangeEventArgs>(this, Input) : default(EventCallback<ChangeEventArgs>))" />
+}
+@if(Field.DisplayError is { } error) { <div class="ut-error" id="@_errorId" @ref="_errorElement" tabindex="-1" role="alert">@error</div> }
+@code {
+    [Parameter,EditorRequired] public FieldDraft Field {get;set;}=default!;
+    [Parameter,EditorRequired] public FormDraft Draft {get;set;}=default!;
+    [Parameter] public EventCallback Changed {get;set;}
+    [Parameter] public bool LongText {get;set;}
+    [Parameter] public bool InlineCell { get; set; }
+    [Parameter] public bool ExpandDirectory { get; set; }
+    [Parameter] public bool ViewOnly { get; set; }
+    [Parameter,EditorRequired] public ITableDataSource Data {get;set;}=default!;
+    private FieldDraft? _initialized;
+    private readonly string _errorId = "ut-error-" + Guid.NewGuid().ToString("N");
+    private readonly string _listId = "ut-list-" + Guid.NewGuid().ToString("N");
+    private string SelectedLabel => Field.Value switch
+    {
+        null => "Не задано",
+        bool value => value ? "Да" : "Нет",
+        _ => _text
+    };
+    private int? InlineListSize => InlineCell
+        ? Math.Clamp((_type.IsEnum ? Enum.GetNames(_type).Length : 2) + (_nullable ? 1 : 0), 2, 8)
+        : null;
+    private ElementReference _errorElement;
+    private string? NetworkExample => Field.Column.NetworkMask switch { "ipv4" => "10.0.1.25", "subnet" => "10.0.1.0/24", _ => null };
+    private Dictionary<string, object> Accessibility => new()
+    {
+        ["aria-required"] = Draft.IsRequired(Field, Data) ? "true" : "false",
+        ["aria-invalid"] = Field.DisplayError is not null || Draft.IsMissingForStage(Field, Data) ? "true" : "false",
+        ["aria-describedby"] = Field.DisplayError is null ? "" : _errorId
+    };
+    private void ValidateOnBlur()
+    {
+        if (!Disabled) Draft.ValidateField(Field);
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Field.FocusRequested && Field.DisplayError is not null)
+        {
+            Field.FocusRequested = false;
+            try { await JS.InvokeVoidAsync("focusValidationField", _errorElement); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+    private object? _displayedValue;
+    private bool Disabled => Draft.IsDisabled(Field);
+    private bool CanClearReference => Field.Column.Reference?.CanBeEmpty(Draft.Context) == true;
+    private bool ApplyOnChange => Data.IsCatalogCreation && Field.Column.ValuesChanged is not null;
+    private Type _type=typeof(string);
+    private bool _nullable;
+    private string _text="";
+    private ReferenceOption? _selected;
+    private IReadOnlyList<ReferenceOption> SelectedDirectory => _selected is null ? [] : [_selected];
+    private IDialogReference? _directoryDialog;
+    private bool _disposed;
+    protected override void OnParametersSet()
+    {
+        if(ReferenceEquals(_initialized,Field) && Equals(_displayedValue,Field.Value)) return;
+        if (_initialized is not null && _initialized.EditorInput == ApplyTemplateInput) _initialized.EditorInput = null;
+        _initialized=Field;
+        if (Field.Column.EditorTemplate is not null) Field.EditorInput = ApplyTemplateInput;
+        _displayedValue=Field.Value;
+        var type=FormDraft.EditType(Field.Column);
+        _type=Nullable.GetUnderlyingType(type) ?? type;
+        _nullable=!type.IsValueType || Nullable.GetUnderlyingType(type) is not null;
+        _text=Field.Value is bool b ? b ? "true" : "false" : Options.Format(Field.Value);
+        if(Options.Culture is null && Field.Value is DateOnly date) _text=date.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture);
+        if(Options.Culture is null && Field.Value is DateTime time) _text=time.ToString("yyyy-MM-ddTHH:mm:ss.fffffff",CultureInfo.InvariantCulture);
+        _selected = null;
+        if (Field.Column.Reference is { } reference && Field.Value is Guid id && id != Guid.Empty)
+        {
+            var option = Data.ResolveEditReference(reference.TargetType, id);
+            if (DirectorySelection.Supports(reference.TargetType))
+            {
+                if (option is null && Data.CanReadReferenceType(reference.TargetType))
+                    option = Data.ResolveReference(reference.TargetType, id);
+                if (option is not null) option = DirectorySelection.DisplayOption(Data, option);
+            }
+            _selected = option ?? new ReferenceOption(id, id.ToString(), false);
+        }
+    }
+    private IReadOnlyList<ReferenceOption> DirectoryOptions() =>
+        !Disabled && Field.Column.Reference is { } link ? Data.EditReferenceOptions(link.TargetType)
+            .Where(option => Draft.CanSelect(Field, option)).Select(option => DirectorySelection.DisplayOption(Data, option)).ToArray() : [];
+
+    private async Task OpenDirectoryAsync()
+    {
+        if (Field.Busy || _directoryDialog is not null || Field.Column.Reference is not { } link) return;
+        var field = Field;
+        var parameters = new DialogParameters<DirectorySelectionDialog>
+        {
+            { x => x.Data, Data }, { x => x.TargetType, link.TargetType }, { x => x.LoadOptions, DirectoryOptions },
+            { x => x.Selected, SelectedDirectory }, { x => x.Clearable, CanClearReference }, { x => x.ReadOnly, Disabled }
+        };
+        var dialog = await Dialogs.ShowAsync<DirectorySelectionDialog>(Field.Column.Title, parameters,
+            new DialogOptions { FullWidth = true, MaxWidth = MaxWidth.Medium, CloseOnEscapeKey = true });
+        _directoryDialog = dialog;
+        if (_disposed) dialog.Close();
+        var result = await dialog.Result;
+        _directoryDialog = null;
+        if (!_disposed && Field == field && !Disabled && result is { Canceled: false, Data: ReferenceOption[] selected })
+        {
+            if (selected.FirstOrDefault() is not { } choice) await SelectAsync(null);
+            else if (Data.ResolveEditReference(link.TargetType, choice.Id) is { } current) await SelectAsync(current);
+            else Field.Error = "Значение больше недоступно для выбора.";
+        }
+    }
+    private void ApplyTemplateInput(object? value)
+    {
+        try { Draft.SetValue(Field, value); }
+        catch (InvalidOperationException ex) { Field.Error = ex.Message; }
+        _ = Changed.InvokeAsync();
+    }
+    public void Dispose()
+    {
+        _disposed = true;
+        _directoryDialog?.Close();
+        if (_initialized is not null && _initialized.EditorInput == ApplyTemplateInput) _initialized.EditorInput = null;
+    }
+    private async Task ReadFile(InputFileChangeEventArgs args)
+    {
+        if (Disabled) return;
+        try
+        {
+            await using var stream = args.File.OpenReadStream();
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            Draft.SetInputValue(Field, buffer.ToArray());
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException) { Field.Error = ex.Message; }
+        await Changed.InvokeAsync();
+    }
+    private async Task SelectAsync(ReferenceOption? option)
+    {
+        if(Disabled) return;
+        if(option is null && !CanClearReference) { Field.Error="Выберите значение."; return; }
+        if(option is not null && !Draft.CanSelect(Field, option)) { Field.Error="Значение недоступно для выбора."; return; }
+        Guid? value = option?.Id;
+        if (value is null && Field.Column.Reference is { Nullable: false }) value = Guid.Empty;
+        try { Draft.SetValue(Field, value); }
+        catch (InvalidOperationException ex) { Field.Error = ex.Message; return; }
+        _selected=option;
+        Draft.ValidateField(Field);
+        await Changed.InvokeAsync();
+    }
+    private Task DateInput(DateInputEventArgs e)
+    {
+        if (Disabled) return Task.CompletedTask;
+        if (!e.Incomplete) return Input(new ChangeEventArgs { Value = e.Value });
+        Field.Error = $"Введите дату полностью в поле «{Field.Column.Title}».";
+        return Changed.InvokeAsync();
+    }
+
+    private async Task Input(ChangeEventArgs e)
+    {
+        if(Disabled) return;
+        _text=e.Value?.ToString() ?? "";
+        try
+        {
+            object? value;
+            if(_type==typeof(string)) value=Field.Column.NullableText && _text.Length==0 ? null : _text;
+            else if(_text.Length==0 && _nullable) value=null;
+            else if(_type==typeof(Guid)) value=Guid.Parse(_text);
+            else if(_type==typeof(DateOnly)) value=DateOnly.Parse(_text,Options.Culture ?? CultureInfo.InvariantCulture);
+            else if(_type==typeof(DateTime))
+            {
+                var parsed=DateTime.Parse(_text,Options.Culture ?? CultureInfo.InvariantCulture);
+                value=DateTime.SpecifyKind(parsed,Field.OriginalValue is DateTime original ? original.Kind : DateTimeKind.Unspecified);
+            }
+            else if(_type.IsEnum) value=Enum.Parse(_type,_text,true);
+            else value=TypeDescriptor.GetConverter(_type).ConvertFromString(null,Options.EffectiveCulture,_text);
+            Draft.SetInputValue(Field,value);
+            if (Equals(value, Field.Value)) _displayedValue = value;
+        }
+        catch(Exception ex) when(ex is FormatException or ArgumentException or NotSupportedException or OverflowException or InvalidOperationException)
+        {
+            Field.Error = ex is InvalidOperationException ? ex.Message : _text.Length == 0
+                ? $"Заполните поле «{Field.Column.Title}»."
+                : $"Некорректное значение в поле «{Field.Column.Title}».";
+        }
+        await Changed.InvokeAsync();
+    }
+}

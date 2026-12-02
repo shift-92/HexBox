@@ -1,0 +1,36 @@
+﻿@using System.Reflection
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="stylesheet" href="css/app.css?v=@_version" />
+    <link rel="stylesheet" href="css/cmdb.css?v=@_version" />
+    <link rel="stylesheet" href="Front.styles.css?v=@_version" />
+    <link rel="stylesheet" href="_content/MudBlazor/MudBlazor.min.css?v=@_version" />
+    <link rel="stylesheet" href="_content/MudBlazor.Markdown/MudBlazor.Markdown.min.css?v=@_version" />
+    <link rel="stylesheet" href="universal-tables/universal-tables.css?v=@_version" />
+    <link rel="stylesheet" href="universal-tables/table-forms.css?v=@_version" />
+    <link rel="stylesheet" href="universal-tables/workspace.css?v=@(typeof(App).Module.ModuleVersionId)" />
+    <ImportMap />
+    <link rel="icon" type="image/svg+xml" href="favicon_858791.svg" />
+    <HeadOutlet @rendermode="@InteractiveServer" />
+</head>
+
+<body style="overflow-y: hidden;">
+    <Routes @rendermode="@InteractiveServer" />
+    <ReconnectModal />
+    <script src="_framework/blazor.web.js"></script>
+    <script src="js/cmdb.js?v=@_version"></script>
+    <script src="_content/MudBlazor/MudBlazor.min.js?v=@_version"></script>
+    <script src="_content/MudBlazor.Markdown/MudBlazor.Markdown.min.js?v=@_version"></script>
+</body>
+
+</html>
+
+@code
+{
+    private readonly string _version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0.0";
+}

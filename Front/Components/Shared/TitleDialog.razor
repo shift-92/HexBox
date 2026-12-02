@@ -1,0 +1,42 @@
+﻿<style>
+    .tooltip-content {
+        background-color: var(--mud-palette-background);
+        border-radius: 8px;
+        padding: 8px;
+        max-width: 300px;
+        box-shadow: 0 0 10px #000;
+        text-align: start;
+        word-wrap: break-word;
+    }
+</style>
+
+<div class="d-flex pr-16 align-center">
+    <MudText>@MudDialog?.Title</MudText>
+    <div style="position:absolute;top:16px;right:24px">
+        <DialogHeaderActions Maximized="_fullSize" Resize="Resize" Close="CloseAsync" />
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IMudDialogInstance? MudDialog { get; set; }
+    [Parameter] public string Height { get; set; } = HEIGHT;
+    [Parameter] public EventCallback<string> HeightChanged { get; set; }
+    [Parameter] public EventCallback CloseRequested { get; set; }
+
+    private const string HEIGHT = "400px";
+    private bool _fullSize;
+    private async Task CloseAsync()
+    {
+        if (CloseRequested.HasDelegate) await CloseRequested.InvokeAsync();
+        else MudDialog?.Close();
+    }
+    private void Resize()
+    {
+        if (MudDialog == null) return;
+        _fullSize = !_fullSize;
+        Height = _fullSize ? "calc(100vh - var(--mud-appbar-height) - 64px - 64px - 12px)" : HEIGHT;
+        HeightChanged.InvokeAsync(Height);
+        var updatedOptions = MudDialog.Options with { FullScreen = _fullSize };
+        MudDialog?.SetOptionsAsync(updatedOptions);
+    }
+}

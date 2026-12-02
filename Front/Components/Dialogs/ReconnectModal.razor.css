@@ -1,0 +1,78 @@
+#components-reconnect-modal {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: min(26rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    overflow: auto;
+    padding: 1.25rem;
+    border: 1px solid var(--mud-palette-lines-default, #e0e0e0);
+    border-radius: var(--mud-default-borderradius, 12px);
+    background: var(--mud-palette-surface, #fff);
+    color: var(--mud-palette-text-primary, #1f2937);
+    box-shadow: var(--mud-elevation-16, 0 12px 32px rgb(0 0 0 / 24%));
+}
+
+#components-reconnect-modal::backdrop {
+    background: var(--mud-palette-overlay-dark, rgb(10 16 28 / 55%));
+}
+
+.reconnect-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.reconnect-header h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.reconnect-loader {
+    position: relative;
+    flex: 0 0 44px;
+    height: 30px;
+    overflow: hidden;
+}
+
+dialog p {
+    margin: 0.5rem 0 0;
+    color: var(--mud-palette-text-secondary, #52607a);
+    line-height: 1.5;
+}
+
+dialog button {
+    margin: 1rem 0 0 auto;
+    padding: 0.5rem 1rem;
+    border: 0;
+    border-radius: var(--mud-default-borderradius, 6px);
+    background: var(--mud-palette-primary, #594ae2);
+    color: var(--mud-palette-primary-text, #fff);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+dialog button:hover {
+    filter: brightness(0.95);
+}
+
+.components-reconnect-first-attempt-visible,
+.components-reconnect-repeated-attempt-visible,
+.components-reconnect-failed-visible,
+.components-pause-visible,
+.components-resume-failed-visible {
+    display: none;
+}
+
+dialog.components-reconnect-show .components-reconnect-first-attempt-visible,
+dialog.components-reconnect-retrying .components-reconnect-repeated-attempt-visible,
+dialog.components-reconnect-failed .components-reconnect-failed-visible,
+dialog:is(.components-reconnect-paused, .components-pause) .components-pause-visible,
+dialog:is(.components-reconnect-resume-failed, .components-resume-failed) .components-resume-failed-visible {
+    display: block;
+}

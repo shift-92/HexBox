@@ -1,0 +1,146 @@
+﻿@page "/administrator/import"
+@attribute [Authorize]
+@implements IDisposable
+
+<PageTitle>Импорт</PageTitle>
+
+@if (_isRender)
+{
+    <NavMenuBreadcrumb Name="Импорт" />
+    <div class="pr-3 pb-4">
+        <MudGrid>
+            <MudItem xs="6">
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.FileDownload" Variant="Variant.Filled" Color="Color.Primary" FullWidth Class="mb-2" DropShadow="false" OnClick="() => Export()" Disabled="_load" Style="justify-content: start;"><MudText>Экспортировать всё</MudText></MudButton>
+            </MudItem>
+            <MudItem xs="6">
+                <MudFileUpload T="IBrowserFile" FilesChanged="x => Import(x)" Disabled="_load" Class="mb-2">
+                    <CustomContent>
+                        <MudButton OnClick="@context.OpenFilePickerAsync" Size="Size.Small" StartIcon="@Icons.Material.Filled.FileUpload" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Style="justify-content: start;"><MudText>Импортировать всё</MudText></MudButton>
+                    </CustomContent>
+                    <SelectedTemplate />
+                </MudFileUpload>
+            </MudItem>
+        </MudGrid>
+    </div>
+    <MudTextField @bind-Value="_search" Placeholder="Поиск" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
+    <div style="height: calc(100vh - var(--mud-appbar-height) - 166px); overflow-y: auto;">
+        <MudGrid>
+            <MudItem xs="6">
+                @foreach (var data in _webData.GetData().Where(x => !x.Value.DisabledExport && (string.IsNullOrWhiteSpace(_search) || x.Key.Contains(_search, StringComparison.OrdinalIgnoreCase) || x.Value.DisplayName.Contains(_search, StringComparison.OrdinalIgnoreCase))).OrderBy(x => x.Value.Order))
+                {
+                    <MudButton OnClick="() => Export(data.Key)" Size="Size.Small" StartIcon="@Icons.Material.Filled.FileDownload" Variant="Variant.Filled" Color="Color.Primary" FullWidth Class="mb-2" DropShadow="false" Disabled="_load" Style="justify-content: start;"><MudText>@data.Value.DisplayName (@data.Key)</MudText></MudButton>
+                }
+            </MudItem>
+            <MudItem xs="6">
+                @foreach (var data in _webData.GetData().Where(x => !x.Value.DisabledExport && (string.IsNullOrWhiteSpace(_search) || x.Key.Contains(_search, StringComparison.OrdinalIgnoreCase) || x.Value.DisplayName.Contains(_search, StringComparison.OrdinalIgnoreCase))).OrderBy(x => x.Value.Order))
+                {
+                    <MudFileUpload T="IBrowserFile" FilesChanged="x => Import(x, data.Key)" Disabled="_load" Class="mb-2">
+                        <CustomContent>
+                            <MudButton OnClick="@context.OpenFilePickerAsync" Size="Size.Small" StartIcon="@Icons.Material.Filled.FileUpload" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Style="justify-content: start;"><MudText>@data.Value.DisplayName (@data.Key)</MudText></MudButton>
+                        </CustomContent>
+                        <SelectedTemplate />
+                    </MudFileUpload>
+                }
+            </MudItem>
+        </MudGrid>
+    </div>
+    @if (_load)
+    {
+        <MudOverlay Visible>
+            <MudText Color="Color.Primary" Typo="Typo.h6" Style="margin-top: -150px !important;">@_operation @_itemName</MudText>
+            <Load />
+        </MudOverlay>
+    }
+}
+else
+{
+    <Load />
+}
+
+                            @code {
+    [Inject] private ExcelService _excel { get; set; } = default!;
+    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+    [Inject] private WebDataService _webData { get; set; } = default!;
+    [Inject] private ISnackbar _snack { get; set; } = default!;
+    private bool _isRender, _load;
+    private string _itemName = string.Empty;
+    private string _operation = string.Empty;
+    private string _search = string.Empty;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
+            _excel.CurrentExcelItem += CurrentExcelItem;
+            _webData.WebDataEvent += Event;
+            _isRender = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task Event(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message)
+    {
+        try
+        {
+            if (RoleAccessPolicy.Events.Contains(type))
+            {
+                if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    private void CurrentExcelItem(string name)
+    {
+        _itemName = name;
+        StateHasChanged();
+    }
+
+    private async Task Import(IBrowserFile file, params string[] webTypes)
+    {
+        _operation = "Импорт... ";
+        _itemName = string.Empty;
+        _load = true;
+        try
+        {
+            if (await _excel.ImportDb(file, webTypes)) _snack.Add("Импорт выполнен.", Severity.Success);
+            else _snack.Add("Импорт завершен с ошибками.", Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            _snack.Add(ex.Message, Severity.Error);
+        }
+        _load = false;
+        StateHasChanged();
+    }
+
+    private async Task Export(params string[] webTypes)
+    {
+        await Task.Yield();
+        _operation = "Экспорт... ";
+        _itemName = string.Empty;
+        _load = true;
+        try
+        {
+            await _excel.ExportDb(webTypes);
+            _snack.Add("Экспорт выполнен.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            _snack.Add(ex.ToString(), Severity.Error);
+        }
+        _load = false;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        _excel.CurrentExcelItem -= CurrentExcelItem;
+        _webData.WebDataEvent -= Event;
+        GC.SuppressFinalize(this);
+    }
+}

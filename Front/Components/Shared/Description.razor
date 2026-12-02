@@ -1,0 +1,14 @@
+﻿@for (var i = 0; i < _values.Length; i++)
+{
+    @_values[i]
+    @if (i < _values.Length - 1)
+    {
+        <br />
+    }
+}
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    private string[] _values = [];
+    protected override void OnInitialized() => _values = Value?.Split(" / ") ?? [];
+}

@@ -1,0 +1,363 @@
+﻿@using Common.Models.ItSystem
+@using Common.Models.Vm
+@using ItSystemModel = Common.Models.ItSystem.ItSystem
+@using VmModel = Common.Models.Vm.Vm
+@using IpModel = Common.Models.Ip.Ip
+@using Common.Models.Rule
+@using Front.Models.Cmdb.Ip
+@using Front.Models.Cmdb.ItSystem
+@using Front.Models.Cmdb.Rule
+@using Front.UniversalTables.Components
+@using Front.UniversalTables.Models
+@using Front.UniversalTables.Services
+
+<style>
+    .inner-tabs > .mud-tabs-tabbar {
+        min-height: 38px;
+        height: 3px;
+    }
+
+    .inner-tabs > .mud-tabs-tabbar .mud-tabs-tabbar-inner, .inner-tabs > .mud-tabs-tabbar .mud-tab {
+        min-height: 38px;
+        height: 38px;
+    }
+
+    .inner-tabs > .mud-tabs-tabbar .mud-tab {
+        padding: 2px 12px;
+        font-size: 0.78rem;
+        text-transform: none;
+    }
+
+    .inner-tabs > .mud-tabs-tabbar .mud-tab-slider {
+        height: 2px;
+    }
+
+    .passport-form .ut-input:disabled {
+        color: var(--mud-palette-text-secondary);
+        background-color: var(--mud-palette-background-gray);
+    }
+
+    .passport-form small {
+        overflow-wrap: anywhere;
+    }
+</style>
+
+@if (_isRender)
+{
+    <div @ref="_buttonsContainer" class="mb-1 responsive-buttons">
+        @GetButton("Список систем", Icons.Material.Filled.List, () => Navigate.NavigateTo(SystemListUrl))
+        @* <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false">Закрытые заявки</MudButton>
+        Переход на страницу заявок с фиксированным фильтром
+        *@
+
+        @if (_ticket == null)
+        {
+            if (_hasTicket.HasValue)
+            {
+                @GetButton("Текущая заявка", Icons.Material.Filled.StickyNote2, () => Navigate.NavigateTo(Navigate.GetUriWithQueryParameter("ticket", _hasTicket.Value)))
+            }
+            else if (_lookupComplete)
+            {
+                @GetButton("Создать проект", Icons.Material.Filled.Work, CreateProject, Color.Warning)
+            }
+        }
+        else
+        {
+            @GetButton("Текущее состояние", Icons.Material.Filled.FactCheck, () => Navigate.NavigateTo(Navigate.GetUriWithQueryParameter("ticket", (Guid?)null)))
+
+
+            if (_ticket.Status == EnumTicketStatus.Project && !_readOnly)
+            {
+                var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Next);
+                var (name2, color2) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stop);
+                @*
+                    если есть хотя бы одно изменение
+                *@
+                if (_ticket.Work.Count > 0)
+                {
+                    @GetButton(name, Icons.Material.Filled.Send, () => ChangeStatus(EnumNextStatus.Next), color)
+                }
+                @GetButton(name2, Icons.Material.Filled.Close, () => ChangeStatus(EnumNextStatus.Stop), color2)
+            }
+            if (_ticket.Status == EnumTicketStatus.Open && _ticket.Statuses.LastOrDefault()?.RoleId is Guid roleId && CurrentUser.IsRole(roleId))
+            {
+                var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stay);
+                @*
+                    только для чтения в статусе Open
+                    забрать на себя, если в той же роли
+                *@
+                @GetButton(name, Icons.Material.Filled.PersonAdd, () => ChangeStatus(EnumNextStatus.Stay), color)
+            }
+            if (_ticket.Status == EnumTicketStatus.InWork)
+            {
+                var lastStatus = _ticket.Statuses.LastOrDefault();
+                if (lastStatus?.UserId == CurrentUser.UserId)
+                {
+                    var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Next);
+                    var (name2, color2) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stop);
+                    @*
+                        редактирование только у исполнителя
+                    *@
+                    @GetButton(name, Icons.Material.Filled.Check, () => ChangeStatus(EnumNextStatus.Next), color)
+                    @GetButton(name2, Icons.Material.Filled.Close, () => ChangeStatus(EnumNextStatus.Stop), color2)
+                }
+                else if (lastStatus?.RoleId != null && CurrentUser.IsRole(lastStatus.RoleId.Value))
+                {
+                    var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stay);
+                    @*
+                        забрать на себя, если в той же роли
+                    *@
+                    @GetButton(name, Icons.Material.Filled.PersonAdd, () => ChangeStatus(EnumNextStatus.Stay), color)
+                }
+            }
+            if (_workspace is not null && _ticket.Id == TicketId)
+            {
+                <TicketViewers @key="_ticket.Id" TicketId="_ticket.Id" />
+            }
+        }
+    </div>
+    @if (_workspace is { } workspace)
+    {
+        var isLive = _ticket == null;
+        var data = _ticket != null ? _ticket.Data : _liveData;
+        Func<Type, bool> changedTabStyle = x => _ticket != null && _ticket.HasTableChanges(x);
+        <div class="d-flex align-start">
+            @if (_ticket is { Statuses.Length: > 0 } ticket)
+            {
+                <TicketStatusTimeline Statuses="ticket.Statuses" />
+            }
+            <MudTabs Class="flex-grow-1" Style="min-width: 0" @key="(data, _accessVersion)" KeepPanelsAlive="true" @bind-ActivePanelIndex="_activeTab" @bind-ActivePanelIndex:after="WriteTab">
+                @{
+                    var vm = typeof(VmModel);
+                    var disk = typeof(VmDisk);
+                    var software = typeof(VmSoftware);
+                    var admin = typeof(VmAdmin);
+                    var cluster = typeof(Cluster);
+                    var dns = typeof(VmDnsName);
+                    var alias = typeof(VmAlias);
+                    var ip = typeof(IpModel);
+                    var ruleServer = typeof(RuleServerNet);
+                    var ruleExternal = typeof(RuleExternalNet);
+                    var externalIp = typeof(RuleExternalIp);
+                    var ruleUser = typeof(RuleUserNet);
+                    var ruleUserAccess = typeof(RuleUserNetAccess);
+                }
+                <MudTabPanel Text="Паспорт" Style="@ChangedTabStyle(changedTabStyle(typeof(ItSystemModel)))">
+                    <MudTabs Class="inner-tabs" KeepPanelsAlive="true" @bind-ActivePanelIndex="_innerTabs[0]" @bind-ActivePanelIndex:after="WriteTab">
+                        <MudTabPanel Text="Главная" Style="@ChangedTabStyle(changedTabStyle(typeof(ItSystemModel)))">
+                            <div class="passport-form pa-3" style="max-height: @_tableHeight; overflow-y: auto;">
+                                <ItSystemPassportForm @key="(workspace, _readOnly)" Data="workspace.Data" ItSystemId="ItSystemId" ReadOnly="_readOnly" />
+                            </div>
+                        </MudTabPanel>
+                        <MudTabPanel Text="Архитектурная схема">
+                            @{
+                                var meta = WebData.Meta.MetaData.GetValueOrDefault(ItSystemModel.OBJECT_TYPE);
+                                var field = meta?.Fields.FirstOrDefault(f => f.Name == nameof(ItSystemModel.Schema));
+                                var system = WebData.FindCatalogRow(typeof(ItSystemModel), ItSystemId) as ItSystemModel;
+                            }
+                            @if (CurrentUser.IsAccess(field, isLive ? EnumLevelAccess.Read : EnumLevelAccess.TicketRead) && CurrentUser.IsAccess(meta, EnumLevelAccess.TicketRead)
+                                && (CurrentUser.IsTicketAccess() || system is not null && CurrentUser.HasPassportAssignment(system)))
+                            {
+                                <div style="max-height: @_tableHeight; overflow: auto">
+                                    <ItSystemSchema @key="(workspace, _schemaCleanupRevision)" ItSystemId="ItSystemId" CatalogVersion="@(system?.Schema)" Ticket="_ticket"
+                                                    Active="@(_activeTab == 0 && _innerTabs[0] == 1)"
+                                                    CanEdit="@(isLive ? CatalogFieldAccess.CanWrite(WebData, CurrentUser, ItSystemModel.OBJECT_TYPE, nameof(ItSystemModel.Schema))
+                                                        : !_readOnly && CurrentUser.IsAccess(meta, EnumLevelAccess.TicketWrite) && CurrentUser.IsAccess(field, EnumLevelAccess.TicketWrite))" />
+                                </div>
+                            }
+                            else
+                            {
+                                <MudText Class="pa-3">Нет доступа к архитектурной схеме.</MudText>
+                            }
+                        </MudTabPanel>
+                        <MudTabPanel Text="Бизнес-владельцы">
+                            @(AssignmentTable<ItSystemOwner>())
+                        </MudTabPanel>
+                        <MudTabPanel Text="ИТ-владельцы">
+                            @(AssignmentTable<ItSystemExploitationPerson>())
+                        </MudTabPanel>
+                        <MudTabPanel Text="Архитекторы">
+                            @(AssignmentTable<ItSystemArchitect>())
+                        </MudTabPanel>
+                        <MudTabPanel Text="Администраторы">
+                            @(AssignmentTable<ItSystemAdministrator>())
+                        </MudTabPanel>
+                        <MudTabPanel Text="Команды">
+                            @(AssignmentTable<ItSystemTeam>())
+                        </MudTabPanel>
+                    </MudTabs>
+                </MudTabPanel>
+                <!-- #region Серверы -->
+                <MudTabPanel @key="vm" Text="Серверы" Style="@ChangedTabStyle(changedTabStyle(vm))">
+                    <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[1]" @bind-ActivePanelIndex:after="WriteTab">
+                        <MudTabPanel @key="vm" Text="Главная" Style="@ChangedTabStyle(changedTabStyle(vm))">
+                            <UniversalTable ModelType="vm" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(vm, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+                                        <MudTabPanel @key="disk" Text="Диски" Style="@ChangedTabStyle(changedTabStyle(disk))">
+                            <UniversalTable ModelType="disk" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(disk, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+
+                        <MudTabPanel @key="ip" Text="IP адреса" Style="@ChangedTabStyle(changedTabStyle(ip))">
+                            <UniversalTable QueryScope="Vm.Ips" ModelType="ip" Data="data" FixedFilter="row => ((IpModel)row).VmId.HasValue" LayoutStore="LayoutStore" Height="@_tableHeight" ReadOnly="true" />
+                        </MudTabPanel>
+
+                        <MudTabPanel @key="software" Text="Программы" Style="@ChangedTabStyle(changedTabStyle(software))">
+                            <UniversalTable ModelType="software" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(software, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+
+                        <MudTabPanel @key="admin" Text="Администраторы" Style="@ChangedTabStyle(changedTabStyle(admin))">
+                            <UniversalTable ModelType="admin" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(admin, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+
+                        <MudTabPanel @key="alias" Text="Алиасы" Style="@ChangedTabStyle(changedTabStyle(alias))">
+                            <UniversalTable QueryScope="Vm.Aliases" ModelType="alias" Data="data" FixedFilter="row => ((VmAlias)row).VmId.HasValue" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(alias, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+                    </MudTabs>
+                </MudTabPanel>
+                <!-- #endregion -->
+                        <!-- #region Сетевые взаимодействия -->
+                <MudTabPanel @key="ruleServer" Text="Сетевые взаимодействия" Style="@ChangedTabStyle(changedTabStyle(ruleServer))">
+                    <UniversalTable ModelType="ruleServer" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(ruleServer, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                    RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableParentHeight" ReadOnly="_readOnly || isLive" />
+                </MudTabPanel>
+                <!-- #endregion -->
+                <!-- #region Внешние взаимодействия -->
+                <MudTabPanel @key="ruleExternal" Text="Внешние взаимодействия" Style="@ChangedTabStyle(changedTabStyle(externalIp))">
+                    <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[3]" @bind-ActivePanelIndex:after="WriteTab">
+                        <MudTabPanel @key="ruleExternal" Text="Главная" Style="@ChangedTabStyle(changedTabStyle(ruleExternal))">
+                            <UniversalTable ModelType="ruleExternal" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(ruleExternal, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+
+                        <MudTabPanel @key="externalIp" Text="Внешние IP адреса" Style="@ChangedTabStyle(changedTabStyle(externalIp))">
+                            <UniversalTable ModelType="externalIp" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(externalIp, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+                    </MudTabs>
+
+                </MudTabPanel>
+                <!-- #endregion -->
+                <!-- #region Пользовательский доступ -->
+                <MudTabPanel @key="ruleUserAccess" Text="Пользовательский доступ" Style="@ChangedTabStyle(changedTabStyle(ruleUserAccess))">
+                    <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[4]" @bind-ActivePanelIndex:after="WriteTab">
+                        <MudTabPanel @key="ruleUserAccess" Text="Главная" Style="@ChangedTabStyle(changedTabStyle(ruleUserAccess))">
+                            <UniversalTable ModelType="ruleUserAccess" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(ruleUserAccess, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+
+                        <MudTabPanel @key="ruleUser" Text="Группы" Style="@ChangedTabStyle(changedTabStyle(ruleUser))">
+                            <UniversalTable ModelType="ruleUser" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection"
+                                            AddRequested="() => workspace.OpenForm(ruleUser, ChangeKind.Add, fixedValues: new Dictionary<string, object?> { [nameof(RuleUserNet.ItSystemId)] = ItSystemId })"
+                                            Height="@_tableHeight" ReadOnly="@(!CanAddRuleUserNet())" />
+                        </MudTabPanel>
+                    </MudTabs>
+                </MudTabPanel>
+                <!-- #endregion -->
+                        <!-- #region Кластеры -->
+                <MudTabPanel @key="cluster" Text="Кластеры" Style="@ChangedTabStyle(changedTabStyle(cluster))">
+                    <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[5]" @bind-ActivePanelIndex:after="WriteTab">
+                        <MudTabPanel @key="cluster" Text="Главная" Style="@ChangedTabStyle(changedTabStyle(cluster))">
+                            <UniversalTable ModelType="cluster" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(cluster, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+
+                        <MudTabPanel @key="ip" Text="IP адреса" Style="@ChangedTabStyle(changedTabStyle(ip))">
+                            <UniversalTable QueryScope="Cluster.Ips" ModelType="ip" Data="data" FixedFilter="row => ((IpModel)row).ClusterId.HasValue" LayoutStore="LayoutStore" Height="@_tableHeight" ReadOnly="true" />
+                        </MudTabPanel>
+
+                        <MudTabPanel @key="alias" Text="Алиасы" Style="@ChangedTabStyle(changedTabStyle(alias))">
+                            <UniversalTable QueryScope="Cluster.Aliases" ModelType="alias" Data="data" FixedFilter="row => ((VmAlias)row).ClusterId.HasValue" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(alias, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+
+                        <MudTabPanel @key="dns" Text="DNS имена" Style="@ChangedTabStyle(changedTabStyle(dns))">
+                            <UniversalTable ModelType="dns" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(dns, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
+                                            RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                        </MudTabPanel>
+                    </MudTabs>
+                </MudTabPanel>
+                <!-- #endregion -->
+                <!-- #region Журнал -->
+                @if (_ticket != null)
+                {
+                    <MudTabPanel Text="Журнал" Style="@ChangedTabStyle(_ticket.Work.Count > 0 || _ticket.Log.Count > 0)">
+                        <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[6]" @bind-ActivePanelIndex:after="WriteTab">
+                            <MudTabPanel Text="Лог" Style="@ChangedTabStyle(_ticket.Log.Count > 0)">
+                                <div style="height: calc(100vh - 250px); overflow-y: auto;">
+                                    <TicketChangeLog Entries="_ticket.Log" />
+                                </div>
+                            </MudTabPanel>
+
+                            <MudTabPanel Text="План работ" Style="@ChangedTabStyle(_ticket.Work.Count > 0)">
+                                <div style="height: calc(100vh - 250px); overflow-y: auto;">
+                                    <TicketChangeWorkPlan Items="_ticket.Work" />
+                                </div>
+                            </MudTabPanel>
+                        </MudTabs>
+                    </MudTabPanel>
+                }
+                <!-- #endregion -->
+            </MudTabs>
+        </div>
+        <TableWorkspace @key="workspace" Controller="workspace">
+            <TableTemplate Context="table">
+                @{ void AddChild() => workspace.OpenForm(table.ModelType, ChangeKind.Add, fixedValues: table.FixedValues); }
+                <UniversalTable @key="table.WindowId" QueryScope="@table.QueryScope" ModelType="table.ModelType" Data="data" LayoutStore="LayoutStore" FixedFilter="@(CollectionRelations.FixedFilter(table.ModelType, table.ForeignKey!, table.ParentId!.Value))" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection"
+                                AddRequested="AddChild" RowOperationRequested="request => Operate(workspace, request, table.FixedValues)" RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" ReadOnly="@(_readOnly || isLive || table.ModelType == typeof(IpModel))" />
+            </TableTemplate>
+            <CollectionEditorTemplate Context="window">
+                @if (window.CollectionColumn is not null)
+                {
+                    <DirectoryMembersDialog @key="window.Id" Workspace="workspace" Window="window" ReadOnly="@(_readOnly || isLive)" />
+                }
+                else
+                {
+                    <IpSelectionDialog @key="window.Id" Workspace="workspace" WindowId="window.Id" Parent="@(window.Entity!.Value)" ParentField="@(window.CollectionForeignKey!)"
+                                   ReadOnly="@(_readOnly || isLive)" />
+                }
+            </CollectionEditorTemplate>
+        </TableWorkspace>
+    }
+}
+else
+{
+    <MudOverlay Visible>
+        <Load />
+    </MudOverlay>
+}
+
+@code {
+    private RenderFragment AssignmentTable<T>() where T : class, Common.Interfaces.Models.IModel, new() => @<div>
+        @if (_assignments is { } assignments && assignments.Data.CanReadField(typeof(PassportAssignment<T>), nameof(PassportAssignment<T>.Name)))
+        {
+            if (_ticket is not null)
+            {
+                <MudText Typo="Typo.caption">Текущие назначения в ИТ-системе</MudText>
+            }
+            <UniversalTable @key="assignments" ModelType="typeof(PassportAssignment<T>)" Data="assignments.Data"
+                            LayoutStore="LayoutStore" Height="@_tableHeight" ReadOnly="true" />
+        }
+        else
+        {
+            <MudText Class="pa-3">Нет доступа к списку.</MudText>
+        }
+    </div>;
+
+    private RenderFragment GetButton(string text, string icon, Action onClick, Color color = Color.Primary) => GetButton(text, icon, () => { onClick(); return Task.CompletedTask; }, color);
+
+    private RenderFragment GetButton(string text, string icon, Func<Task> onClick, Color color = Color.Primary) => @<MudTooltip Color="Color.Inherit" RootClass="d-inline-block">
+        <ChildContent>
+            <MudButton Size="Size.Small" Variant="Variant.Filled" Color="@color" DropShadow="false" OnClick="onClick" StartIcon="@icon"><span class="button-text">@text</span></MudButton>
+        </ChildContent>
+        <TooltipContent>
+            <div class="cmdb-tooltip">
+                @text
+            </div>
+        </TooltipContent>
+    </MudTooltip>;
+}

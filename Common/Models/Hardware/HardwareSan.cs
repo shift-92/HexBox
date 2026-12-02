@@ -1,0 +1,57 @@
+﻿using Common.Interfaces.Models;
+
+namespace Common.Models.Hardware;
+
+[Display(Name = OBJECT_NAME)]
+[Access(OBJECT_ACCESS, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.Add | EnumLevelAccess.Remove | EnumLevelAccess.History)]
+public class HardwareSan : IHardwareProfile, IAuditable, ISequence
+{
+    public const string OBJECT_TYPE = SAN;
+
+    public const string OBJECT_NAME = SAN_NAME;
+    public const string TITLE = "Сетевое оборудование";
+
+    private const string OBJECT_ACCESS = SAN_ACCESS;
+
+    [Display(Name = "Ключ")]
+    [Access(OBJECT_ACCESS + "0" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Key]
+    [Select(nameof(Id))]
+    [MainObject(nameof(Hardware))]
+    public Guid Id { get; set; }
+
+    // 1
+
+    // 2
+
+    [Display(Name = "Количество портов")]
+    [Access(OBJECT_ACCESS + "3" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Range(0, int.MaxValue, ErrorMessage = Errors.RANGE_FIELD)]
+    [Select(nameof(PortCount))]
+    public int PortCount { get; set; }
+
+    [Display(Name = "Автор")]
+    [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(UserBy))]
+    public Guid UserBy { get; set; }
+
+    [Display(Name = "Сервис")]
+    [Access(OBJECT_ACCESS + "102" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(ServiceBy))]
+    public Guid? ServiceBy { get; set; }
+
+    [Display(Name = "Последовательность")]
+    [Access(OBJECT_ACCESS + "103" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(SequenceId))]
+    public long SequenceId { get; set; }
+
+    public virtual HardwareMain Hardware { get; set; } = null!;
+    [PredictField(nameof(Ip.Ip.SanId))]
+    public virtual ICollection<Ip.Ip> Ips { get; set; } = [];
+
+    public string GetObjectType() => OBJECT_TYPE;
+    public string GetTitle() => TITLE;
+    public string GetObjectName() => OBJECT_NAME;
+    public override string ToString() => Hardware?.Name ?? Id.ToString();
+    public string ToDescription() => ToString();
+}

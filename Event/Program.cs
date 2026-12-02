@@ -1,0 +1,34 @@
+using Event;
+using Event.Logger;
+using Microsoft.Extensions.Hosting.WindowsServices;
+
+using var logger = new FileLoggerProvider($"{AppContext.BaseDirectory}logs");
+try
+{
+    var options = new WebApplicationOptions { Args = args, ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : default };
+    var builder = WebApplication.CreateBuilder(options);
+    if (File.Exists($"{AppContext.BaseDirectory}appsettings.{Environment.MachineName}.json")) builder.Configuration.AddJsonFile($"{AppContext.BaseDirectory}appsettings.{Environment.MachineName}.json").AddEnvironmentVariables();
+    else builder.Configuration.AddJsonFile($"{AppContext.BaseDirectory}appsettings.json").AddEnvironmentVariables();
+    builder.Configuration.AddInMemoryCollection(await Configure.GetPublicKey(builder.Configuration));
+    if (!builder.Environment.IsDevelopment())
+    {
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(logger);
+        builder.Logging.AddFilter("System", LogLevel.Warning).AddFilter("Microsoft", LogLevel.Warning);
+    }
+    builder.Services.AddSignalR();
+    builder.AddConfigure();
+    builder.Host.UseWindowsService();
+    var app = builder.Build();
+    app.UseHttpsRedirection();
+    app.UseRouting();
+    app.UseAuthorization();
+    app.MapHub<EventHub>("/eventhub");
+    app.MapHub<WorkerHub>("/workerhub");
+    app.Run();
+}
+catch (Exception exception)
+{
+    logger.CreateLogger("Error").LogError(new EventId(), null, "{ex}", exception);
+    throw;
+}

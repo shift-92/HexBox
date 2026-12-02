@@ -1,0 +1,25 @@
+﻿<MudDialog Style="min-height: 400px; min-width: 600px;">
+    <DialogContent>
+        <MudTextField @bind-Value="@Comment.Comment" Label="Комментарий" Lines="12" Sizing="InputSizing.Auto" Variant="Variant.Outlined" Margin="Margin.Dense" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Filled" Size="Size.Small" DropShadow="false"><MudText>Отменить</MudText></MudButton>
+        <MudButton OnClick="Save" Variant="Variant.Filled" Size="Size.Small" Color="Color" DropShadow="false"><MudText>@Name</MudText></MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance? MudDialog { get; set; }
+    [Parameter] public required TicketComment Comment { get; set; }
+    [Parameter] public string Name { get; set; } = "Отправить";
+    [Parameter] public Color Color { get; set; } = Color.Primary;
+
+    private void Cancel() => MudDialog?.Cancel();
+
+    private void Save() => MudDialog?.Close(DialogResult.Ok(Comment.Comment ?? string.Empty));
+
+    public class TicketComment
+    {
+        public string? Comment { get; set; }
+    }
+}

@@ -1,0 +1,190 @@
+@using RoleModel = Common.Models.Role.Role
+@using System.ComponentModel.DataAnnotations
+
+<MudDialog Style="min-height: 400px; min-width: 80vw;">
+    <TitleContent>
+        <TitleDialog MudDialog="MudDialog" @bind-Height="_height" />
+    </TitleContent>
+    <DialogContent>
+        @if (_isRender)
+        {
+            <MudOverlay Visible="_isLoad">
+                <Load />
+            </MudOverlay>
+            <MudTabs @bind-ActivePanelIndex="_activeTab">
+                <MudTabPanel Text="Общие права">@AccessMatrix</MudTabPanel>
+                <MudTabPanel Text="Права для заявок">@AccessMatrix</MudTabPanel>
+            </MudTabs>
+            <MudDialog @bind-Visible="_copyDialog" Options="Helper.DialogOptions" Style="min-width: 60vw;">
+                <TitleContent>
+                    <div class="d-flex align-center">
+                        <MudIcon Color="Color.Primary" Style="margin-right: 10px;" Icon="@Icons.Material.Filled.ContentCopy"></MudIcon>
+                        <MudText Color="Color.Primary"><b>Скопировать роль из</b></MudText>
+                    </div>
+                </TitleContent>
+                <DialogContent>
+                    <MudAutocomplete T="RoleModel"
+                                     @bind-Value="_copyRole"
+                                     Strict="false"
+                                     SearchFunc="SearchCopyRoles"
+                                     ToStringFunc="RoleLabel"
+                                     Variant="Variant.Outlined"
+                                     Label="Роль"
+                                     Placeholder="Роль"
+                                     Margin="Margin.Dense"
+                                     RelativeWidth="DropdownWidth.Adaptive"
+                                     PopoverClass="max-autocomplete"
+                                     OpenIcon="@Icons.Material.Filled.Search"
+                                     CloseIcon="@Icons.Material.Filled.Search"
+                                     Dense>
+                        <ItemTemplate>
+                            <MudTooltip Color="Color.Inherit">
+                                <ChildContent>
+                                    @RoleLabel(context)
+                                </ChildContent>
+                                <TooltipContent>
+                                    <div class="tooltip-content">
+                                        <Description Value="@(CanReadRoleField(nameof(RoleModel.Description)) ? context?.Description : null)" />
+                                    </div>
+                                </TooltipContent>
+                            </MudTooltip>
+                        </ItemTemplate>
+                    </MudAutocomplete>
+                </DialogContent>
+                <DialogActions>
+                    <MudButton OnClick="() => _copyDialog = false" Variant="Variant.Filled" DropShadow="false"><MudText>Отменить</MudText></MudButton>
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" DropShadow="false" Disabled="@(!CanCopy || _copyRole is null || _copyRole.Id == Guid.Empty)" OnClick="CopyRoleAccesses">OK</MudButton>
+                </DialogActions>
+            </MudDialog>
+        }
+        else
+        {
+            <MudOverlay Visible>
+                <Load />
+            </MudOverlay>
+        }
+    </DialogContent>
+</MudDialog>
+
+@code {
+    private RenderFragment AccessMatrix => @<div class="access-editor" style="--access-height: @_height;">
+        @{
+            var rows = VisibleRows().ToArray();
+            var selected = SelectedRow(rows);
+            var columns = Columns.ToArray();
+        }
+        <div class="access-toolbar">
+            <div class="access-search">
+                <MudTextField T="string" @bind-Value="_search" Clearable Immediate
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Label="Поиск по объектам и полям"
+                              Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
+            </div>
+            <MudSwitch @bind-Value="_isAccess" Label="Только выданные доступы" />
+            <MudTooltip Text="Скопировать доступы из другой роли">
+                <MudIconButton Color="Color.Primary" Icon="@Icons.Material.Filled.CopyAll"
+                               aria-label="Скопировать доступы из другой роли" Disabled="@(!CanCopy)" OnClick="() => _copyDialog = true" />
+            </MudTooltip>
+        </div>
+        @if (selected is null)
+        {
+            <p class="access-empty">По заданным условиям ничего не найдено</p>
+        }
+        else
+        {
+            <div class="access-panes">
+                <nav class="access-list" aria-label="Объекты">
+                    <h3 class="access-heading">Объекты</h3>
+                    <div class="access-choices">
+                        @foreach (var row in rows)
+                        {
+                            <button type="button" class="access-choice @(row.HasGrants ? "access-granted" : null)" @key="row.Object.Access"
+                                    title="@(row.HasGrants ? "Есть выданные права" : null)"
+                                    aria-current="@(row == selected ? "true" : null)" @onclick="() => _selectedAccess = row.Object.Access">
+                                <span><MudHighlighter Text="@row.Object.DisplayName" HighlightedText="@SearchText" /></span>
+                                @if (row.HasGrants)
+                                {
+                                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" Title="Есть выданные права" />
+                                }
+                            </button>
+                        }
+                    </div>
+                </nav>
+                <section class="access-details" aria-label="@selected.Object.DisplayName">
+                    <h3 class="access-heading">@selected.Object.DisplayName</h3>
+                    <div class="access-scroll" @key="selected.Object.Access">
+                        <table class="access-table" aria-label="@($"Права на объект и поля — {selected.Object.DisplayName}")">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Объект / поле</th>
+                                    <th scope="col">Все права строки</th>
+                                    @foreach (var level in columns)
+                                    {
+                                        <th scope="col">@(level.GetAttribute<DisplayAttribute>()?.Name)</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <th scope="row">Объект целиком</th>
+                                    @PermissionCells(selected.Object.Access, selected.Object.DisplayName, selected.Object.AccessLevels, columns)
+                                </tr>
+                            </tbody>
+                            <tbody>
+                                <tr class="access-group">
+                                    <th scope="rowgroup" colspan="@(columns.Length + 2)">Поля объекта</th>
+                                </tr>
+                                @foreach (var rowField in selected.Fields)
+                                {
+                                    <tr @key="rowField">
+                                        <th scope="row">
+                                            <MudHighlighter Text="@rowField.DisplayName" HighlightedText="@SearchText" />
+                                        </th>
+                                        @PermissionCells(rowField.Access, rowField.DisplayName, rowField.AccessLevels, columns)
+                                    </tr>
+                                }
+                                @if (selected.Fields.Length == 0)
+                                {
+                                    <tr><td class="access-empty" colspan="@(columns.Length + 2)">Нет полей для отображения</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        }
+    </div>;
+
+    private RenderFragment PermissionCells(string access, string rowName, EnumLevelAccess supported, EnumLevelAccess[] columns) => @<text>
+        @{
+            var granted = _role.Accesses.FirstOrDefault(grant => grant.Access == access)?.Level ?? EnumLevelAccess.None;
+        }
+        @PermissionCell(access, rowName, "Все права строки", granted, supported & ActiveLevels)
+        @foreach (var level in columns)
+        {
+            @PermissionCell(access, rowName, level.GetAttribute<DisplayAttribute>()?.Name ?? level.ToString(), granted, supported & level)
+        }
+    </text>;
+
+    private RenderFragment PermissionCell(string access, string rowName, string label, EnumLevelAccess granted, EnumLevelAccess mask) => @<td>
+        @if (mask == EnumLevelAccess.None)
+        {
+            <span class="access-unavailable" aria-label="Неприменимо" title="Неприменимо">—</span>
+        }
+        else
+        {
+            var state = (granted & mask) == 0 ? "false" : granted.HasFlag(mask) ? "true" : "mixed";
+            var icon = state switch
+            {
+                "true" => Icons.Material.Filled.CheckBox,
+                "mixed" => Icons.Material.Filled.IndeterminateCheckBox,
+                _ => Icons.Material.Filled.CheckBoxOutlineBlank
+            };
+            var action = state == "true" ? "Снять" : "Выдать";
+            <button type="button" class="access-check" role="checkbox" aria-checked="@state"
+                    aria-label="@($"{rowName} — {label}")" title="@(ReadOnly ? $"{rowName} — {label}" : $"{action} · {rowName} — {label}")"
+                    disabled="@(ReadOnly || _isLoad)" @onclick="() => ChangeAccess(mask, access)">
+                <MudIcon Icon="@icon" Size="Size.Small" />
+            </button>
+        }
+    </td>;
+}

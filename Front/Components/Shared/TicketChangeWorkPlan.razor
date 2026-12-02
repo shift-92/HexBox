@@ -1,0 +1,143 @@
+﻿@using Common.Ticket.Services
+
+<style>
+    .work-table {
+        overflow-x: auto;
+    }
+
+    .work-value {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        min-width: 160px;
+        max-width: 480px;
+    }
+</style>
+
+<MudPaper Class="pa-4" Outlined="true">
+    <MudAlert Severity="Severity.Info" Class="mb-3">
+        Показано итоговое отличие от исходного состояния. Промежуточные удаления, восстановления и отменённые изменения в план не включаются.
+    </MudAlert>
+
+    <MudStack Row="true" Class="mb-3" Spacing="2">
+        <MudChip T="string" Color="Color.Success">
+            Создать: @Items.Count(x => x.Kind == WorkItemKind.Create)
+        </MudChip>
+
+        <MudChip T="string" Color="Color.Warning">
+            Изменить: @Items.Count(x => x.Kind == WorkItemKind.Modify)
+        </MudChip>
+
+        <MudChip T="string" Color="Color.Error">
+            Удалить: @Items.Count(x => x.Kind == WorkItemKind.Remove)
+        </MudChip>
+    </MudStack>
+
+    <MudTextField T="string"
+                  @bind-Value="_search"
+                  Label="Найти объект или работу"
+                  Variant="Variant.Outlined"
+                  Margin="Margin.Dense"
+                  Immediate
+                  Clearable
+                  Class="mb-3" />
+
+    @if (Items.Count == 0)
+    {
+        <MudAlert Severity="Severity.Success">
+            Итоговое состояние совпадает с исходным. Работ по этому набору изменений нет.
+        </MudAlert>
+    }
+    else
+    {
+        @foreach (var item in FilteredItems)
+        {
+            <MudPaper @key="item.Entity"
+                      Outlined="true"
+                      Class="pa-3 mb-3">
+
+                <MudStack Row="true"
+                          AlignItems="AlignItems.Center"
+                          Class="mb-2">
+                    <MudChip T="string"
+                             Color="@ItemColor(item.Kind)"
+                             Size="Size.Small">
+                        @item.Title
+                    </MudChip>
+
+                    <MudText Typo="Typo.subtitle1">
+                        @item.EntityType: @item.EntityName
+                    </MudText>
+                </MudStack>
+
+                @if (item.Kind == WorkItemKind.Remove)
+                {
+                    <MudAlert Severity="Severity.Warning">
+                        Требуется удалить или вывести из эксплуатации указанный исходный объект.
+                    </MudAlert>
+                }
+                else if (item.Fields.Count > 0)
+                {
+                    <MudSimpleTable Dense="true"
+                                    Bordered="true"
+                                    Class="work-table">
+                        <thead>
+                            <tr>
+                                <th>Параметр</th>
+
+                                @if (item.Kind == WorkItemKind.Modify)
+                                {
+                                    <th>Сейчас</th>
+                                }
+
+                                <th>Должно стать</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var field in item.Fields)
+                            {
+                                <tr>
+                                    <td>@field.Title</td>
+
+                                    @if (item.Kind == WorkItemKind.Modify)
+                                    {
+                                        <td class="work-value">
+                                            @field.Before
+                                        </td>
+                                    }
+
+                                    <td class="work-value">
+                                        <strong>@field.After</strong>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+            </MudPaper>
+        }
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WorkItem> Items { get; set; } = Array.Empty<WorkItem>();
+
+    private string? _search;
+
+    private IEnumerable<WorkItem> FilteredItems => Items.Where(item =>
+    {
+        if (string.IsNullOrWhiteSpace(_search)) return true;
+
+        bool Contains(string? value) => value?.Contains(_search, StringComparison.OrdinalIgnoreCase) == true;
+
+        return Contains(item.EntityType) || Contains(item.EntityName) || Contains(item.Entity.Id.ToString()) || Contains(item.Title) || item.Fields.Any(x => Contains(x.Title) || Contains(x.Before) || Contains(x.After));
+    });
+
+    private static Color ItemColor(WorkItemKind kind) => kind switch
+    {
+        WorkItemKind.Create => Color.Success,
+        WorkItemKind.Modify => Color.Warning,
+        WorkItemKind.Remove => Color.Error,
+        _ => Color.Default
+    };
+}

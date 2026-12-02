@@ -1,0 +1,22 @@
+﻿@attribute [Route("TicketItSystem")]
+@attribute [Authorize]
+
+<MudDialog Visible Options="Helper.DialogOptions" Style="min-width: 60vw;">
+    <DialogContent>
+        @((MarkupString)(_ticketItSystemHtml))
+    </DialogContent>
+    <DialogActions>
+        <MudButton Href="/" Variant="Variant.Filled" DropShadow="false"><MudText>OK</MudText></MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [Inject] private BackService _back { get; set; } = default!;
+    private string _ticketItSystemHtml = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = (await _back.GetDefaults(["TICKET_IT_SYSTEM_HTML"])).JsonDeserialize(new Dictionary<string, string>());
+        _ticketItSystemHtml = settings.TryGetValue("TICKET_IT_SYSTEM_HTML", out var ts) ? ts : _ticketItSystemHtml;
+    }
+}

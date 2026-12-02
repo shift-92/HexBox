@@ -1,0 +1,31 @@
+<script type="module" src="@Assets["Components/Dialogs/ReconnectModal.razor.js"]"></script>
+
+<dialog id="components-reconnect-modal" aria-labelledby="reconnect-title" closedby="none" data-nosnippet>
+    <header class="reconnect-header">
+        <h2 id="reconnect-title">Связь с сервером прервана</h2>
+        <div class="reconnect-loader components-reconnect-first-attempt-visible components-reconnect-repeated-attempt-visible">
+            <Load Line Mini Size="0.4" />
+        </div>
+    </header>
+
+    <div role="status" aria-atomic="true">
+        <p class="components-reconnect-first-attempt-visible">Восстанавливаем соединение…</p>
+        <p class="components-reconnect-repeated-attempt-visible">
+            Следующая попытка через <span id="components-seconds-to-next-attempt"></span> с.
+        </p>
+        <p class="components-reconnect-failed-visible">
+            Не удалось подключиться к серверу. Попробуйте ещё раз или обновите страницу.
+        </p>
+        <p class="components-pause-visible">Сервер приостановил сеанс.</p>
+        <p class="components-resume-failed-visible">
+            Не удалось возобновить сеанс. Попробуйте ещё раз или обновите страницу.
+        </p>
+    </div>
+
+    <button id="components-reconnect-button" class="components-reconnect-failed-visible" type="button">
+        Повторить попытку
+    </button>
+    <button id="components-resume-button" class="components-pause-visible components-resume-failed-visible" type="button">
+        Возобновить сеанс
+    </button>
+</dialog>

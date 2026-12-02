@@ -1,0 +1,627 @@
+@using Common.Models.Ticket
+@using DirectoryGroup = Common.Models.Group.Group
+@using RoleModel = Common.Models.Role.Role
+@using IChildUser = Common.Interfaces.IChildUser
+@using Common.Models.Role
+@using Common.Models.Team
+@using TeamModel = Common.Models.Team.Team
+@using DirectoryUser = Common.Models.User.User
+@using Common.Models.ItSystem
+@using Common.Models.Vm
+@using ItSystemModel = Common.Models.ItSystem.ItSystem
+@using VmModel = Common.Models.Vm.Vm
+@using IpModel = Common.Models.Ip.Ip
+@using Common.Models.Rule
+@using Common.Models.Ip
+@using Common.Models.Shd
+@using Common.Models.Handbook
+@using Common.Models.Agreement
+@using Common.Models.Hardware
+@using Front.Models.Cmdb.Hardware
+@using Front.Models.Cmdb.Ip
+@using Front.Models.Cmdb.ItSystem
+@using Front.Models.Cmdb.Rule
+@using Front.UniversalTables.Components
+@using Front.UniversalTables.Configuration
+@using Front.UniversalTables.Drafts
+@using Front.UniversalTables.Models
+@using Front.UniversalTables.Services
+@typeparam TModel where TModel : class, Common.Interfaces.Models.IModel
+@implements IDisposable
+@inject WebDataService WebData
+@inject CurrentUserService CurrentUser
+@inject TableModelRegistry Registry
+@inject IServiceProvider Services
+@inject ITableLayoutStore LayoutStore
+@inject DraftFactory Drafts
+@inject IDialogService Dialogs
+@inject ExcelService Excel
+@inject ISnackbar Snackbar
+@inject CommandDispatcher Dispatcher
+
+<PageTitle>@_data.DisplayName</PageTitle>
+<NavMenuBreadcrumb Name="@_data.DisplayName" />
+@if (_data.HasAccess)
+{
+    <UniversalTable @key="_data" @ref="_rootTable" ModelType="typeof(TModel)" Data="_data" LayoutStore="LayoutStore" SearchSectionId="@MainLayout.CatalogSearchSection"
+                    CollectionAvailable="column => CanOpenCollection(_data, column)" CollectionRequested="cell => RequestCollection(_data, cell)"
+                    AddRequested="AddAction(_data)" EditRequested="EditAction(_data)" CopyRequested="CopyAction(_data)" DeleteRequested="DeleteAction(_data)"
+                    ViewToolbar="ViewToolbar" RowControls="RootRowControls" ReadOnlyCellClicked="OpenHardwareField" CanEditInDialog="cell => CanEditHardwareField(cell) || CanEditCollection(_data, cell)"
+                    ViewMenuItems="_viewMenu" ExportRequested="Excel.ExportTableAsync" Height="calc(100vh - var(--mud-appbar-height) - 88px)" ReadOnly="@(!(_data.CanEditRows || CanAdd(_data) || _data.CanDeleteRows))" AllowBulkEdit="@Registry.Get(typeof(TModel)).CatalogBulkEdit" />
+    <TableWorkspace Controller="_workspace" CatalogDependencyAction="DependencyAction">
+        <TableTemplate Context="table">
+            @if (CollectionViewFor(table) is { } view)
+            {
+                <UniversalTable @key="table.WindowId" @ref="view.Table" ModelType="table.ModelType" Data="view.Data" LayoutStore="LayoutStore"
+                                QueryScope="@table.QueryScope" ReadOnly="@(!(view.Data.CanEditRows || view.Data.CanCreateRows || view.Data.CanDeleteRows))" AllowBulkEdit="@Registry.Get(table.ModelType).CatalogBulkEdit"
+                                CollectionAvailable="column => CanOpenCollection(view.Data, column)" CollectionRequested="cell => RequestCollection(view.Data, cell)" CanEditInDialog="cell => CanEditCollection(view.Data, cell)"
+                                ViewMenuItems="@(view.Data.Registration.EditCatalogFieldSettings ? _metadataMenu : [])"
+                                AddRequested="AddAction(view.Data, table)" EditRequested="EditAction(view.Data)" CopyRequested="CopyAction(view.Data, table)" DeleteRequested="DeleteAction(view.Data)" />
+            }
+        </TableTemplate>
+        <CollectionEditorTemplate Context="window">
+            @if (window.CollectionColumn is not null)
+            {
+                <DirectoryMembersDialog @key="window.Id" Workspace="_workspace" Window="window" ReadOnly="@(window.CollectionOwnerData is not ICatalogTableData ownerData || ownerData.ReadOnly)" />
+            }
+            else
+            {
+                <IpSelectionDialog @key="window.Id" Workspace="_workspace" WindowId="window.Id" Parent="@(window.Entity!.Value)"
+                               ParentField="@(window.CollectionForeignKey!)" OwnerData="window.CollectionOwnerData"
+                               ReadOnly="@(window.CollectionOwnerData is not ICatalogTableData owner || IpDialogReadOnly(owner, window.CollectionForeignKey!))" />
+            }
+        </CollectionEditorTemplate>
+        <PropertiesTemplate>
+            @if (_card is { } card)
+            {
+                <MudSimpleTable Dense Elevation="0">
+                    <tbody>
+                        @foreach (var column in card.Columns)
+                        {
+                            <tr @key="column.Id">
+                                <th scope="row" class="text-left">@column.Title</th>
+                                <td>@PropertyText(card.Item, column)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+        </PropertiesTemplate>
+    </TableWorkspace>
+}
+else
+{
+    <MudText>Нет доступа</MudText>
+}
+
+@code {
+    [Parameter] public RenderFragment? ViewToolbar { get; set; }
+    [Parameter] public RenderFragment<TModel>? RowControls { get; set; }
+    [Parameter] public Func<TModel, bool>? RowFilter { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    private RenderFragment<object>? RootRowControls => RowControls is { } controls ? row => controls((TModel)row) :
+        typeof(TModel) == typeof(RoleAccess) ? RoleAccessButton : _hardwareData?.CanEditRows == true ? HardwareButton : null;
+    private RenderFragment HardwareButton(object row) => @<text>
+        @if (row is IHardwareProfile profile && CanEditHardware(profile))
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" data-ut-tooltip="Карточка оборудования" aria-label="Карточка оборудования"
+                           OnClick="() => OpenHardware(profile)" />
+        }
+    </text>;
+    private RenderFragment RoleAccessButton(object row) => @<text>
+        @if (row is RoleAccess access && ReadableAccessRole(access.RoleId) is not null)
+        {
+            <MudIconButton Icon="@Icons.Material.Filled.Security" Size="Size.Small" title="Доступы роли" aria-label="Доступы роли"
+                           OnClick="() => OpenRoleAccesses(access.RoleId)" />
+        }
+    </text>;
+    private Func<TModel, bool>? _appliedFilter;
+    private static readonly HashSet<string> AccessEvents = new(
+        [.. RoleAccessPolicy.Events, TeamModel.OBJECT_TYPE], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> DataEvents = new(
+        [HardwareMain.OBJECT_TYPE, HardwareModel.OBJECT_TYPE, Site.OBJECT_TYPE,
+         .. (typeof(TModel) == typeof(RoleModel) ? new[] { RoleService.OBJECT_TYPE, Common.Models.Service.Service.OBJECT_TYPE } : Array.Empty<string>()),
+         IpType.OBJECT_TYPE, DirectoryUser.OBJECT_TYPE], StringComparer.OrdinalIgnoreCase);
+    private CatalogTableData<TModel> _data = default!;
+    private CatalogTableData<HardwareMain>? _hardwareData;
+    private static readonly IReadOnlySet<Guid>? ProfileTypes = HardwareTableConfiguration.ProfileModelTypes(typeof(TModel));
+    private CatalogHistory<TModel> _history = default!;
+    private IReadOnlyList<TableMenuItem> _viewMenu = [];
+    private IReadOnlyList<TableMenuItem> _metadataMenu = [];
+    private IDialogReference? _viewDialog;
+    private bool _viewDialogOpen;
+    private Func<bool>? _keepViewDialog;
+    private Guid? _historyRowId;
+    private sealed record CollectionView(ICatalogTableData Data)
+    {
+        public UniversalTable? Table { get; set; }
+    }
+    private readonly Dictionary<Guid, CollectionView> _collections = [];
+    private UniversalTable? _rootTable;
+    private static bool IpDialogReadOnly(ICatalogTableData owner, string field) => owner.ReadOnly || !IpTableConfiguration.OwnerFields.Contains(field);
+    private readonly Dictionary<CollectionBinding, Func<IEnumerable<Common.Interfaces.Models.IModel>, bool>> _collectionAccess = [];
+    private Dictionary<Type, Func<TableWindowRequest, ICatalogTableData>> _collectionSources = [];
+    private WorkspaceController _workspace = default!;
+    private bool _disposed;
+
+    private bool CanAdd(ICatalogTableData data) => data.CanCreateRows || ReferenceEquals(data, _data) && _hardwareData?.CanCreateRows == true;
+    private EventCallback AddAction(ICatalogTableData data, TableWindowRequest? table = null) => CanAdd(data)
+        ? EventCallback.Factory.Create(this, () => OpenCreate(data, table, null)) : default;
+    private EventCallback<object> EditAction(ICatalogTableData data) => data.CanEditRows
+        ? EventCallback.Factory.Create<object>(this, row =>
+        {
+            var model = data.Registration;
+            if (row is Common.Interfaces.Models.IModel item && data.CanEdit(new(model.ObjectType, item.Id)) &&
+                data.Rows(model.Type).Contains(row))
+                _workspace.OpenForm(model.Type, ChangeKind.Edit, row, formData: data);
+        }) : default;
+    private EventCallback<object> CopyAction(ICatalogTableData data, TableWindowRequest? table = null) => data.CanCreateRows
+        ? EventCallback.Factory.Create<object>(this, row => OpenCreate(data, table, row)) : default;
+    private EventCallback<object> DeleteAction(ICatalogTableData data) => data.CanDeleteRows
+        ? EventCallback.Factory.Create<object>(this, row =>
+        {
+            if (data.DeletionTarget(row) is { } target) _workspace.OpenDeletion(target.Row, target: target, source: data);
+        }) : default;
+    private void OpenCreate(ICatalogTableData data, TableWindowRequest? table, object? source)
+    {
+        var type = table?.ModelType ?? typeof(TModel);
+        if (table is null && ReferenceEquals(data, _data) && _hardwareData is { CanCreateRows: true } owner && source is null && ProfileTypes is not null)
+        {
+            var formData = new CatalogTableData<HardwareMain>(WebData, CurrentUser, Registry, Services, forCreation: true)
+            {
+                EditReferenceFilter = item => item is not HardwareModel model ||
+                    owner.CanReadField(typeof(HardwareModel), nameof(HardwareModel.TypeId)) && ProfileTypes.Contains(model.TypeId)
+            };
+            _workspace.OpenForm(typeof(HardwareMain), ChangeKind.Add, formData: formData);
+            return;
+        }
+        if (!data.CanCreateRows || (source is not null && !data.Rows(type).Contains(source))) return;
+        try
+        {
+            _workspace.OpenForm(type, source is null ? ChangeKind.Add : ChangeKind.Copy, source, table?.FixedValues, data.CreationData());
+        }
+        catch (InvalidOperationException ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private bool CanEditHardware(IHardwareProfile profile) => _hardwareData is { CanEditRows: true } owner &&
+        _data.CanReadField(typeof(TModel), nameof(HardwareMain.Id)) &&
+        profile is TModel row && profile.Hardware is { } hardware && hardware.Id == row.Id && owner.CanReadCollectionItem(hardware);
+
+    private void OpenHardware(IHardwareProfile profile)
+    {
+        if (!CanEditHardware(profile) || profile is not TModel row || !ReferenceEquals(FindRow(row.Id), row) ||
+            !_hardwareData!.CanEdit(new(HardwareMain.OBJECT_TYPE, row.Id)) ||
+            _hardwareData.FindReadableItem(typeof(HardwareMain), row.Id) is not HardwareMain hardware) return;
+        _workspace.OpenForm(typeof(HardwareMain), ChangeKind.Edit, hardware, formData: _hardwareData);
+    }
+
+    private bool CanEditHardwareField(CellContext cell) => cell.Column.SettingsObjectType == HardwareMain.OBJECT_TYPE &&
+        cell.Row is IHardwareProfile profile && CanEditHardware(profile) &&
+        _hardwareData!.CanEditColumn(cell.Column.MetadataField);
+
+    private void OpenHardwareField(CellContext cell)
+    {
+        if (CanEditHardwareField(cell)) OpenHardware((IHardwareProfile)cell.Row);
+    }
+
+    protected override void OnInitialized()
+    {
+        _metadataMenu = [new()
+        {
+            Id = "field-metadata", Title = "Метаданные поля", Areas = TableMenuArea.Column, Order = 710,
+            Visible = context => MetadataField(context) is not null, Execute = OpenMetadata
+        }];
+        _viewMenu =
+        [
+            new()
+            {
+                Id = "catalog-recovery", Title = "Сверить неподтверждённые операции", Areas = TableMenuArea.Table, Order = 420,
+                Visible = _ => Dispatcher.Pending.Any(p => p.Command.Context.IsCatalog),
+                Execute = _ => { _workspace.OpenRecovery(); return Task.CompletedTask; }
+            },
+            HistoryItem("object-history", "История объекта", TableMenuArea.Row, 610),
+            HistoryItem("value-history", "История значения", TableMenuArea.Cell, 1210),
+            .. _metadataMenu,
+            PropertyItem("object-properties", "Свойства объекта", TableMenuArea.Row, 620),
+            PropertyItem("value-properties", "Свойства значения", TableMenuArea.Cell, 1220)
+        ];
+        _collectionSources = new()
+        {
+            [typeof(VmDnsName)] = CreateCollectionData<VmDnsName>,
+            [typeof(VmModel)] = CreateCollectionData<VmModel>,
+            [typeof(ItSystemOwner)] = CreateCollectionData<ItSystemOwner>,
+            [typeof(ItSystemExploitationPerson)] = CreateCollectionData<ItSystemExploitationPerson>,
+            [typeof(ItSystemAdministrator)] = CreateCollectionData<ItSystemAdministrator>,
+            [typeof(ItSystemArchitect)] = CreateCollectionData<ItSystemArchitect>,
+            [typeof(ItSystemTeam)] = CreateCollectionData<ItSystemTeam>,
+            [typeof(ItSystemModel)] = CreateCollectionData<ItSystemModel>,
+            [typeof(TeamUser)] = CreateCollectionData<TeamUser>,
+            [typeof(RoleUser)] = CreateCollectionData<RoleUser>,
+            [typeof(RoleService)] = CreateCollectionData<RoleService>,
+            [typeof(RoleTeam)] = CreateCollectionData<RoleTeam>,
+            [typeof(TicketApproval)] = CreateCollectionData<TicketApproval>,
+            [typeof(Cluster)] = CreateCollectionData<Cluster>,
+            [typeof(HardwareServer)] = CreateCollectionData<HardwareServer>,
+            [typeof(Agreement)] = CreateCollectionData<Agreement>,
+            [typeof(HardwareModel)] = CreateCollectionData<HardwareModel>,
+            [typeof(Site)] = CreateCollectionData<Site>,
+            [typeof(HardwareMain)] = CreateCollectionData<HardwareMain>,
+            [typeof(HardwareBackup)] = CreateCollectionData<HardwareBackup>,
+            [typeof(HardwareOther)] = CreateCollectionData<HardwareOther>,
+            [typeof(HardwareShd)] = CreateCollectionData<HardwareShd>,
+            [typeof(ShdLun)] = CreateCollectionData<ShdLun>,
+            [typeof(ShdLunCluster)] = CreateCollectionData<ShdLunCluster>,
+            [typeof(VmDisk)] = CreateCollectionData<VmDisk>,
+            [typeof(VmAlias)] = CreateCollectionData<VmAlias>,
+            [typeof(VmSoftware)] = CreateCollectionData<VmSoftware>,
+            [typeof(VmOwner)] = CreateCollectionData<VmOwner>,
+            [typeof(VmAdmin)] = CreateCollectionData<VmAdmin>,
+            [typeof(Subnet)] = CreateCollectionData<Subnet>,
+            [typeof(RuleNetObjectSubnet)] = CreateCollectionData<RuleNetObjectSubnet>,
+            [typeof(RuleServerNet)] = CreateCollectionData<RuleServerNet>,
+            [typeof(RuleExternalNet)] = CreateCollectionData<RuleExternalNet>,
+            [typeof(RuleExternalIp)] = CreateCollectionData<RuleExternalIp>,
+            [typeof(RuleUserNet)] = CreateCollectionData<RuleUserNet>,
+            [typeof(RuleUserNetAccess)] = CreateCollectionData<RuleUserNetAccess>
+        };
+        ResetCatalog();
+        WebData.WebDataEvent += OnWebData;
+        WebData.CatalogRowsChanged += OnCatalogChange;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_appliedFilter != RowFilter || _data.ReadOnly != ReadOnly) ResetCatalog();
+    }
+
+    private void ResetCatalog()
+    {
+        var previous = _workspace?.Windows.TakeWhile(w => w.Kind is WorkspaceWindowKind.Table or WorkspaceWindowKind.CollectionEditor).ToArray() ?? [];
+        if (_workspace is not null) _workspace.Changed -= WindowChanged;
+        _collections.Clear();
+        _collectionAccess.Clear();
+        _rootTable = null;
+        _card = null;
+        _propertyColumns.Clear();
+        _appliedFilter = RowFilter;
+        _data = new(WebData, CurrentUser, Registry, Services, RowFilter) { ReadOnly = ReadOnly };
+        _hardwareData = ProfileTypes is null || !_data.HasAccess ? null : new(WebData, CurrentUser, Registry, Services) { ReadOnly = ReadOnly };
+        if (_keepViewDialog?.Invoke() != true) _viewDialog?.Close();
+        var columns = Registry.Get(typeof(TModel)).CreateColumns(Services, _data);
+        _propertyColumns[typeof(TModel)] = columns;
+        _history = new(_data, CurrentUser, WebData.Meta.MetaData.GetValueOrDefault(_data.Registration.ObjectType), columns);
+        _workspace = new(Registry, Drafts, _data);
+        _workspace.Changed += WindowChanged;
+        ICatalogTableData parent = _data;
+        foreach (var window in previous)
+        {
+            var type = window.Table?.ModelType ?? window.CollectionColumn?.Collection?.ElementType ?? typeof(IpModel);
+            var column = parent.Registration.CreateColumns(Services, parent).FirstOrDefault(c =>
+                window.Table?.SourceColumn is { } source ? c.Id == source && c.CatalogTarget?.Type == type :
+                c.Collection?.ElementType == type && c.Collection.ForeignKey == (window.Table?.ForeignKey ?? window.CollectionForeignKey));
+            if (column is null || (window.Table?.ParentId ?? window.Entity?.Id) is not Guid id || !OpenCollection(parent, column, id)) break;
+            if (_workspace.Windows.Last().Table is not { } child || CollectionViewFor(child) is not { } view) break;
+            parent = view.Data;
+        }
+    }
+
+    private TModel? FindRow(Guid id) => _data.Rows(typeof(TModel)).Cast<TModel>().FirstOrDefault(row => row.Id == id);
+
+    private string? MetadataField(TableMenuContext context)
+    {
+        if (context.Data is not ICatalogTableData source || !(ReferenceEquals(source, _data) || _collections.Values.Any(view => view.Data == source)) ||
+            !CurrentUser.IsAdmin() || context.Row is not null ||
+            context.Area.HasFlag(TableMenuArea.Group) || context.Column is not { } column)
+            return null;
+        return source.Registration.CanReadColumn(column, source) ? column.MetadataField : null;
+    }
+
+    private Task OpenMetadata(TableMenuContext context)
+    {
+        if (context.Data is not ICatalogTableData source || MetadataField(context) is not { } field) return Task.CompletedTask;
+        var model = context.Column?.SettingsObjectType is { } owner ? Registry.Get(owner) : source.Registration;
+        var parameters = new DialogParameters<WebModelDialogMetaField>
+        {
+            { x => x.Source, source.Registration },
+            { x => x.Column, context.Column! },
+            { x => x.ReadOnly, !model.EditCatalogFieldSettings }
+        };
+        return ShowViewDialog($"Метаданные поля — {model.ObjectType}.{field}", parameters, () => MetadataField(context) == field);
+    }
+
+    private TableMenuItem HistoryItem(string id, string title, TableMenuArea area, int order)
+    {
+        bool CanOpen(TableMenuContext context, out string? field)
+        {
+            field = area == TableMenuArea.Cell ? CatalogHistory<TModel>.FieldName(context.Column) : null;
+            return ReferenceEquals(context.Data, _data) && context.Row is TModel row &&
+                (area == TableMenuArea.Row || field is not null) && _history.FieldsFor(row.Id, field).Length > 0;
+        }
+        return new()
+        {
+            Id = id, Title = title, Areas = area, Order = order,
+            Visible = context => CanOpen(context, out _),
+            Execute = context => CanOpen(context, out var field)
+                ? OpenHistory(((TModel)context.Row!).Id, field, title) : Task.CompletedTask
+        };
+    }
+
+    private Task OpenHistory(Guid id, string? field, string title)
+    {
+        var history = _history;
+        var parameters = new DialogParameters<DialogHistoryValues<TModel>>
+        {
+            { x => x.Key, id.ToString("D").ToUpperInvariant() },
+            { x => x.Catalog, history },
+            { x => x.IsRestore, Registry.Get(typeof(TModel)).CatalogHistoryRestore },
+            { x => x.Field, field }
+        };
+        if (field is not null) title += $" — {history.Title(field)}";
+        if (_data.CanReadField(typeof(TModel), nameof(VmModel.Name)) && FindRow(id) is { } row) title += $" — {row}";
+        return ShowViewDialog(title, parameters, () => history == _history && history.FieldsFor(id, field).Length > 0, id);
+    }
+
+    private async Task ShowViewDialog<TDialog>(string title, DialogParameters<TDialog> parameters, Func<bool> canView,
+        Guid? historyRowId = null, bool keepWhileAllowed = false) where TDialog : IComponent
+    {
+        if (_disposed || _viewDialogOpen || !canView()) return;
+        _viewDialogOpen = true;
+        _keepViewDialog = keepWhileAllowed ? canView : null;
+        _historyRowId = historyRowId;
+        try
+        {
+            _viewDialog = await Dialogs.ShowAsync<TDialog>(title, parameters, Helper.DialogOptions);
+            if (_disposed || !canView()) _viewDialog.Close();
+            await _viewDialog.Result;
+        }
+        finally
+        {
+            _viewDialog = null;
+            _viewDialogOpen = false;
+            _keepViewDialog = null;
+            _historyRowId = null;
+        }
+    }
+
+    private ICatalogTableData CreateCollectionData<T>(TableWindowRequest table) where T : class, Common.Interfaces.Models.IModel
+    {
+        var filter = table.ForeignKey is { } key ? CollectionRelations.FixedFilter(typeof(T), key, table.ParentId!.Value) : null;
+        var groupManaged = typeof(T) == typeof(TeamUser) && table.ForeignKey == nameof(TeamUser.TeamId) &&
+            WebData.Teams.Any(team => team.Id == table.ParentId && team.GroupId.HasValue);
+        return new CatalogTableData<T>(WebData, CurrentUser, Registry, Services, filter, forCreation: false, linkedRows: table.LinkedRows)
+            { ReadOnly = ReadOnly || table.LinkedRows is not null || groupManaged };
+    }
+
+    private CollectionView? CollectionViewFor(TableWindowRequest table)
+    {
+        if (_collections.TryGetValue(table.WindowId, out var view)) return view;
+        if (table.ParentId is null || (table.ForeignKey is null && table.LinkedRows is null) || !_collectionSources.TryGetValue(table.ModelType, out var create)) return null;
+        return _collections[table.WindowId] = new(create(table));
+    }
+
+    private bool CanOpenCollection(ICatalogTableData data, TableColumn column, bool fromDeletion = false) => column.Collection is { } relation && data.Registration.CanReadColumn(column, data) &&
+        (DirectorySelection.MemberType(relation) is not { } memberType || data.CanReadField(relation.ElementType, relation.ForeignKey) &&
+            data.CanReadField(relation.ElementType, memberType == typeof(DirectoryUser) ? nameof(IChildUser.UserId) : nameof(RuleUserNet.GroupId)) && data.CanReadReferenceType(memberType)) &&
+        (data == _data || fromDeletion || DirectorySelection.MemberType(relation) is not null || relation.ElementType == typeof(RuleExternalIp) || relation.ElementType == typeof(RuleUserNetAccess) ||
+            relation.ElementType == typeof(RuleNetObjectSubnet) ||
+            relation.ElementType == typeof(HardwareMain) || typeof(IHardwareProfile).IsAssignableFrom(data.Registration.Type)) &&
+        (relation.ElementType == typeof(RoleAccess)
+            ? CanReadRoleAccesses(data)
+            : relation.ElementType == typeof(IpModel)
+            ? data.CanReadField(typeof(IpModel), relation.ForeignKey) && data.CanReadField(typeof(IpModel), nameof(IpModel.Address))
+            : _collectionSources.ContainsKey(column.CatalogTarget?.Type ?? relation.ElementType));
+
+    private static bool CanReadRoleAccesses(ICatalogTableData data) =>
+        data.CanReadField(typeof(RoleAccess), nameof(RoleAccess.RoleId)) &&
+        data.CanReadField(typeof(RoleAccess), nameof(RoleAccess.Access)) &&
+        data.CanReadField(typeof(RoleAccess), nameof(RoleAccess.Level)) && data.CanReadReferenceType(typeof(RoleModel));
+
+    private bool CanEditCollection(ICatalogTableData data, CellContext cell)
+    {
+        if (cell.Column.Collection is not { } relation || data.ReadOnly || cell.Column.CatalogTarget is not null ||
+            !CanOpenCollection(data, cell.Column) || relation.ElementType == typeof(TeamUser) && cell.Row is TeamModel { GroupId: not null }) return false;
+        if (relation.ElementType == typeof(IpModel))
+        {
+            if (IpDialogReadOnly(data, relation.ForeignKey)) return false;
+            var permissions = new IpCollectionAccess(data, CurrentUser, WebData.Meta.MetaData.GetValueOrDefault(IpModel.OBJECT_TYPE), relation.ForeignKey);
+            return permissions.CanChange(cell.Value as IEnumerable<IpModel> ?? []);
+        }
+        var items = cell.Value as IEnumerable<Common.Interfaces.Models.IModel> ?? [];
+        if (relation.ElementType == typeof(RoleAccess))
+        {
+            bool Allows(EnumLevelAccess operation) => RoleAccessPolicy.CanChange(WebData, CurrentUser, cell.Entity.Id, operation);
+            return data == _data && (Allows(EnumLevelAccess.Add) || items.Any() && (Allows(EnumLevelAccess.Write) || Allows(EnumLevelAccess.Remove)));
+        }
+        if (!_collectionAccess.TryGetValue(relation, out var canChange))
+            _collectionAccess[relation] = canChange = ChildCollectionAccess(relation);
+        return canChange(items);
+    }
+
+    private Func<IEnumerable<Common.Interfaces.Models.IModel>, bool> ChildCollectionAccess(CollectionBinding relation)
+    {
+        var child = Registry.Get(relation.ElementType);
+        if (CatalogFieldAccess.CanFillCreationForm(child, Services, WebData, CurrentUser, _data, relation.ForeignKey))
+            return _ => true;
+        var columns = child.CreateColumns(Services, _data);
+        var editable = columns.Where(c => c.CellEditable).ToArray();
+        if ((child.CatalogDelete is not null && CurrentUser.IsAccess(WebData.Meta.MetaData.GetValueOrDefault(child.ObjectType), EnumLevelAccess.Remove)) ||
+            editable.Any(c => c.Disabled is null)) return items => items.Any();
+        return items => items.Any(row => editable.Any(c => !c.Disabled!(FormDraft.ForCell(child, columns, _data.Context, row, c))));
+    }
+
+    private RoleModel? ReadableAccessRole(Guid roleId) => CanReadRoleAccesses(_data)
+        ? _data.FindReadableItem(typeof(RoleModel), roleId) as RoleModel : null;
+
+    private Task OpenRoleAccesses(Guid roleId)
+    {
+        if (ReadableAccessRole(roleId) is not { } role) return Task.CompletedTask;
+        var showName = _data.CanReadField(typeof(RoleModel), nameof(RoleModel.Name));
+        var title = $"Доступы роли — {(showName ? role.Name : roleId.ToString())}";
+        return ShowViewDialog(title, new DialogParameters<RoleAccesses> { { x => x.RoleId, roleId }, { x => x.ReadOnly, ReadOnly || !RoleGuid.AllowsCustomAccesses(roleId) } },
+            () => ReadableAccessRole(roleId) is not null && (!showName || _data.CanReadField(typeof(RoleModel), nameof(RoleModel.Name))), keepWhileAllowed: true);
+    }
+
+    private EventCallback DependencyAction(WorkspaceWindow window, Common.Models.CatalogDependencyGroup group)
+    {
+        if (window.DeleteData is not ICatalogTableData data || window.Entity is not { } root || group.ForeignKey is null) return default;
+        var column = data.CollectionColumns.FirstOrDefault(c => c.Collection is { } relation && relation.ForeignKey == group.ForeignKey &&
+            string.Equals(WebData.GetCache(relation.ElementType).Name, group.ObjectType, StringComparison.OrdinalIgnoreCase) &&
+            CanOpenCollection(data, c, fromDeletion: true));
+        return column is null ? default : EventCallback.Factory.Create(this, () => RequestCollection(data, column, root.Id, window));
+    }
+
+    private Task RequestCollection(ICatalogTableData data, CellContext cell) => RequestCollection(data, cell.Column, cell.Entity.Id);
+
+    private Task RequestCollection(ICatalogTableData data, TableColumn column, Guid parentId, WorkspaceWindow? deletion = null)
+    {
+        if (column.Collection?.ElementType == typeof(RoleAccess))
+        {
+            if (data.Registration.Type == typeof(RoleModel) && CollectionSourceActive(data, parentId, deletion) &&
+                CanOpenCollection(data, column, deletion is not null) && data.Rows(typeof(RoleModel)).OfType<RoleModel>().Any(role => role.Id == parentId))
+                return OpenRoleAccesses(parentId);
+            return Task.CompletedTask;
+        }
+        OpenCollection(data, column, parentId, deletion);
+        return Task.CompletedTask;
+    }
+
+    private bool CollectionSourceActive(ICatalogTableData data, Guid parentId, WorkspaceWindow? deletion)
+    {
+        var active = _workspace.Windows.LastOrDefault();
+        if (deletion is not null)
+            return active == deletion && !deletion.Busy && deletion.DeleteTarget?.Row == new TableKey(data.Registration.ObjectType, parentId) && deletion.DeleteData == data;
+        return active is null ? data == _data : active.Table is { } table && CollectionViewFor(table)?.Data == data;
+    }
+
+    private bool OpenCollection(ICatalogTableData data, TableColumn column, Guid parentId, WorkspaceWindow? deletion = null)
+    {
+        if (!CollectionSourceActive(data, parentId, deletion) ||
+            column.Collection is not { } relation || !CanOpenCollection(data, column, deletion is not null) ||
+            data.Rows(data.Registration.Type).OfType<Common.Interfaces.Models.IModel>().FirstOrDefault(row => row.Id == parentId) is not { } row) return false;
+        var title = relation.ElementType == typeof(IpModel) ? "IP-адреса" : column.Title;
+        if (row is IpModel ip)
+        {
+            if (_data.CanReadField(typeof(IpModel), nameof(IpModel.Address))) title += $" — {ip.Address}";
+        }
+        else if (row is Subnet subnet)
+        {
+            if (data.CanReadField(typeof(Subnet), nameof(Subnet.Mask))) title += $" — {subnet.Mask}";
+        }
+        else if (data.CanReadField(data.Registration.Type, nameof(VmModel.Name)) && FormDraft.ReadPath(row, nameof(VmModel.Name)) is string name) title += $" — {name}";
+        if (relation.ElementType == typeof(IpModel))
+        {
+            _workspace.OpenCollectionEditor(new(data.Registration.ObjectType, parentId), title, relation.ForeignKey, data);
+            return true;
+        }
+        if (column.CatalogTarget is null && DirectorySelection.MemberType(relation) is not null)
+        {
+            var model = Registry.Get(relation.ElementType);
+            var source = _collectionSources[relation.ElementType](new(Guid.NewGuid(), model.Type, model.ObjectType, title, relation.ForeignKey, parentId));
+            _workspace.OpenCollectionEditor(new(data.Registration.ObjectType, parentId), title, relation.ForeignKey, data, column, source);
+            return true;
+        }
+
+        if (column.CatalogTarget is { } target)
+        {
+            _workspace.OpenLinkedTable(target.Type, column.Id, parentId, title, () =>
+                data.Rows(data.Registration.Type).OfType<Common.Interfaces.Models.IModel>().FirstOrDefault(item => item.Id == parentId) is { } parent
+                    ? target.Rows(parent) : []);
+        }
+        else _workspace.OpenTable(relation.ElementType, relation.ForeignKey, parentId, title);
+        return true;
+    }
+
+    private void WindowChanged()
+    {
+        foreach (var id in _collections.Keys.Where(id => !_workspace.Windows.Any(w => w.Table?.WindowId == id)).ToArray()) _collections.Remove(id);
+        if (_workspace.Windows.Count == 0) _card = null;
+    }
+
+    private bool ObservesRoot(string type) => DataEvents.Contains(type) || _data.Observes(type) ||
+        WebData.GetCache(typeof(VmModel)).EventTypes.Contains(type);
+    private bool Observes(string type) => ObservesRoot(type) || _collections.Values.Any(view => view.Data.Observes(type)) ||
+        _workspace.Windows.Any(window => window.DeleteData is ICatalogTableData data && data.Observes(type) ||
+            window.CollectionData is ICatalogTableData members && (members.Observes(type) || type == DirectoryUser.OBJECT_TYPE || type == DirectoryGroup.OBJECT_TYPE));
+
+    private Task OnWebData(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message)
+    {
+        var accessChanged = AccessEvents.Contains(type);
+        if (!accessChanged && !Observes(type) && _card is null) return Task.CompletedTask;
+        return InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            if (accessChanged)
+            {
+                ResetCatalog();
+                StateHasChanged();
+            }
+            else
+            {
+                if (ObservesRoot(type))
+                {
+                    _data.RefreshRows();
+                    _hardwareData?.RefreshRows();
+                }
+                if (_historyRowId is Guid historyId && FindRow(historyId) is null) _viewDialog?.Close();
+                if (_workspace.Windows.LastOrDefault() is { } window)
+                {
+                    if (_card is { } card)
+                    {
+                        var current = ResolveCard(card.ParentId, card.Source);
+                        if (current is null || current.Item.Id != card.Item.Id) _workspace.Close(window.Id);
+                        else _card = current;
+                        StateHasChanged();
+                        return;
+                    }
+                    ICatalogTableData parent = _data;
+                    foreach (var open in _workspace.Windows.ToArray())
+                    {
+                        if (open.DeleteData is ICatalogTableData source && source != parent)
+                        {
+                            source.RefreshRows();
+                            parent = source;
+                        }
+                        var parentId = open.Table?.ParentId ?? (open.Kind == WorkspaceWindowKind.CollectionEditor ? open.Entity?.Id : null);
+                        if (parentId is Guid id && !parent.Rows(parent.Registration.Type).OfType<Common.Interfaces.Models.IModel>().Any(row => row.Id == id))
+                        {
+                            while (_workspace.Windows.Contains(open) && _workspace.Close(_workspace.Windows.Last().Id)) { }
+                            break;
+                        }
+                        if (open.Table is { } table && CollectionViewFor(table) is { } view)
+                        {
+                            view.Data.RefreshRows();
+                            parent = view.Data;
+                        }
+                        if (open.CollectionData is ICatalogTableData members) members.RefreshRows();
+                    }
+                }
+            }
+        });
+    }
+
+    private Task OnCatalogChange(WebDataService.CatalogChange change)
+    {
+        if (!Observes(change.Type)) return Task.CompletedTask;
+        return InvokeAsync(() =>
+        {
+            if (_disposed) return;
+            Record(_rootTable, _data);
+            foreach (var view in _collections.Values) Record(view.Table, view.Data);
+        });
+
+        void Record(UniversalTable? table, ICatalogTableData? data)
+        {
+            if (table is not null && data is not null && ReferenceEquals(table.Data, data) &&
+                data.ChangeNotice(change) is { } notice) table.RecordCatalogChange(notice);
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _viewDialog?.Close();
+        WebData.WebDataEvent -= OnWebData;
+        WebData.CatalogRowsChanged -= OnCatalogChange;
+        if (_workspace is not null) _workspace.Changed -= WindowChanged;
+    }
+}

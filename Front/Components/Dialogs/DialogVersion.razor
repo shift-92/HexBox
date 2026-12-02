@@ -1,0 +1,16 @@
+﻿@using System.Reflection
+
+<MudDialog>
+    <TitleContent>
+        <TitleDialog MudDialog="MudDialog" @bind-Height="_height" />
+    </TitleContent>
+    <DialogContent>
+        <MudText>Текущая версия: @_version</MudText>
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance? MudDialog { get; set; }
+    private string _height { get; set; } = "400px";
+    private readonly string _version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "1.0.0.0";
+}

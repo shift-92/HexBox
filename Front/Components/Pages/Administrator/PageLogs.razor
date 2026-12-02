@@ -1,0 +1,53 @@
+﻿@page "/Administrator/Logs"
+@attribute [Authorize]
+@inject CurrentUserService _currentUser
+@inject WebDataService _webData
+@implements IDisposable
+
+<PageTitle>Логирование</PageTitle>
+
+@if (_isRender)
+{
+    <NavMenuBreadcrumb Name="Логирование" />
+}
+else
+{
+    <div style="height: 100vh;">
+        <Load />
+    </div>
+}
+
+@code {
+    private bool _isRender;
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
+            _webData.WebDataEvent += Event;
+            _isRender = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task Event(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message)
+    {
+        try
+        {
+            if (RoleAccessPolicy.Events.Contains(type))
+            {
+                if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
+            }
+        }
+        catch (Exception ex)
+        {
+            await DispatchExceptionAsync(ex);
+        }
+    }
+
+    public void Dispose()
+    {
+        _webData.WebDataEvent -= Event;
+        GC.SuppressFinalize(this);
+    }
+}

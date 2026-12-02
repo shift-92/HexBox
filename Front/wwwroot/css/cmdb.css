@@ -1,0 +1,45 @@
+﻿.cmdb-tooltip {
+    background-color: var(--mud-palette-background);
+    border-radius: 8px;
+    padding: 8px;
+    max-width: 300px;
+    box-shadow: 0 0 10px #000;
+    text-align: start;
+}
+
+.mud-dialog {
+    animation: mud-open-dialog-center .01s cubic-bezier(0.39, 0.575, 0.565, 1) both !important;
+}
+
+.mud-input.mud-input-outlined:focus-within > .mud-input-outlined-span {
+    color: var(--mud-palette-primary);
+}
+
+.cmdb-body {
+    height: calc(100vh - var(--mud-appbar-height));
+}
+
+.responsive-buttons {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+}
+
+    .responsive-buttons > .mud-button-root {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .responsive-buttons.icon-only .button-text {
+        display: none;
+    }
+
+    .responsive-buttons.icon-only .mud-button-icon-start {
+        margin: 0;
+    }
+
+.button-text {
+    text-transform: none;
+}

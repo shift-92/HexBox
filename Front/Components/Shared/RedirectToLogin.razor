@@ -1,0 +1,31 @@
+﻿@inject NavigationManager _navigationManager
+@inject LoginReturnUrlStore _returnUrls
+
+@if (_isAuthenticated)
+{
+    <p>К сожалению, у вас нет прав доступа к этой странице. Попробуйте войти под другим пользователем или обратитесь к администратору.</p>
+}
+else
+{
+    <p>Аутентификация...</p>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? _authenticationStateTask { get; set; }
+    private bool _isAuthenticated;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (_authenticationStateTask != null)
+        {
+            var authenticationState = await _authenticationStateTask;
+            _isAuthenticated = authenticationState?.User?.Identity?.IsAuthenticated ?? false;
+            if (!_isAuthenticated)
+            {
+                var page = new Uri(_navigationManager.Uri);
+                var key = _returnUrls.Save(page.PathAndQuery + page.Fragment);
+                _navigationManager.NavigateTo($"login?returnKey={key:N}", true);
+            }
+        }
+    }
+}

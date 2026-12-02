@@ -1,0 +1,52 @@
+@using Front.Services.Ticket
+@implements IDisposable
+@inject TicketCurrentUserService Viewers
+@inject TicketViewerCircuit ViewerCircuit
+@inject CurrentUserService CurrentUser
+@inject WebDataService WebData
+
+<div class="ml-auto">
+    <MudMenu Dense Size="Size.Small" StartIcon="@Icons.Material.Filled.Visibility" Label="@_viewers.Length.ToString()"
+             AriaLabel="@($"Смотрят заявку: {_viewers.Length}")" title="Кто смотрит заявку"
+             AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" MaxHeight="320">
+        <MudText Typo="Typo.subtitle2" Class="px-3 py-1">Сейчас смотрят</MudText>
+        <ul class="px-3 pb-1">
+            @foreach (var name in _viewers.Select(ViewerName).Order(StringComparer.CurrentCultureIgnoreCase))
+            {
+                <li>@name</li>
+            }
+        </ul>
+    </MudMenu>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid TicketId { get; set; }
+
+    private Guid[] _viewers = [];
+
+    protected override void OnInitialized()
+    {
+        ViewerCircuit.Open(TicketId);
+        Viewers.ViewersChanged += ViewersChanged;
+        _viewers = Viewers.Get(TicketId);
+    }
+
+    private string ViewerName(Guid userId) =>
+        WebData.ReadableRowLabel(WebData.User.FindById(userId), CurrentUser) ?? userId.ToString();
+
+    private void ViewersChanged(Guid ticketId)
+    {
+        if (ticketId != TicketId) return;
+        _ = InvokeAsync(() =>
+        {
+            _viewers = Viewers.Get(ticketId);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Viewers.ViewersChanged -= ViewersChanged;
+        ViewerCircuit.Close(TicketId);
+    }
+}

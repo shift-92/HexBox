@@ -1,0 +1,12 @@
+@namespace Front.UniversalTables.Components
+<div style="position:relative" aria-busy="@Busy">
+    <div inert="@(Busy ? "inert" : null)">@ChildContent</div>
+    @if(Busy)
+    {
+        <TableLoading />
+    }
+</div>
+@code {
+    [Parameter] public bool Busy {get;set;}
+    [Parameter] public RenderFragment? ChildContent {get;set;}
+}
