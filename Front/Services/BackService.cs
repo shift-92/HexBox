@@ -10,9 +10,11 @@ public class BackService(IHttpClientFactory httpClientFactory, CurrentUserServic
 {
     private readonly string _url = config.GetSection("BackUrl").Value ?? throw new Exception("Не найден BackUrl.");
 
+    private string ApiUrl(string path) => $"{_url}/api/{path}";
+
     private async Task<string> Return(HttpMethod method, string url, string? content = null, TimeSpan? timeout = null, CancellationToken ct = default)
     {
-        using var request = new HttpRequestMessage(method, $"{_url}/api/{url}");
+        using var request = new HttpRequestMessage(method, ApiUrl(url));
         request.Headers.Add("Authorization", $"Bearer {await token.GetToken()}");
         if (content != null) request.Content = new StringContent(content, Encoding.UTF8, "application/json");
         request.Headers.Add("cmdb-address", currentUser.Ip);
@@ -200,7 +202,27 @@ public class BackService(IHttpClientFactory httpClientFactory, CurrentUserServic
     /// <summary>
     /// Получить метаданные
     /// </summary>
-    public async Task<string> Meta(CancellationToken ct = default) => await Return(HttpMethod.Get, $"Common/Meta", ct);
+    public async Task<string> Meta(CancellationToken ct = default)
+    {
+        const string path = "Common/Meta";
+        var endpoint = new Uri(ApiUrl(path)).GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped);
+        try
+        {
+            return await Return(HttpMethod.Get, path, ct);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is { } status)
+        {
+            throw new HttpRequestException($"Запрос метаданных GET {endpoint} вернул HTTP {(int)status} ({status}).", null, status);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new HttpRequestException(ex.HttpRequestError, $"Ошибка запроса метаданных GET {endpoint} ({ex.HttpRequestError}).", ex);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Истекло время ожидания метаданных GET {endpoint}.", ex);
+        }
+    }
 
     #endregion
 
