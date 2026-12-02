@@ -224,7 +224,7 @@ public sealed class TicketSession
         var rows = Materialize(snapshot.CurrentRows);
         var deleted = _registry.All.ToDictionary(m => m.Type, m => snapshot.CurrentRows.Where(r => r.Key.Type == m.ObjectType && r.IsDeleted).Select(r => r.Key.Id).ToHashSet());
 
-        var work = _views.BuildWork(original, current);
+        var work = snapshot.LastSequence == 0 ? [] : _views.BuildWork(original, current);
         // История заявки дописывается. При сохранении не воспроизводим повторно весь журнал.
         var extendsHistory = !accessChanged && Actions.Count <= snapshot.Actions.Length && Actions.Select(a => a.ActionId).SequenceEqual(snapshot.Actions.Take(Actions.Count).Select(a => a.ActionId));
         var log = extendsHistory && Actions.Count > 0 ? [.. Log, .. _views.BuildLog(_current, snapshot.Actions[Actions.Count..])] : _views.BuildLog(original, snapshot.Actions);

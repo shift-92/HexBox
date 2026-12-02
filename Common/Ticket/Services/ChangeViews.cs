@@ -79,6 +79,7 @@ public sealed class ChangeViewBuilder(HistoryEngine engine, EditorStateDiffer di
 {
     public IReadOnlyList<ChangeLogEntry> BuildLog(EditorState original, IReadOnlyList<StoredAction> history)
     {
+        if (history.Count == 0) return [];
         var current = original.Copy();
         var log = new List<ChangeLogEntry>();
         foreach (var action in history.OrderBy(x => x.Sequence))

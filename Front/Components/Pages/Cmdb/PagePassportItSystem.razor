@@ -161,8 +161,8 @@
                                 <div style="max-height: @_tableHeight; overflow: auto">
                                     <ItSystemSchema @key="(workspace, _schemaCleanupRevision)" ItSystemId="ItSystemId" CatalogVersion="@(system?.Schema)" Ticket="_ticket"
                                                     Active="@(_activeTab == 0 && _innerTabs[0] == 1)"
-                                                    CanEdit="@(isLive ? CatalogFieldAccess.CanWrite(WebData, CurrentUser, ItSystemModel.OBJECT_TYPE, nameof(ItSystemModel.Schema))
-                                                        : !_readOnly && CurrentUser.IsAccess(meta, EnumLevelAccess.TicketWrite) && CurrentUser.IsAccess(field, EnumLevelAccess.TicketWrite))" />
+                                                    CanEdit="@(isLive? CatalogFieldAccess.CanWrite(WebData, CurrentUser, ItSystemModel.OBJECT_TYPE, nameof(ItSystemModel.Schema))
+                                                    : !_readOnly && CurrentUser.IsAccess(meta, EnumLevelAccess.TicketWrite) && CurrentUser.IsAccess(field, EnumLevelAccess.TicketWrite))" />
                                 </div>
                             }
                             else
@@ -194,7 +194,7 @@
                             <UniversalTable ModelType="vm" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(vm, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
                                             RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
                         </MudTabPanel>
-                                        <MudTabPanel @key="disk" Text="Диски" Style="@ChangedTabStyle(changedTabStyle(disk))">
+                        <MudTabPanel @key="disk" Text="Диски" Style="@ChangedTabStyle(changedTabStyle(disk))">
                             <UniversalTable ModelType="disk" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(disk, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
                                             RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
                         </MudTabPanel>
@@ -220,7 +220,7 @@
                     </MudTabs>
                 </MudTabPanel>
                 <!-- #endregion -->
-                        <!-- #region Сетевые взаимодействия -->
+                <!-- #region Сетевые взаимодействия -->
                 <MudTabPanel @key="ruleServer" Text="Сетевые взаимодействия" Style="@ChangedTabStyle(changedTabStyle(ruleServer))">
                     <UniversalTable ModelType="ruleServer" Data="data" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(ruleServer, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
                                     RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableParentHeight" ReadOnly="_readOnly || isLive" />
@@ -258,7 +258,7 @@
                     </MudTabs>
                 </MudTabPanel>
                 <!-- #endregion -->
-                        <!-- #region Кластеры -->
+                <!-- #region Кластеры -->
                 <MudTabPanel @key="cluster" Text="Кластеры" Style="@ChangedTabStyle(changedTabStyle(cluster))">
                     <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[5]" @bind-ActivePanelIndex:after="WriteTab">
                         <MudTabPanel @key="cluster" Text="Главная" Style="@ChangedTabStyle(changedTabStyle(cluster))">
@@ -306,7 +306,9 @@
         </div>
         <TableWorkspace @key="workspace" Controller="workspace">
             <TableTemplate Context="table">
-                @{ void AddChild() => workspace.OpenForm(table.ModelType, ChangeKind.Add, fixedValues: table.FixedValues); }
+                @{
+                    void AddChild() => workspace.OpenForm(table.ModelType, ChangeKind.Add, fixedValues: table.FixedValues);
+                }
                 <UniversalTable @key="table.WindowId" QueryScope="@table.QueryScope" ModelType="table.ModelType" Data="data" LayoutStore="LayoutStore" FixedFilter="@(CollectionRelations.FixedFilter(table.ModelType, table.ForeignKey!, table.ParentId!.Value))" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection"
                                 AddRequested="AddChild" RowOperationRequested="request => Operate(workspace, request, table.FixedValues)" RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" ReadOnly="@(_readOnly || isLive || table.ModelType == typeof(IpModel))" />
             </TableTemplate>
@@ -318,16 +320,19 @@
                 else
                 {
                     <IpSelectionDialog @key="window.Id" Workspace="workspace" WindowId="window.Id" Parent="@(window.Entity!.Value)" ParentField="@(window.CollectionForeignKey!)"
-                                   ReadOnly="@(_readOnly || isLive)" />
+                                       ReadOnly="@(_readOnly || isLive)" />
                 }
             </CollectionEditorTemplate>
         </TableWorkspace>
     }
 }
-else
+@if (_loadingMessage is { } loadingMessage)
 {
-    <MudOverlay Visible>
-        <Load />
+    <MudOverlay Visible DarkBackground>
+        <MudPaper Class="d-flex align-center gap-3 pa-4" role="status">
+            <MudProgressCircular Indeterminate Color="Color.Primary" Size="Size.Small" />
+            <MudText>@loadingMessage</MudText>
+        </MudPaper>
     </MudOverlay>
 }
 

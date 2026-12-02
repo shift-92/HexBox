@@ -16,6 +16,7 @@ public sealed class CompositeTableDataSource : ITableDataSource
     private readonly Func<TableKey,object?>? _originalRow;
     private readonly Func<Type,string,bool>? _canReadField;
     internal Func<Type, IReadOnlyList<object>>? ReferenceRows { private get; init; }
+    private readonly Dictionary<Type, Dictionary<Guid, IModel>> _liveReferenceRows = [];
     internal Func<IModel, ReferenceOption?> CachedReference { private get; init; } = ReferenceOption.FromModel;
     internal Func<IModel, ReferenceOption> SessionReference { private get; init; } = ReferenceOption.FromModel;
     internal Func<Type, IReadOnlyDictionary<Guid, ReferenceOption>?>? AdditionalReferences { private get; init; }
@@ -82,8 +83,20 @@ public sealed class CompositeTableDataSource : ITableDataSource
             }
         }
         if (item is IModel trackedRow) return SessionReference(trackedRow);
-        var cachedRow = (ReferenceRows ?? _cache)(type).Cast<IModel>().FirstOrDefault(row => row.Id == id);
+        var cachedRow = FindCachedRow(type, id);
         return cachedRow is null ? null : CachedReference(cachedRow);
+    }
+    private IModel? FindCachedRow(Type type, Guid id)
+    {
+        var source = ReferenceRows ?? _cache;
+        if (Context.Mode != TableMode.Live) return source(type).Cast<IModel>().FirstOrDefault(row => row.Id == id);
+        if (!_liveReferenceRows.TryGetValue(type, out var index))
+        {
+            index = [];
+            foreach (var row in source(type).Cast<IModel>()) index.TryAdd(row.Id, row);
+            _liveReferenceRows.Add(type, index);
+        }
+        return index.GetValueOrDefault(id);
     }
     public RowState GetRowState(TableKey key)=>Context.Mode==TableMode.Ticket ? _state(key) : new(false,false);
     public CellDifference GetDifference(CellKey key)=>Context.Mode==TableMode.Ticket ? _difference(key) : CellDifference.None;
@@ -102,5 +115,9 @@ public sealed class CompositeTableDataSource : ITableDataSource
         var type=_registry.Get(key.ObjectType).Type;
         return Context.Mode==TableMode.Ticket && _tracked(type) && _deleted(type).Contains(key.Id) && _canEdit(key);
     }
-    public void PublishInvalidation(DataInvalidation change)=>Invalidated?.Invoke(change);
+    public void PublishInvalidation(DataInvalidation change)
+    {
+        _liveReferenceRows.Clear();
+        Invalidated?.Invoke(change);
+    }
 }

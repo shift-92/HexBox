@@ -66,32 +66,33 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
 
     private async Task CreateProjectAsync(DataContext context, Guid itSystemId, Guid userId, Guid ticketId)
     {
-        var typeId = (await context.Set<TicketType>().Where(x => x.Type == Common.Models.ItSystem.ItSystem.OBJECT_TYPE).FirstOrDefaultAsync())?.Id ?? throw new Exception("Тип заявки не найден.");
-        var system = await context.Set<ItSystem>().Where(x => x.Id == itSystemId).FirstOrDefaultAsync() ?? throw new Exception("ИТ Система не найдена.");
+        IQueryable<T> SnapshotRows<T>() where T : class => context.Set<T>().AsNoTracking();
+        var typeId = (await SnapshotRows<TicketType>().Where(x => x.Type == Common.Models.ItSystem.ItSystem.OBJECT_TYPE).FirstOrDefaultAsync())?.Id ?? throw new Exception("Тип заявки не найден.");
+        var system = await SnapshotRows<ItSystem>().FirstOrDefaultAsync(x => x.Id == itSystemId) ?? throw new Exception("ИТ Система не найдена.");
         List<IModel> rows = [system];
-        var vms = await context.Set<Vm>().Where(x => x.ItSystemId == itSystemId).ToArrayAsync();
-        var vmIds = vms.Select(v => v.Id).ToArray();
-        rows.AddRange(vms);
-        rows.AddRange(await context.Set<VmDisk>().Where(x => vmIds.Contains(x.VmId)).ToArrayAsync());
-        rows.AddRange(await context.Set<VmSoftware>().Where(x => vmIds.Contains(x.VmId)).ToArrayAsync());
-        rows.AddRange(await context.Set<VmAdmin>().Where(x => vmIds.Contains(x.VmId)).ToArrayAsync());
-        var clusters = await context.Set<Cluster>().Where(x => x.ItSystemId == itSystemId).ToArrayAsync();
-        var clusterIds = clusters.Select(v => v.Id).ToArray();
-        rows.AddRange(clusters);
-        rows.AddRange(await context.Set<VmDnsName>().Where(x => clusterIds.Contains(x.ClusterId)).ToArrayAsync());
-        rows.AddRange(await context.Set<VmAlias>().Where(x => (x.VmId.HasValue && vmIds.Contains(x.VmId.Value)) || (x.ClusterId.HasValue && clusterIds.Contains(x.ClusterId.Value))).ToArrayAsync());
-        var ips = await context.Set<Ip>().Where(x => (x.VmId.HasValue && vmIds.Contains(x.VmId.Value)) || (x.ClusterId.HasValue && clusterIds.Contains(x.ClusterId.Value))).ToArrayAsync();
-        var ipIds = ips.Select(x => x.Id).ToArray();
-        rows.AddRange(ips);
-        rows.AddRange(await context.Set<RuleServerNet>().Where(x => (x.SourceId.HasValue && ipIds.Contains(x.SourceId.Value)) || (x.TargetId.HasValue && ipIds.Contains(x.TargetId.Value))).ToArrayAsync());
-        var externalNets = await context.Set<RuleExternalNet>().Where(x => ipIds.Contains(x.IpId)).ToArrayAsync();
-        var externalIds = externalNets.Select(x => x.Id).ToArray();
-        rows.AddRange(externalNets);
-        rows.AddRange(await context.Set<RuleExternalIp>().Where(x => externalIds.Contains(x.RuleId)).ToArrayAsync());
-        var userNets = await context.Set<RuleUserNet>().Where(x => x.ItSystemId == itSystemId).ToArrayAsync();
-        var userNetIds = userNets.Select(x => x.Id).ToArray();
-        rows.AddRange(userNets);
-        rows.AddRange(await context.Set<RuleUserNetAccess>().Where(x => userNetIds.Contains(x.UserNetId)).ToArrayAsync());
+        var vms = SnapshotRows<Vm>().Where(x => x.ItSystemId == itSystemId);
+        var vmIds = vms.Select(v => v.Id);
+        rows.AddRange(await vms.ToArrayAsync());
+        rows.AddRange(await SnapshotRows<VmDisk>().Where(x => vmIds.Contains(x.VmId)).ToArrayAsync());
+        rows.AddRange(await SnapshotRows<VmSoftware>().Where(x => vmIds.Contains(x.VmId)).ToArrayAsync());
+        rows.AddRange(await SnapshotRows<VmAdmin>().Where(x => vmIds.Contains(x.VmId)).ToArrayAsync());
+        var clusters = SnapshotRows<Cluster>().Where(x => x.ItSystemId == itSystemId);
+        var clusterIds = clusters.Select(v => v.Id);
+        rows.AddRange(await clusters.ToArrayAsync());
+        rows.AddRange(await SnapshotRows<VmDnsName>().Where(x => clusterIds.Contains(x.ClusterId)).ToArrayAsync());
+        rows.AddRange(await SnapshotRows<VmAlias>().Where(x => (x.VmId.HasValue && vmIds.Contains(x.VmId.Value)) || (x.ClusterId.HasValue && clusterIds.Contains(x.ClusterId.Value))).ToArrayAsync());
+        var ips = SnapshotRows<Ip>().Where(x => (x.VmId.HasValue && vmIds.Contains(x.VmId.Value)) || (x.ClusterId.HasValue && clusterIds.Contains(x.ClusterId.Value)));
+        var ipIds = ips.Select(x => x.Id);
+        rows.AddRange(await ips.ToArrayAsync());
+        rows.AddRange(await SnapshotRows<RuleServerNet>().Where(x => (x.SourceId.HasValue && ipIds.Contains(x.SourceId.Value)) || (x.TargetId.HasValue && ipIds.Contains(x.TargetId.Value))).ToArrayAsync());
+        var externalNets = SnapshotRows<RuleExternalNet>().Where(x => ipIds.Contains(x.IpId));
+        var externalIds = externalNets.Select(x => x.Id);
+        rows.AddRange(await externalNets.ToArrayAsync());
+        rows.AddRange(await SnapshotRows<RuleExternalIp>().Where(x => externalIds.Contains(x.RuleId)).ToArrayAsync());
+        var userNets = SnapshotRows<RuleUserNet>().Where(x => x.ItSystemId == itSystemId);
+        var userNetIds = userNets.Select(x => x.Id);
+        rows.AddRange(await userNets.ToArrayAsync());
+        rows.AddRange(await SnapshotRows<RuleUserNetAccess>().Where(x => userNetIds.Contains(x.UserNetId)).ToArrayAsync());
         var original = FlatMapper.Capture(registry, rows);
 
         engine.Validate(original);
@@ -142,13 +143,13 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
         var access = await ReadAccessAsync(db, userId, row.MainObjectKey, ct);
         if (access is null) return Forbid();
 
-        var original = StateJson.Deserialize(row.OriginalJson);
-        var current = StateJson.Deserialize(row.CurrentJson);
+        var original = access.Rows(StateJson.Deserialize(row.OriginalJson));
+        var current = row.CurrentJson == row.OriginalJson ? original : access.Rows(StateJson.Deserialize(row.CurrentJson));
 
         var required = await RequiredFieldsAsync(db, row, ct);
         var visible = required.Select(pair => (pair.Key, Fields: pair.Value.Where(field => CanReadRequirement(access, pair.Key, field)).ToArray()))
             .Where(pair => pair.Fields.Length > 0).ToDictionary(pair => pair.Key, pair => pair.Fields);
-        return Ok(new TicketInfoDto(row.Id, row.MainObjectKey, row.LastSequence, row.Status, [.. row.Statuses.Select(x => new TicketStatusDto(x.DateTimeUtc, x.Status, x.RoleId, x.UserId, x.Comment, x.SequenceId))], access.Rows(original), access.Rows(current), access.ReadableFields, access.Version, visible));
+        return Ok(new TicketInfoDto(row.Id, row.MainObjectKey, row.LastSequence, row.Status, [.. row.Statuses.Select(x => new TicketStatusDto(x.DateTimeUtc, x.Status, x.RoleId, x.UserId, x.Comment, x.SequenceId))], original, current, access.ReadableFields, access.Version, visible));
     }
 
     private async Task<Dictionary<string, string[]>> RequiredFieldsAsync(DataContext db, Common.Models.Ticket.Ticket ticket, CancellationToken ct)
@@ -243,8 +244,13 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
         var key = new EntityKey(SystemModel.OBJECT_TYPE, systemId);
         return await SubmitCore(ticketId, new ChangeCommand
         {
-            TicketId = ticketId, ActionId = change.ActionId, Entity = key, ExpectedSequence = change.ExpectedSequence,
-            Kind = "patch", Title = "Изменение архитектурной схемы", Operations = [Patch.Set(key, nameof(SystemModel.Schema), name)]
+            TicketId = ticketId,
+            ActionId = change.ActionId,
+            Entity = key,
+            ExpectedSequence = change.ExpectedSequence,
+            Kind = "patch",
+            Title = "Изменение архитектурной схемы",
+            Operations = [Patch.Set(key, nameof(SystemModel.Schema), name)]
         }, change);
     }
 

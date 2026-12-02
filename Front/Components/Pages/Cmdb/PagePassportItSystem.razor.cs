@@ -76,6 +76,7 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
     private bool _lookupComplete;
 
     private bool _isRender;
+    private string? _loadingMessage;
 
     private string? _jiraUrl;
 
@@ -177,7 +178,7 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
         return InvokeAsync(async () =>
         {
             if (accessChanged && _ticket is not null) await RefreshTicketAsync(_request.Token);
-            if (passportChanged) _liveData?.PublishInvalidation(new(passportTypes.ToHashSet(), 0));
+            if (passportChanged || externalChanged || accessChanged) _liveData?.PublishInvalidation(new(passportTypes.Append(type).ToHashSet(), 0));
             if (_ticket is { } ticket && (externalChanged || passportChanged || accessChanged))
             {
                 ticket.RefreshChangeLabels();
@@ -208,6 +209,7 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
         //_syncWarning = null;
         _busy = false;
         _lookupComplete = false;
+        _loadingMessage = TicketId.HasValue ? "Открывается заявка…" : "Загружается паспорт…";
         if (!RendererInfo.IsInteractive) return;
         try
         {
@@ -260,18 +262,33 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
             DisposeTicketEvent();
             Snack.Add("Нет доступа к паспорту этой ИТ-системы.", Severity.Error);
         }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            DisposeTicketEvent();
+            ShowTicketError(ex);
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested) _loadingMessage = null;
+        }
     }
 
     private async Task CreateProject()
     {
-        if (_hasTicket.HasValue) return;
+        if (_hasTicket.HasValue || _loadingMessage is not null) return;
         var ct = _request.Token;
+        _loadingMessage = "Создаётся проект…";
         try
         {
-            var ticketId = await Editor.CreateAsync(ItSystemId, true, ct);
+            var ticketId = await Editor.CreateAsync(ItSystemId, true, ct) ?? throw new InvalidOperationException("Сервер не вернул номер созданного проекта.");
             if (!ct.IsCancellationRequested) Navigate.NavigateTo(Navigate.GetUriWithQueryParameter("ticket", ticketId), replace: true);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            _loadingMessage = null;
+            ShowTicketError(ex);
+        }
     }
 
     private async Task ChangeStatus(EnumNextStatus nextStatus)
