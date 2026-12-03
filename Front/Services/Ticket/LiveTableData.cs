@@ -23,8 +23,8 @@ public static class LiveTableData
 {
     private static readonly HashSet<Type> CatalogReferences =
     [
-        typeof(Usage), typeof(VmType), typeof(VmVirtualizationCluster), typeof(HardwareServer), typeof(Os),
-        typeof(VmFunction), typeof(BackupType), typeof(BackupPolicy), typeof(ShdLun), typeof(ClusterMethod), typeof(IpType), typeof(RuleNetObject)
+        typeof(Common.Models.Team.Team), typeof(Usage), typeof(VmType), typeof(VmVirtualizationCluster), typeof(HardwareServer), typeof(Os),
+        typeof(VmFunction), typeof(BackupType), typeof(ShdLun), typeof(ClusterMethod), typeof(IpType), typeof(RuleNetObject)
     ];
 
     internal static bool IsCatalogReference(Type type) => CatalogReferences.Contains(type);

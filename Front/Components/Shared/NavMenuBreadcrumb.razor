@@ -20,7 +20,7 @@
 
 @if (_isRender)
 {
-    var currentMenuItem = _currentUser.MenuItems.FirstOrDefault(c => c.Childs.Any(x => x.Name.Equals(Name)));
+    var currentMenuItem = Navigation.Menu.FirstOrDefault(c => c.Childs.Any(IsCurrentPage));
     <div class="d-flex flex-nowrap overflow-hidden" style="width: calc(100% - 200px);">
         <MudTooltip Color="Color.Inherit">
             <ChildContent>
@@ -53,42 +53,20 @@
                 }
             </ActivatorContent>
             <ChildContent>
-                @if (currentMenuItem == null)
+                @foreach (var menuItem in Navigation.Menu.Where(item => item != currentMenuItem))
                 {
-                    foreach (var menuItem in _currentUser.MenuItems)
+                    if (menuItem.Childs.Count == 1)
                     {
-                        if (menuItem.Childs.Count == 1)
-                        {
-                            <MudMenuItem Icon="@menuItem.Icon" Label="@menuItem.Name" Href="@menuItem.Childs.First().Href" />
-                        }
-                        else
-                        {
-                            <MudMenu StartIcon="@menuItem.Icon" Label="@menuItem.Name" Dense>
-                                @foreach (var childMenuItem in menuItem.Childs)
-                                {
-                                    <MudMenuItem Icon="@childMenuItem.Icon" Label="@childMenuItem.Name" Href="@childMenuItem.Href" />
-                                }
-                            </MudMenu>
-                        }
+                        <MudMenuItem Icon="@menuItem.Icon" Label="@menuItem.Name" Href="@menuItem.Childs.First().Href" />
                     }
-                }
-                else
-                {
-                    foreach (var menuItem in _currentUser.MenuItems.Where(x => !x.Name.Equals(currentMenuItem.Name)))
+                    else
                     {
-                        if (menuItem.Childs.Count == 1)
-                        {
-                            <MudMenuItem Icon="@menuItem.Icon" Label="@menuItem.Name" Href="@menuItem.Childs.First().Href" />
-                        }
-                        else
-                        {
-                            <MudMenu StartIcon="@menuItem.Icon" Label="@menuItem.Name" Dense>
-                                @foreach (var childMenuItem in menuItem.Childs)
-                                {
-                                    <MudMenuItem Icon="@childMenuItem.Icon" Label="@childMenuItem.Name" Href="@childMenuItem.Href" />
-                                }
-                            </MudMenu>
-                        }
+                        <MudMenu StartIcon="@menuItem.Icon" Label="@menuItem.Name" Dense>
+                            @foreach (var childMenuItem in menuItem.Childs)
+                            {
+                                <MudMenuItem Icon="@childMenuItem.Icon" Label="@childMenuItem.Name" Href="@childMenuItem.Href" />
+                            }
+                        </MudMenu>
                     }
                 }
             </ChildContent>
@@ -100,7 +78,7 @@
                 <ChildContent>
                     <MudButton DropShadow="false">
                         <div class="tab-button d-flex gap-1 align-center">
-                            <MudIcon Color="Color.Info" Size="Size.Small" Icon="@Icons.Material.Filled.Hive" />
+                            <MudIcon Color="Color.Info" Size="Size.Small" Icon="@Images.ForObjectType(ObjectType)" />
                             @if (_currentBrowserWindowSize.Width > 1200)
                             {
                                 <MudText><b>@Name</b></MudText>
@@ -117,8 +95,7 @@
         }
         else
         {
-            var isOne = currentMenuItem.Childs.Count == 1;
-            var currentChildMenuItem = currentMenuItem.Childs.First(x => x.Name.Equals(Name));
+            var currentChildMenuItem = currentMenuItem.Childs.First(IsCurrentPage);
             <MudTooltip Color="Color.Inherit">
                 <ChildContent>
                     <MudButton DropShadow="false">
@@ -137,7 +114,7 @@
                     </div>
                 </TooltipContent>
             </MudTooltip>
-            @if (!isOne)
+            @if (currentMenuItem.Childs.Count > 1)
             {
                 <MudMenu Dense @bind-Open="currentMenuItem.Open">
                     <ActivatorContent>
@@ -151,28 +128,34 @@
                         }
                     </ActivatorContent>
                     <ChildContent>
-                        @foreach (var childMenuItem in currentMenuItem.Childs.Where(x => !x.Name.Equals(Name)))
+                        @foreach (var childMenuItem in currentMenuItem.Childs.Where(x => x != currentChildMenuItem))
                         {
                             <MudMenuItem Icon="@childMenuItem.Icon" Label="@childMenuItem.Name" Href="@childMenuItem.Href" Disabled="@childMenuItem.Disabled" />
                         }
                     </ChildContent>
                 </MudMenu>
-
+            }
+            else if (currentMenuItem == Navigation.Group)
+            {
+                <MudIcon Class="align-self-center" Size="Size.Small" Icon="@Icons.Material.Filled.ArrowForward" />
+            }
+            @if (currentMenuItem.Childs.Count > 1 || currentMenuItem == Navigation.Group)
+            {
                 <MudTooltip Color="Color.Inherit">
                     <ChildContent>
                         <MudButton DropShadow="false">
                             <div class="tab-button d-flex gap-1 align-center">
-                                <MudIcon Size="Size.Small" Icon="@currentMenuItem.Icon" />
+                                <MudIcon Size="Size.Small" Icon="@currentChildMenuItem.Icon" />
                                 @if (_currentBrowserWindowSize.Width > 1200)
                                 {
-                                    <MudText><b>@Name</b></MudText>
+                                    <MudText><b>@(Navigation.ActivePage?.Name ?? Name)</b></MudText>
                                 }
                             </div>
                         </MudButton>
                     </ChildContent>
                     <TooltipContent>
                         <div class="tooltip-content">
-                            @Name
+                            @(Navigation.ActivePage?.Name ?? Name)
                         </div>
                     </TooltipContent>
                 </MudTooltip>
@@ -181,10 +164,16 @@
     </div>
 }
 @code {
-    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+    [CascadingParameter] private FavoriteNavigation Navigation { get; set; } = default!;
     [Inject] public IBrowserViewportService BrowserViewport { get; set; } = default!;
 
     [Parameter] public string Name { get; set; } = string.Empty;
+    [Parameter] public string? ObjectType { get; set; }
+
+    private bool IsCurrentPage(TypeMenu.TypeMenuItem item) => Navigation.ActivePage is not null
+        ? Navigation.IsActive(item)
+        : item.FavoriteId is null && (ObjectType is null ? item.Name.Equals(Name)
+            : string.Equals(item.ObjectType, ObjectType, StringComparison.OrdinalIgnoreCase));
 
     private bool _isRender;
     private bool _isOpenMenu;

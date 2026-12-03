@@ -31,6 +31,7 @@ public interface ITableDataSource
     // A typed snapshot lets column templates render the previous value just like a table cell.
     object? GetOriginalRow(TableKey key) => null;
     bool CanEdit(TableKey key);
+    bool CanDelete(TableKey key) => CanEdit(key);
     bool CanRestore(TableKey key) => Context.Mode == TableMode.Ticket && GetRowState(key).IsDeleted && CanEdit(key);
     event Action<DataInvalidation>? Invalidated;
 }

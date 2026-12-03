@@ -25,6 +25,7 @@ try
     builder.Configuration.AddInMemoryCollection(await Configure.GetPublicKey(builder.Configuration));
     builder.AddConfigure();
     if (!builder.Environment.IsDevelopment()) builder.Logging.ClearProviders();
+    HexBox.Diagnostics.ApplicationConsole.Register(builder.Logging);
     builder.Services.AddScoped<SessionContext>();
     builder.Services.AddDataProtection();
     builder.Services.AddScoped(typeof(DirectorySyncFilter<>));
@@ -67,6 +68,7 @@ try
     builder.Services.AddSingleton<TokenService>();
     //builder.Services.AddSingleton<KafkaProducerService>();
     builder.Services.AddSingleton<ConnectionHub>();
+    builder.Services.AddHostedService(services => services.GetRequiredService<ConnectionHub>());
     builder.Services.AddSingleton<PassportSchemaFiles>();
     builder.Services.AddSwaggerGen(options =>
     {
@@ -116,7 +118,7 @@ try
 }
 catch (Exception exception)
 {
-    logger.Error(exception.Message);
+    logger.Error(exception, "Ошибка при запуске или работе Back.");
     throw;
 }
 finally

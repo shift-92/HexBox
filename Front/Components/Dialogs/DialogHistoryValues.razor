@@ -59,7 +59,7 @@
                     </HeaderTemplate>
                     <CellTemplate>
                         <div class="px-2">
-                            <UserView User="_userService.GetUser(context.Item.History.UserId)" />
+                            <UserView UserId="context.Item.History.UserId" />
                         </div>
                     </CellTemplate>
                 </TemplateColumn>
@@ -81,7 +81,11 @@
                     </HeaderTemplate>
                     <CellTemplate>
                         <div class="px-2">
-                            @Catalog.FormatValue(context.Item.Field, context.Item.Value)
+                            @if (Catalog.IsUserReference(context.Item.Field) && Guid.TryParse(context.Item.Value, out var userId))
+                            {
+                                <UserView UserId="userId" />
+                            }
+                            else { @Catalog.FormatValue(context.Item.Field, context.Item.Value) }
                         </div>
                     </CellTemplate>
                 </TemplateColumn>
@@ -91,7 +95,7 @@
                     </HeaderTemplate>
                     <CellTemplate>
                         <div class="px-2">
-                                                        @context.Item.Comment
+                            @context.Item.Comment
                         </div>
                     </CellTemplate>
                 </TemplateColumn>
@@ -130,7 +134,6 @@
     [Inject] private BackService _back { get; set; } = default!;
     [Inject] private WebDataService _webData { get; set; } = default!;
     [Inject] private CurrentUserService _currentUser { get; set; } = default!;
-    [Inject] private UserService _userService { get; set; } = default!;
     [Inject] private EventHubService _eventHub { get; set; } = default!;
     [Inject] private ISnackbar _snack { get; set; } = default!;
     [Inject] private CommandDispatcher Commands { get; set; } = default!;
@@ -144,7 +147,7 @@
     [Parameter, EditorRequired] public required CatalogHistory<T> Catalog { get; set; }
     private string _height = "400px";
     private MudDataGrid<HistoryValue>? _dataGrid;
-    private readonly HistoryPager<HistoryValue> _pager = new();
+    private readonly ApiTablePager<HistoryValue> _pager = new();
     private bool _isLoad;
     private bool _disposed;
 

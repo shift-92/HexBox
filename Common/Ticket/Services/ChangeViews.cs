@@ -7,7 +7,11 @@ namespace Common.Ticket.Services;
 
 public enum ChangeDetailKind { Added, PropertyChanged, Deleted, Restored }
 
-public sealed record ChangeDetail(ChangeDetailKind Kind, EntityKey Entity, string EntityType, string EntityName, string? Property, string? PropertyTitle, string? Before, string? After);
+public sealed record ChangeDetail(ChangeDetailKind Kind, EntityKey Entity, string EntityType, string EntityName, string? Property, string? PropertyTitle, string? Before, string? After)
+{
+    public Guid? BeforeUserId { get; init; }
+    public Guid? AfterUserId { get; init; }
+}
 
 public sealed record ChangeLogEntry(long Sequence, Guid ActionId, DateTimeOffset CreatedAt, Guid UserId, string Title, IReadOnlyList<ChangeDetail> Details)
 {
@@ -16,7 +20,11 @@ public sealed record ChangeLogEntry(long Sequence, Guid ActionId, DateTimeOffset
 
 public enum WorkItemKind { Create, Modify, Remove }
 
-public sealed record WorkFieldChange(string Property, string Title, string Before, string After);
+public sealed record WorkFieldChange(string Property, string Title, string Before, string After)
+{
+    public Guid? BeforeUserId { get; init; }
+    public Guid? AfterUserId { get; init; }
+}
 
 public sealed record WorkItem(WorkItemKind Kind, EntityKey Entity, string EntityType, string EntityName, string Title, IReadOnlyList<WorkFieldChange> Fields);
 
@@ -45,14 +53,30 @@ public sealed class ChangePresenter(ModelRegistry registry, ChangePresentationOp
         }
         return "Название недоступно";
     }
-    public string Value(EntityKey key, string property, JsonElement value, EditorState state)
+    public string Value(EntityKey key, string property, JsonElement value, EditorState state) =>
+        Value(key, property, value, state, out _);
+
+    internal WorkFieldChange FieldChange(EntityKey key, string property, JsonElement before, EditorState original, JsonElement after, EditorState current)
     {
+        var beforeText = Value(key, property, before, original, out var beforeUser);
+        var afterText = Value(key, property, after, current, out var afterUser);
+        return new(property, PropertyTitle(key.Type, property), beforeText, afterText)
+            { BeforeUserId = beforeUser, AfterUserId = afterUser };
+    }
+
+    private string Value(EntityKey key, string property, JsonElement value, EditorState state, out Guid? userId)
+    {
+        userId = null;
         if (value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) return "-";
         if (DeferredRuleIp.Supports(key.Type, property) && DeferredRuleIp.Host(value) is { } host)
             return $"{TypeTitle(host.Type)} «{EntityTitle(host, state)}» — указать IP";
         var model = registry.Get(key.Type);
+        var field = model.Properties[property];
+        if ((Nullable.GetUnderlyingType(field.PropertyType) ?? field.PropertyType) == typeof(DateOnly) &&
+            ScalarValues.Read(field, value) is DateOnly date)
+            return date.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture);
         if (value.ValueKind == JsonValueKind.String && value.TryGetGuid(out var id) &&
-            model.Properties[property].GetCustomAttribute<MainObjectAttribute>() is { } link)
+            field.GetCustomAttribute<MainObjectAttribute>() is { } link)
         {
             if (id == Guid.Empty || id == DefaultGuid.ND) return "Не задано";
             var type = model.ClrType.GetProperty(link.NavigationProperty)!.PropertyType;
@@ -62,7 +86,11 @@ public sealed class ChangePresenter(ModelRegistry registry, ChangePresentationOp
                 if (state.Entities.ContainsKey(target)) return EntityTitle(target, state);
             }
             if ((model.ExternalReferences.Contains(property) || link.AllowOutsideSnapshot) &&
-                options.ReferenceName?.Invoke(type, id) is { } label) return label;
+                options.ReferenceName?.Invoke(type, id) is { } label)
+            {
+                if (type == typeof(User)) userId = id;
+                return label;
+            }
             return "Объект недоступен";
         }
         return value.ValueKind switch { JsonValueKind.String => value.GetString() ?? "", JsonValueKind.True => "Да", JsonValueKind.False => "Нет", _ => value.GetRawText() };
@@ -77,6 +105,13 @@ public sealed class ChangePresenter(ModelRegistry registry, ChangePresentationOp
 }
 public sealed class ChangeViewBuilder(HistoryEngine engine, EditorStateDiffer differ, ChangePresenter presenter)
 {
+    private ChangeDetail PropertyChange(EntityKey key, string title, string property, JsonElement before, JsonElement after, EditorState state)
+    {
+        var field = presenter.FieldChange(key, property, before, state, after, state);
+        return new(ChangeDetailKind.PropertyChanged, key, presenter.TypeTitle(key.Type), title, property, field.Title, field.Before, field.After)
+            { BeforeUserId = field.BeforeUserId, AfterUserId = field.AfterUserId };
+    }
+
     public IReadOnlyList<ChangeLogEntry> BuildLog(EditorState original, IReadOnlyList<StoredAction> history) =>
         history.Count == 0 ? [] : ReplayCommitted(original, history).Log;
 
@@ -103,7 +138,8 @@ public sealed class ChangeViewBuilder(HistoryEngine engine, EditorStateDiffer di
                     var row = display.Entities[key];
                     var addedTitle = presenter.EntityTitle(key, display);
                     details.Add(new(ChangeDetailKind.Added, key, presenter.TypeTitle(key.Type), addedTitle, null, null, null, "Создан"));
-                    foreach (var property in row.Properties) details.Add(new(ChangeDetailKind.PropertyChanged, key, presenter.TypeTitle(key.Type), addedTitle, property.Key, presenter.PropertyTitle(key.Type, property.Key), "-", presenter.Value(key, property.Key, property.Value, display)));
+                    foreach (var property in row.Properties)
+                        details.Add(PropertyChange(key, addedTitle, property.Key, default, property.Value, display));
                     continue;
                 }
                 var entity = display.Entities[key];
@@ -116,7 +152,7 @@ public sealed class ChangeViewBuilder(HistoryEngine engine, EditorStateDiffer di
                 else
                 {
                     var property = path.Property!;
-                    details.Add(new(ChangeDetailKind.PropertyChanged, key, presenter.TypeTitle(key.Type), title, property, presenter.PropertyTitle(key.Type, property), presenter.Value(key, property, entity.Properties[property], display), presenter.Value(key, property, op.Value, display)));
+                    details.Add(PropertyChange(key, title, property, entity.Properties[property], op.Value, display));
                 }
                 engine.ApplyOne(display, op);
             }
@@ -133,9 +169,9 @@ public sealed class ChangeViewBuilder(HistoryEngine engine, EditorStateDiffer di
             var kind = change.Kind switch { EntityChangeKind.Added => WorkItemKind.Create, EntityChangeKind.Modified => WorkItemKind.Modify, _ => WorkItemKind.Remove };
             var fields = new List<WorkFieldChange>();
             if (kind == WorkItemKind.Create)
-                    fields.AddRange(change.Current.Properties.Select(x => new WorkFieldChange(x.Key, presenter.PropertyTitle(change.Key.Type, x.Key), "-", presenter.Value(change.Key, x.Key, x.Value, current))));
+                fields.AddRange(change.Current.Properties.Select(x => presenter.FieldChange(change.Key, x.Key, default, original, x.Value, current)));
             else if (kind == WorkItemKind.Modify)
-                fields.AddRange(change.Properties.Select(x => new WorkFieldChange(x.Property, presenter.PropertyTitle(change.Key.Type, x.Property), presenter.Value(change.Key, x.Property, x.Before, original), presenter.Value(change.Key, x.Property, x.After, current))));
+                fields.AddRange(change.Properties.Select(x => presenter.FieldChange(change.Key, x.Property, x.Before, original, x.After, current)));
             return new WorkItem(kind, change.Key, presenter.TypeTitle(change.Key.Type), presenter.EntityTitle(change.Key, kind == WorkItemKind.Create ? current : original), presenter.WorkTitle(kind, change.Key.Type), fields);
         })];
     }

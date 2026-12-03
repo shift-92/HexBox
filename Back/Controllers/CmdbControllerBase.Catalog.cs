@@ -120,11 +120,13 @@ public partial class CmdbControllerBase<T>
         parameter.IsCatalogCommand = true;
         var model = db.Model.FindEntityType(typeof(T))!;
         var accessMatrix = typeof(T) == typeof(RoleAccess);
-        if (bulk && !accessMatrix && model[DataContextConfig.CatalogBulkEdit] is not true) return BadRequest("Групповое изменение недоступно.");
         List<CatalogRow> rows;
         try { rows = items.Select(item => ParseCatalogRow(item, model)).ToList(); }
         catch (ChangeValidationException ex) { return BadRequest(ex.Message); }
-        if (bulk && !accessMatrix && rows.Any(row => row.Operation != EnumHistoryType.Update || row.Parents.Count != 0)) return BadRequest("Групповая команда поддерживает только изменение полей таблицы.");
+        var bulkDelete = bulk && !accessMatrix && rows.All(row => row.Operation == EnumHistoryType.Delete);
+        if (bulk && !accessMatrix && !bulkDelete &&
+            (model[DataContextConfig.CatalogBulkEdit] is not true || rows.Any(row => row.Operation != EnumHistoryType.Update || row.Parents.Count != 0)))
+            return BadRequest("Групповая команда должна содержать только разрешённые изменения полей или только удаления.");
 
         Guid? targetRole = null;
         if (accessMatrix)
@@ -148,6 +150,8 @@ public partial class CmdbControllerBase<T>
             Bulk = bulk, Rows = rows.Select(r => new { r.Id, r.Operation, r.Parents, Fields = r.Changes.Select(c => new { c.Field.Name, c.Original, c.Value }) })
         })) : root.Operation switch
         {
+            EnumHistoryType.Delete when bulkDelete => SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(
+                rows.Select(row => new { row.Id, Parents = row.Parents.OrderBy(p => p.Key, StringComparer.Ordinal) }))),
             // Сохраняем хеш старых квитанций для моделей с единственным родителем.
             EnumHistoryType.Delete when root.Parents.Count == 1 && root.Parents.Values.Single() is Guid parent => SHA256.HashData(parent.ToByteArray()),
             EnumHistoryType.Delete => SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(root.Parents.OrderBy(p => p.Key, StringComparer.Ordinal))),

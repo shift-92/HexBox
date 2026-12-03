@@ -29,7 +29,7 @@
                             <button type="button" class="directory-item" disabled="@(!enabled)" draggable="@(enabled ? "true" : "false")"
                                     @ondragstart="() => StartDrag(option, true)" @ondragend="ClearDrag"
                                     @ondblclick="() => Add(option)" @onkeydown="e => Activate(e, () => Add(option))">
-                                @option.Label
+                                @OptionContent(option, Data)
                             </button>
                         }
                         else { <strong>@context.Item.Name</strong> }
@@ -55,14 +55,14 @@
             {
                 if (ReadOnly || !CanRemove(option))
                 {
-                    <div class="directory-item">@option.Label</div>
+                    <div class="directory-item">@OptionContent(option, Data)</div>
                 }
                 else
                 {
                     <button @key="option.Id" type="button" class="directory-item" draggable="true"
                             @ondragstart="() => StartDrag(option, false)" @ondragend="ClearDrag"
                             @ondblclick="() => Remove(option)" @onkeydown="e => Activate(e, () => Remove(option))">
-                        @option.Label
+                        @OptionContent(option, Data)
                     </button>
                 }
             }
@@ -82,6 +82,11 @@
     [Parameter, EditorRequired] public ITableDataSource Data { get; set; } = default!;
     [Parameter] public EventCallback<ReferenceOption> Added { get; set; }
     [Parameter] public EventCallback<ReferenceOption> Removed { get; set; }
+
+    internal static RenderFragment OptionContent(ReferenceOption option, ITableDataSource data) =>
+        option.Item is DirectoryUser user && data.CanReadReferenceType(typeof(DirectoryUser)) && data.CanReadCollectionItem(user)
+            ? @<UserView User="user" Data="data" ShowLogin Passive />
+            : builder => builder.AddContent(0, option.Label);
 
     internal static bool Supports(Type? type) => type == typeof(DirectoryUser) || type == typeof(DirectoryGroup) || type == typeof(TeamGroup);
     internal static ReferenceOption DisplayOption(ITableDataSource data, ReferenceOption option)

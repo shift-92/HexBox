@@ -48,26 +48,9 @@
         {
             @if(IsChoice)
             {
-                <input class="ut-input" placeholder="Поиск" @bind="_search" @bind:event="oninput" />
-                <div class="ut-buttons">
-                    <button @onclick="SelectVisible">Выбрать найденные</button><button @onclick="ClearSelected">Снять выбор</button>
-                    <div class="ut-choice-sorts" role="group" aria-label="Сортировка значений фильтра">
-                        @foreach (var (sort, icon, label) in ChoiceSortButtons)
-                        {
-                            <button type="button" data-ut-tooltip="@label" aria-label="@label" aria-pressed="@Pressed(_choiceSort == sort)" @onclick="() => _choiceSort = sort">
-                                <MudIcon Icon="@icon" Size="Size.Small" />
-                            </button>
-                        }
-                    </div>
-                </div>
-                <div class="ut-choices">
-                    <Virtualize Items="@VisibleChoices" Context="choice" ItemSize="30">
-                        <label class="ut-choice" data-ut-tooltip="@choice.Label">
-                            <input type="checkbox" checked="@_selected.Contains(choice.Key)" @onchange="e=>Toggle(choice.Key,e.Value is true)" />
-                            <span>@ChoiceContent(new FilterChoiceContext(_column,choice.Row,choice.Value,choice.Label,choice.Available)) (@choice.Count)</span>
-                        </label>
-                    </Virtualize>
-                </div>
+                <FilterChoiceList @key="_choices" Choices="_choices" Selected="_selected" SortValue="ChoiceValue" SearchText="ChoiceSearchText" Changed="ApplyImmediateAsync">
+                    <ChoiceContent Context="choice">@ChoiceContent(new FilterChoiceContext(_column,choice.Row,choice.Value,choice.Label,choice.Available))</ChoiceContent>
+                </FilterChoiceList>
             }
             else
             {
@@ -120,44 +103,16 @@
     }
     private List<FilterChoice> _choices=[];
     private HashSet<string> _selected=new(StringComparer.Ordinal);
-    private string _search="",_first="",_second="";
+    private string _first="",_second="";
     private string? _error;
     private bool IsImmediate=>!Inline && _operator is (Models.FilterOperator.Array or Models.FilterOperator.DateTree);
     private bool IsChoice=>_operator==Models.FilterOperator.Array || ((_column is null || !FilterSchema.IsDate(_column)) && _operator is (Models.FilterOperator.Equal or Models.FilterOperator.NotEqual or Models.FilterOperator.Any or Models.FilterOperator.None or Models.FilterOperator.All));
     private object? ChoiceValue(FilterChoice choice)=>_column?.FilterChoiceValue is { } selector ? choice.Row is { } row ? selector(row) : null : choice.Label;
     private string ChoiceSearchText(FilterChoice choice)=>_column?.FilterChoiceValue is not null && choice.Row is null ? choice.Label : Options.Format(ChoiceValue(choice));
-    private enum ChoiceSort { LabelAscending, LabelDescending, CountAscending, CountDescending }
-    private ChoiceSort _choiceSort=ChoiceSort.LabelAscending;
-    private static readonly IComparer<object?> ChoiceOrder = Comparer<object?>.Create((left, right) =>
-        left is string a && right is string b
-            ? CultureInfo.CurrentCulture.CompareInfo.Compare(a, b, CompareOptions.NumericOrdering | CompareOptions.IgnoreCase)
-            : ScalarOrder.Instance.Compare(left, right));
-    private static readonly (ChoiceSort Sort, string Icon, string Label)[] ChoiceSortButtons =
-    [
-        (ChoiceSort.LabelAscending, Images.Sort.String, "Текст по алфавиту (от А до Я)"),
-        (ChoiceSort.LabelDescending, Images.Sort.StringDesc, "Текст по алфавиту (от Я до А)"),
-        (ChoiceSort.CountAscending, Images.Sort.Number, "Количество по возрастанию"),
-        (ChoiceSort.CountDescending, Images.Sort.NumberDesc, "Количество по убыванию")
-    ];
-    private List<FilterChoice> VisibleChoices
-    {
-        get
-        {
-            var choices=_choices.Where(c=>ChoiceSearchText(c).Contains(_search,StringComparison.CurrentCultureIgnoreCase));
-            return (_choiceSort switch
-            {
-                ChoiceSort.LabelDescending=>choices.OrderByDescending(ChoiceValue,ChoiceOrder),
-                ChoiceSort.CountAscending=>choices.OrderBy(c=>c.Count).ThenBy(ChoiceValue,ChoiceOrder),
-                ChoiceSort.CountDescending=>choices.OrderByDescending(c=>c.Count).ThenBy(ChoiceValue,ChoiceOrder),
-                _=>choices.OrderBy(ChoiceValue,ChoiceOrder)
-            }).ToList();
-        }
-    }
     public void Open(TableColumn column)
     {
         _maximized = false;
-        _column=column; _error=null; _search=""; _first=""; _second=""; _selected.Clear();
-        _choiceSort=ChoiceSort.LabelAscending;
+        _column=column; _error=null; _first=""; _second=""; _selected.Clear();
         _dateTree=null; _periods=[]; _dateEmpty=false; _customId=null;
         _choices=column.CustomOperators.Count>0 && !FilterSchema.IsDate(column) && column.FilterKind==FilterKind.Scalar && !IsScalar(column.FilterType)
             ? [] : Engine.Choices(Rows(),Query,column.Id,FixedFilter,(type,id)=>Data.ResolveReference(type,id)?.Label).ToList();
@@ -184,9 +139,6 @@
         try { return FilterSchema.ReadValue(value,_column!.FilterType) switch { DateOnly d when Options.Culture is null=>d.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture), DateTime d when Options.Culture is null=>d.ToString("yyyy-MM-ddTHH:mm:ss.fffffff",CultureInfo.InvariantCulture), var other=>Options.Format(other) }; }
         catch { return value.ToString(); }
     }
-    private async Task Toggle(string key,bool on) { if(on) _selected.Add(key); else _selected.Remove(key); await ApplyImmediateAsync(); }
-    private async Task SelectVisible() { foreach(var choice in VisibleChoices) _selected.Add(choice.Key); await ApplyImmediateAsync(); }
-    private async Task ClearSelected() { _selected.Clear(); await ApplyImmediateAsync(); }
     public void Close() => _column = null;
     private void KeyDown(KeyboardEventArgs e) { if(e.Key=="Escape") Close(); }
     private JsonElement Parse(string text)

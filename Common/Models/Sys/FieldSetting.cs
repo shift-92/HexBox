@@ -10,7 +10,7 @@ public class FieldSetting : IModel, IAuditable, ISequence
 
     public const string OBJECT_NAME = FIELD_SETTING_NAME;
 
-    public const string TITLE = "Настройки полей";
+    public const string CATALOG_TITLE = "Настройки полей";
 
     private const string OBJECT_ACCESS = FIELD_SETTING_ACCESS;
 
@@ -77,7 +77,7 @@ public class FieldSetting : IModel, IAuditable, ISequence
     public long SequenceId { get; set; }
 
     public string GetObjectType() => OBJECT_TYPE;
-    public string GetTitle() => TITLE;
+    public string GetTitle() => CATALOG_TITLE;
     public string GetObjectName() => OBJECT_NAME;
     public override string ToString() => Type + " / " + Field;
     public string ToDescription() => ToString();

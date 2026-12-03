@@ -21,11 +21,12 @@ using Front.UniversalTables.Services;
 
 namespace Front.Services.Ticket;
 
-public sealed record TicketSnapshot(Guid Id, long LastSequence, TicketEntityState[] OriginalRows, TicketEntityState[] CurrentRows, StoredAction[] Actions, EnumTicketStatus CurrentStatus, TicketStatusDto[] Statuses, int StatusRevision, Dictionary<string, string[]>? ReadableFields, string? AccessVersion, long ReadNumber, Dictionary<string, string[]>? RequiredFields = null);
+public sealed record TicketSnapshot(Guid Id, long LastSequence, TicketEntityState[] OriginalRows, TicketEntityState[] CurrentRows, StoredAction[] Actions, EnumTicketStatus CurrentStatus, TicketStatusDto[] Statuses, int StatusRevision, Dictionary<string, string[]>? ReadableFields, string? AccessVersion, long ReadNumber, Dictionary<string, string[]>? RequiredFields = null, string? OuterKey = null);
 
 public sealed class TicketSession
 {
     public Guid Id { get; }
+    public string? OuterKey { get; private set; }
 
     public long Sequence { get; private set; }
 
@@ -39,7 +40,7 @@ public sealed class TicketSession
     public Guid ItSystemId { get; }
 
     public CompositeTableDataSource Data { get; }
-    public TableEventLog EventLog { get; } = new();
+    public TableEventLog EventLog { get; }
 
     private readonly TableModelRegistry _registry;
 
@@ -58,6 +59,7 @@ public sealed class TicketSession
     public TicketStatusDto[] Statuses { get; private set; } = [];
 
     private Dictionary<CellKey, CellDifference> _collectionChanges = [];
+    private Dictionary<string, HashSet<Guid>> _changedRows = [];
     private HashSet<(string Type, string Field)> _requiredFields = [];
     private Dictionary<string, string[]> _requirements = [];
     private HashSet<CellKey> _missingFields = [];
@@ -67,6 +69,7 @@ public sealed class TicketSession
     internal ModelRegistry Schema { get; private set; } = null!;
     internal HistoryEngine Engine { get; private set; } = null!;
     internal CommandPlanner Planner { get; private set; } = null!;
+    internal ChangePresenter Presenter { get; private set; } = null!;
     internal string? AccessVersion { get; private set; }
     internal bool AccessRevoked { get; private set; }
     private Dictionary<string, string[]>? _readableFields;
@@ -95,15 +98,20 @@ public sealed class TicketSession
         DeferredRuleIp.Supports(type, field) && value.ValueKind == JsonValueKind.String &&
         _optionHosts.TryGetValue(value.GetGuid(), out var host) ? ChangeJson.Value(host) : value;
 
-    public bool HasTableChanges(Type type)
+    public bool IsChangedRow(object row) => row is IModel item &&
+        _changedRows.TryGetValue(item.GetObjectType(), out var ids) && ids.Contains(item.Id);
+
+    public bool HasTableChanges(Type type, Func<object, bool>? scope = null)
     {
         var objectType = _registry.Get(type).ObjectType;
-        return Work.Any(item => item.Entity.Type == objectType) || _collectionChanges.Keys.Any(cell => cell.Entity.ObjectType == objectType) || _deleted[type].Count > 0;
+        return _changedRows.TryGetValue(objectType, out var ids) &&
+            (scope is null || _rows[type].Any(row => ids.Contains(((IModel)row).Id) && scope(row)));
     }
 
     public TicketSession(TicketSnapshot snapshot, TableModelRegistry registry, ModelRegistry schema, ChangePresentationOptions presentation, WebDataService cache, CurrentUserService currentUser)
     {
         Id = snapshot.Id;
+        EventLog = new() { FormatTime = currentUser.FormatTicketTime };
         ItSystemId = snapshot.OriginalRows.Single(r => r.Key.Type == "ItSystem").Key.Id;
         _registry = registry;
         _fullSchema = schema;
@@ -182,6 +190,7 @@ public sealed class TicketSession
         _optionHosts.Clear();
         foreach (var type in _rows.Keys.ToArray()) _rows[type] = [];
         _collectionChanges.Clear();
+        _changedRows.Clear();
         _requiredFields.Clear();
         _requirements = [];
         _missingFields.Clear();
@@ -190,6 +199,7 @@ public sealed class TicketSession
         Log = [];
         Work = [];
         Statuses = [];
+        OuterKey = null;
         EventLog.Clear();
         Data.PublishInvalidation(new(_registry.All.Select(x => x.ObjectType).ToHashSet(), Sequence));
     }
@@ -208,14 +218,15 @@ public sealed class TicketSession
             Schema = snapshot.ReadableFields is null ? _fullSchema : _fullSchema.ForReadableFields(snapshot.ReadableFields);
             Engine = new HistoryEngine(Schema);
             Planner = new CommandPlanner(new BulkDeletePlanner(Schema), new RestorePlanner(Engine));
-            _views = new ChangeViewBuilder(Engine, new EditorStateDiffer(Schema), new ChangePresenter(Schema, _presentation));
+            Presenter = new ChangePresenter(Schema, _presentation);
+            _views = new ChangeViewBuilder(Engine, new EditorStateDiffer(Schema), Presenter);
             AccessVersion = snapshot.AccessVersion;
             _readableFields = snapshot.ReadableFields;
         }
         else
         {
             accessChanged = false;
-            if (snapshot.LastSequence == Sequence && snapshot.StatusRevision == _statusRevision && _requiredFields.SetEquals(requiredFields)) return;
+            if (snapshot.LastSequence == Sequence && snapshot.StatusRevision == _statusRevision && snapshot.OuterKey == OuterKey && _requiredFields.SetEquals(requiredFields)) return;
         }
         var previousSequence = Sequence;
         var previousStatuses = Statuses;
@@ -233,6 +244,7 @@ public sealed class TicketSession
         (Log, Actions, Sequence) = (log.Where(entry => entry.Details.Count > 0).ToArray(), snapshot.Actions, snapshot.LastSequence);
         _originalRows = null;
         (Status, _statusRevision) = (snapshot.CurrentStatus, snapshot.StatusRevision);
+        OuterKey = snapshot.OuterKey;
         Statuses = snapshot.Statuses.OrderBy(s => s.DateTimeUtc).ThenBy(s => s.SequenceId).ToArray();
         if (accessChanged) EventLog.Clear();
         if (!initialLoad)
@@ -264,7 +276,7 @@ public sealed class TicketSession
     }
 
     private IEnumerable<TableNotice> ActionNotices(IEnumerable<ChangeLogEntry> log) => log.Select(entry =>
-        new TableNotice(entry.CreatedAt, $"{(entry.UserId == Data.Context.UserId ? "Вы" : entry.UserName)} · {entry.Title}", false, entry.ActionId));
+        TableNotice.ByUser(entry.CreatedAt, entry.UserId, entry.UserId == Data.Context.UserId ? "Вы" : entry.UserName, entry.Title, entry.ActionId));
 
     private void UpdateRows(EditorState original, EditorState current, IReadOnlyList<WorkItem> work, Dictionary<string, string[]> required,
         EnumTicketStatus status, IReadOnlySet<EntityKey>? changed = null)
@@ -277,6 +289,9 @@ public sealed class TicketSession
         var rows = Materialize(current, changed);
         (_original, _current, _rows, _deleted) = (original, current, rows, deleted);
         (Work, _collectionChanges, _missingFields) = (work, collections, missing);
+        _changedRows = work.Select(item => new TableKey(item.Entity.Type, item.Entity.Id))
+            .Concat(collections.Keys.Select(cell => cell.Entity))
+            .GroupBy(key => key.ObjectType).ToDictionary(group => group.Key, group => group.Select(key => key.Id).ToHashSet());
         _hostOptions = BuildHostOptions();
     }
 
@@ -314,12 +329,13 @@ public sealed class TicketSession
     private Dictionary<Guid, ReferenceOption> BuildHostOptions()
     {
         var options = new Dictionary<Guid, ReferenceOption>();
+        var knownHosts = _optionHosts.Values.ToHashSet();
         foreach (var type in new[] { typeof(VmModel), typeof(Cluster) })
             foreach (var row in _rows[type].Cast<IModel>())
             {
                 var key = new EntityKey(row.GetObjectType(), row.Id);
-                if (_original.Entities.ContainsKey(key)) continue;
                 var hasIp = row is VmModel vm ? vm.Ips.Count > 0 : ((Cluster)row).Ips.Count > 0;
+                if (hasIp && !knownHosts.Contains(key)) continue;
                 var selectable = !hasIp && !_deleted[type].Contains(row.Id) && Data.CanReadField(type, nameof(IName.Name)) &&
                     Data.CanReadField(typeof(IpModel), DeferredRuleIp.OwnerField(key));
                 var name = Data.CanReadField(type, nameof(IName.Name)) ? ((IName)row).Name : null;
@@ -343,8 +359,7 @@ public sealed class TicketSession
         if (!_original.Entities.TryGetValue(key, out var original) || !original.Properties.TryGetValue(cell.ColumnId, out var before) || !_current.Entities[key].Properties.TryGetValue(cell.ColumnId, out var after) || JsonElement.DeepEquals(before, after)) return CellDifference.None;
         if (DeferredRuleIp.Supports(key.Type, cell.ColumnId))
         {
-            var presenter = new ChangePresenter(Schema, _presentation);
-            return new(true, presenter.Value(key, cell.ColumnId, before, _original), presenter.Value(key, cell.ColumnId, after, _current));
+            return new(true, Presenter.Value(key, cell.ColumnId, before, _original), Presenter.Value(key, cell.ColumnId, after, _current));
         }
         var type = Schema.Get(key.Type).Properties.GetValueOrDefault(cell.ColumnId)?.PropertyType;
         return new(true, TableOptions.FormatJsonValue(before, type), TableOptions.FormatJsonValue(after, type));

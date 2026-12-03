@@ -1,0 +1,63 @@
+.journal-scroll, .console-output {
+    max-height: calc(100dvh - 185px);
+    overflow: auto;
+}
+
+.live-journal {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.live-journal th, .live-journal td {
+    padding: .35rem .65rem;
+    text-align: left;
+    border-bottom: 1px solid var(--mud-palette-table-lines);
+}
+
+.live-journal th {
+    position: sticky;
+    top: 0;
+    background: var(--mud-palette-surface);
+}
+
+.live-journal td:first-child, .live-journal th {
+    white-space: nowrap;
+}
+
+.console-output {
+    font: .85rem/1.5 Consolas, monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.console-output > div { padding: .15rem .5rem; }
+.console-output time { color: var(--mud-palette-text-secondary); }
+
+.live-journal [data-status-class="1"],
+.console-output [data-level="Trace"], .console-output [data-level="Debug"] {
+    color: var(--mud-palette-text-secondary);
+}
+
+.live-journal [data-status-class="2"] {
+    color: color-mix(in srgb, var(--mud-palette-success) 65%, var(--mud-palette-text-primary));
+}
+
+.live-journal [data-status-class="3"],
+.console-output [data-level="Information"] {
+    color: color-mix(in srgb, var(--mud-palette-info) 65%, var(--mud-palette-text-primary));
+}
+
+.live-journal [data-status-class="4"],
+.console-output [data-level="Warning"] {
+    color: color-mix(in srgb, var(--mud-palette-warning) 65%, var(--mud-palette-text-primary));
+}
+
+.live-journal [data-status-class="5"],
+.console-output [data-level="Error"], .console-output [data-level="Critical"] {
+    color: color-mix(in srgb, var(--mud-palette-error) 75%, var(--mud-palette-text-primary));
+}
+
+.console-output [data-level="Critical"] {
+    font-weight: bold;
+}

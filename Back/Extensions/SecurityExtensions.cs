@@ -69,6 +69,10 @@ public class ValidationError
 public class QueryParameters
 {
     public string? Where { get; set; }
+    public string[]? WhereValues { get; set; }
+    public Dictionary<string, JsonElement>? SelectedValues { get; set; }
+    public bool GroupValues { get; set; }
+    public int? GroupDateOffsetMinutes { get; set; }
     public string? Order { get; set; }
     public string Select { get; set; } = string.Empty;
     /// <summary>Номер страницы для прямого перехода с подсчётом общего количества.</summary>
@@ -82,6 +86,7 @@ public class QueryParameters
         set => field = value.HasValue ? Math.Min(value.Value, 5000) : 100;
     } = 100;
     public DateTime? History { get; set; }
+
 }
 
 /// <summary>
@@ -109,7 +114,7 @@ public sealed class ParametersModelBuilder : IModelBinder
                 using var body = await JsonDocument.ParseAsync(request.Body, cancellationToken: context.HttpContext.RequestAborted);
                 if (body.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException("Тело запроса должно быть JSON-объектом.");
 
-                foreach (var p in body.RootElement.EnumerateObject()) fields[p.Name] = JsonValue.Create(p.Value.Clone());
+                foreach (var p in body.RootElement.EnumerateObject()) fields[p.Name] = p.Value.Deserialize<JsonNode>();
             }
 
             foreach (var (key, values) in request.Query)

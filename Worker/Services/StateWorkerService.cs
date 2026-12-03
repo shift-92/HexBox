@@ -1,15 +1,16 @@
 ﻿using Worker.Models;
 using Microsoft.AspNetCore.SignalR.Client;
+using HexBox.Diagnostics;
 using System.Text.Json;
 
 namespace Worker.Services;
 
-public class StateWorkerService(IConfiguration configuration, IServiceProvider services, BackService back, StateService state, TokenService token) : IHostedService
+public class StateWorkerService(IConfiguration configuration, IServiceProvider services, BackService back, StateService state, TokenService token, ApplicationConsole console) : IHostedService
 {
     private readonly IServiceProvider _services = services;
     private readonly BackService _back = back;
     private readonly StateService _state = state;
-    private readonly HubConnection _eventHub = new HubConnectionBuilder().WithUrl($"{configuration.GetSection("EventUrl").Value}/eventHub", config =>
+    private readonly HubConnection _eventHub = new HubConnectionBuilder().WithUrl($"{configuration.GetSection("EventUrl").Value}/eventHub?consoleSource=Worker", config =>
     {
         config.AccessTokenProvider = async () => await token.GetToken();
         config.HttpMessageHandlerFactory = _ => Handler.GetHandler(configuration);
@@ -17,6 +18,7 @@ public class StateWorkerService(IConfiguration configuration, IServiceProvider s
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        _eventHub.On<ConsoleCursor?, ConsoleBatch>("ReadConsole", console.Read);
         var settings = JsonSerializer.Deserialize(await _back.GetWorkerStates(cancellationToken), WorkerArraySerializerContext.Default.WorkerArray)?
             .ToDictionary(x => x.Name, x => x.Set, StringComparer.OrdinalIgnoreCase) ?? [];
         _state.UpdateSetting(settings);

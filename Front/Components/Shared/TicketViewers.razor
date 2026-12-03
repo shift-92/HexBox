@@ -11,9 +11,9 @@
              AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" MaxHeight="320">
         <MudText Typo="Typo.subtitle2" Class="px-3 py-1">Сейчас смотрят</MudText>
         <ul class="px-3 pb-1">
-            @foreach (var name in _viewers.Select(ViewerName).Order(StringComparer.CurrentCultureIgnoreCase))
+            @foreach (var id in _viewers.OrderBy(ViewerName, StringComparer.CurrentCultureIgnoreCase))
             {
-                <li>@name</li>
+                <li @key="id" class="ml-2"><UserView UserId="id" /></li>
             }
         </ul>
     </MudMenu>

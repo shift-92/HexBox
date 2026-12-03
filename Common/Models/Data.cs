@@ -1,7 +1,4 @@
-﻿using Common.Enums;
-using System.Text.RegularExpressions;
-
-namespace Common.Models;
+﻿namespace Common.Models;
 
 public partial class Data
 {
@@ -20,7 +17,6 @@ public partial class Data
     public const string CONTRAGENT = "Contragent", CONTRAGENT_NAME = "Контрагент", CONTRAGENT_ACCESS = MODEL + "7" + DOT;
     public const string SUPPORT_TYPE = "SupportType", SUPPORT_TYPE_NAME = "Тип поддержки", SUPPORT_TYPE_ACCESS = MODEL + "8" + DOT;
     public const string AGREEMENT_TYPE = "AgreementType", AGREEMENT_TYPE_NAME = "Тип договора", AGREEMENT_TYPE_ACCESS = MODEL + "9" + DOT;
-    public const string BACKUP_POLICY = "BackupPolicy", BACKUP_POLICY_NAME = "Политика бэкапа", BACKUP_POLICY_ACCESS = MODEL + "10" + DOT;
     public const string BACKUP_TYPE = "BackupType", BACKUP_TYPE_NAME = "Тип бэкапа", BACKUP_TYPE_ACCESS = MODEL + "11" + DOT;
     public const string CPU_TYPE = "CpuType", CPU_TYPE_NAME = "Тип CPU", CPU_TYPE_ACCESS = MODEL + "12" + DOT;
     public const string OS = "Os", OS_NAME = "Операционная система", OS_ACCESS = MODEL + "13" + DOT;
@@ -93,10 +89,11 @@ public partial class Data
     public const string HISTORY_VALUE = "HistoryValue", HISTORY_VALUE_NAME = "Значение истории изменений", HISTORY_VALUE_ACCESS = SYSTEM_MODEL + "15" + DOT;
     public const string FEED_BACK = "Feedback", FEED_BACK_NAME = "Обратная связь", FEED_BACK_ACCESS = SYSTEM_MODEL + "16" + DOT;
     public const string FIELD_SETTING = "FieldSetting", FIELD_SETTING_NAME = "Настройка поля", FIELD_SETTING_ACCESS = SYSTEM_MODEL + "17" + DOT;
+    public const string API_LOG = "ApiLog", API_LOG_NAME = "Запись журнала API", API_LOG_ACCESS = SYSTEM_MODEL + "18" + DOT;
 
-    public static readonly Dictionary<string, TypeData> DataTypes = new(StringComparer.OrdinalIgnoreCase);
+    public static readonly Dictionary<string, TypeData> DataTypes = [with(StringComparer.OrdinalIgnoreCase)];
     public static readonly Dictionary<Type, string> DataNameTypes = [];
-    public static readonly Dictionary<string, string> DataNameTypeNames = new(StringComparer.OrdinalIgnoreCase);
+    public static readonly Dictionary<string, string> DataNameTypeNames = [with(StringComparer.OrdinalIgnoreCase)];
 
     static Data()
     {
@@ -140,7 +137,6 @@ public partial class Data
         DataTypes.Add(HardwareSan.OBJECT_TYPE, new TypeData(typeof(HardwareSan), i++));
         DataTypes.Add(HardwareBackup.OBJECT_TYPE, new TypeData(typeof(HardwareBackup), i++));
         DataTypes.Add(BackupType.OBJECT_TYPE, new TypeData(typeof(BackupType), i++));
-        DataTypes.Add(BackupPolicy.OBJECT_TYPE, new TypeData(typeof(BackupPolicy), i++));
         DataTypes.Add(VmVirtualizationCluster.OBJECT_TYPE, new TypeData(typeof(VmVirtualizationCluster), i++));
         DataTypes.Add(HardwareServer.OBJECT_TYPE, new TypeData(typeof(HardwareServer), i++));
         DataTypes.Add(HardwareShd.OBJECT_TYPE, new TypeData(typeof(HardwareShd), i++));
@@ -182,6 +178,7 @@ public partial class Data
         DataTypes.Add(TicketAction.OBJECT_TYPE, new TypeData(typeof(TicketAction), i++));
         DataTypes.Add(FeedBack.OBJECT_TYPE, new TypeData(typeof(FeedBack), i++));
         DataTypes.Add(FieldSetting.OBJECT_TYPE, new TypeData(typeof(FieldSetting), i++));
+        DataTypes.Add(ApiLog.OBJECT_TYPE, new TypeData(typeof(ApiLog), i++) { ReadOnlyApi = true });
 
         DataNameTypes = DataTypes.ToDictionary(x => x.Value.Type, x => x.Key);
         DataNameTypeNames = DataTypes.ToDictionary(x => x.Value.Type.Name, x => x.Key, StringComparer.OrdinalIgnoreCase);
@@ -189,6 +186,7 @@ public partial class Data
 
     public class TypeData(Type type, int order)
     {
+        public bool ReadOnlyApi { get; init; }
         /// <summary>
         /// Тип
         /// </summary>

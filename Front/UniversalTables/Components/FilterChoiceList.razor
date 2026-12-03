@@ -1,0 +1,63 @@
+@namespace Front.UniversalTables.Components
+@using Front.Models
+@using Front.UniversalTables.Query
+<input class="ut-input" placeholder="Поиск" @bind="_search" @bind:event="oninput" />
+<div class="ut-buttons">
+    <button type="button" @onclick="SelectVisible">Выбрать найденные</button><button type="button" @onclick="ClearSelected">Снять выбор</button>
+    <div class="ut-choice-sorts" role="group" aria-label="Сортировка значений фильтра">
+        @foreach (var (sort, icon, label) in ChoiceSortButtons)
+        {
+            <button type="button" data-ut-tooltip="@label" aria-label="@label" aria-pressed="@Pressed(_choiceSort == sort)" @onclick="() => _choiceSort = sort">
+                <MudIcon Icon="@icon" Size="Size.Small" />
+            </button>
+        }
+    </div>
+</div>
+<div class="ut-choices">
+    <Virtualize Items="@VisibleChoices" Context="choice" ItemSize="30">
+        <label class="ut-choice" data-ut-tooltip="@choice.Label">
+            <input type="checkbox" checked="@Selected.Contains(choice.Key)" @onchange="e=>Toggle(choice.Key,e.Value is true)" />
+            <span>@ChoiceContent(choice) (@choice.Count)</span>
+        </label>
+    </Virtualize>
+</div>
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<FilterChoice> Choices { get; set; } = [];
+    [Parameter, EditorRequired] public HashSet<string> Selected { get; set; } = [];
+    [Parameter] public Func<FilterChoice, object?> SortValue { get; set; } = choice => choice.Label;
+    [Parameter] public Func<FilterChoice, string> SearchText { get; set; } = choice => choice.Label;
+    [Parameter] public RenderFragment<FilterChoice> ChoiceContent { get; set; } = choice => builder => builder.AddContent(0, choice.Label);
+    [Parameter] public EventCallback Changed { get; set; }
+    private string _search = "";
+    private static string Pressed(bool value) => value ? "true" : "false";
+    private enum ChoiceSort { LabelAscending, LabelDescending, CountAscending, CountDescending }
+    private ChoiceSort _choiceSort=ChoiceSort.LabelAscending;
+    private static readonly IComparer<object?> ChoiceOrder = Comparer<object?>.Create((left, right) =>
+        left is string a && right is string b
+            ? CultureInfo.CurrentCulture.CompareInfo.Compare(a, b, CompareOptions.NumericOrdering | CompareOptions.IgnoreCase)
+            : ScalarOrder.Instance.Compare(left, right));
+    private static readonly (ChoiceSort Sort, string Icon, string Label)[] ChoiceSortButtons =
+    [
+        (ChoiceSort.LabelAscending, Images.Sort.String, "Текст по алфавиту (от А до Я)"),
+        (ChoiceSort.LabelDescending, Images.Sort.StringDesc, "Текст по алфавиту (от Я до А)"),
+        (ChoiceSort.CountAscending, Images.Sort.Number, "Количество по возрастанию"),
+        (ChoiceSort.CountDescending, Images.Sort.NumberDesc, "Количество по убыванию")
+    ];
+    private List<FilterChoice> VisibleChoices
+    {
+        get
+        {
+            var choices=Choices.Where(c=>SearchText(c).Contains(_search,StringComparison.CurrentCultureIgnoreCase));
+            return (_choiceSort switch
+            {
+                ChoiceSort.LabelDescending=>choices.OrderByDescending(SortValue,ChoiceOrder),
+                ChoiceSort.CountAscending=>choices.OrderBy(c=>c.Count).ThenBy(SortValue,ChoiceOrder),
+                ChoiceSort.CountDescending=>choices.OrderByDescending(c=>c.Count).ThenBy(SortValue,ChoiceOrder),
+                _=>choices.OrderBy(SortValue,ChoiceOrder)
+            }).ToList();
+        }
+    }
+    private async Task Toggle(string key,bool on) { if(on) Selected.Add(key); else Selected.Remove(key); await Changed.InvokeAsync(); }
+    private async Task SelectVisible() { foreach(var choice in VisibleChoices) Selected.Add(choice.Key); await Changed.InvokeAsync(); }
+    private async Task ClearSelected() { Selected.Clear(); await Changed.InvokeAsync(); }
+}

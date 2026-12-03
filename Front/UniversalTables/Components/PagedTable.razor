@@ -1,0 +1,269 @@
+@namespace Front.UniversalTables.Components
+@typeparam TItem
+@implements IDisposable
+@using Front.UniversalTables.Query
+@inject TableQueryUrl QueryUrl
+
+<div class="ut" style="@($"height:{Height}")">
+    @if (_urlFilter is not null || DataRevision != _loadedRevision)
+    {
+        <div class="ut-toolbar">
+            @if (_urlFilter is not null)
+            {
+                <TableToolbarButton Label="Сбросить фильтры" Color="Color.Error" Icon="@Icons.Material.Filled.FilterAltOff" OnClick="ClearAll" />
+            }
+            @if (!_linkComplete)
+            {
+                <span role="status">Некоторые условия фильтра из ссылки пропущены.</span>
+            }
+            @if (DataRevision != _loadedRevision)
+            {
+                <span role="status">Данные изменились.</span>
+                <MudButton Size="Size.Small" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@_loading"
+                           OnClick="() => LoadAsync(_page, _pageSize)">Обновить</MudButton>
+            }
+        </div>
+    }
+    <div @key="(_page, _pageSize)" class="ut-viewport">
+        <div class="ut-content" style="@(MinContentWidth is null ? null : $"min-width:max(100%,{MinContentWidth})")"
+             role="table" aria-label="@Label" aria-busy="@(_loading ? "true" : "false")">
+            <div class="ut-header" role="rowgroup">
+                <div class="ut-header-titles" role="row">
+                    @foreach (var column in Columns)
+                    {
+                        <div class="ut-heading" role="columnheader" style="@($"width:{column.Width}")">
+                            <span class="ut-heading-label">@column.Title</span>
+                        </div>
+                    }
+                </div>
+                <div class="ut-header-filters" role="row">
+                    @foreach (var column in Columns)
+                    {
+                        var filtered = _filters.ContainsKey(column.Field);
+                        <div class="ut-heading-actions" role="cell" style="@($"width:{column.Width}")">
+                            <button type="button" title="@($"Фильтр — {column.Title}")" aria-label="@($"Фильтр — {column.Title}")" class="@(filtered ? "active" : null)"
+                                    style="@($"anchor-name:{Anchor(column)}")" @onclick="() => _editing = column">
+                                <MudIcon Icon="@(filtered ? Icons.Material.Filled.FilterAlt : Icons.Material.Outlined.FilterAlt)" />
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+            @foreach (var row in _rows)
+            {
+                <div @key="RowKey(row)" class="ut-row" role="row">
+                    @foreach (var column in Columns)
+                    {
+                        <div class="ut-cell ut-cell-readonly" role="cell" style="@($"width:{column.Width}")">
+                            @column.Cell(row)
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+        @if (_error is not null)
+        {
+            <div class="ut-error" role="alert">@_error <button type="button" @onclick="() => LoadAsync(_page, _pageSize)">Повторить</button></div>
+        }
+        else if (!_loading && _rows.Count == 0)
+        {
+            <div class="ut-empty">Нет записей</div>
+        }
+    </div>
+    <div class="ut-footer ut-pager">
+        <label>Строк на странице
+            <select value="@_pageSize" @onchange="ChangeSizeAsync" disabled="@_loading">
+                @foreach (var size in PageSizes)
+                {
+                    <option value="@size">@size</option>
+                }
+            </select>
+        </label>
+        @if (_error is null && !_loading)
+        {
+            <span aria-live="polite">@FirstRow–@LastRow из @_total</span>
+        }
+        <div class="ut-page-buttons">
+            <button type="button" title="@FirstPageLabel" aria-label="@FirstPageLabel" disabled="@_loading" @onclick="() => LoadAsync(0, _pageSize)"><MudIcon Icon="@(_page == 0 ? Icons.Material.Filled.Refresh : Icons.Material.Filled.FirstPage)" /></button>
+            <button type="button" title="Предыдущая страница" aria-label="Предыдущая страница" disabled="@(_loading || _page == 0)" @onclick="() => LoadAsync(_page - 1, _pageSize)"><MudIcon Icon="@Icons.Material.Filled.ChevronLeft" /></button>
+            <button type="button" title="Следующая страница" aria-label="Следующая страница" disabled="@(_loading || _page >= LastPage)" @onclick="() => LoadAsync(_page + 1, _pageSize)"><MudIcon Icon="@Icons.Material.Filled.ChevronRight" /></button>
+            <button type="button" title="Последняя страница" aria-label="Последняя страница" disabled="@(_loading || _page >= LastPage)" @onclick="() => LoadAsync(LastPage, _pageSize)"><MudIcon Icon="@Icons.Material.Filled.LastPage" /></button>
+        </div>
+    </div>
+    @if (_loading)
+    {
+        <TableLoading Label="Загрузка страницы" />
+    }
+    @if (_editing is { } editing)
+    {
+        <PagedFilterEditor @key="editing" TItem="TItem" Column="editing" Anchor="@Anchor(editing)"
+                           Value="@_filters.GetValueOrDefault(editing.Field, PagedFilterValue.Empty)" LoadChoices="ct => ReadChoices(editing, ct)"
+                           Changed="value => ApplyFilter(editing, value, true)" SelectionChanged="value => ApplyFilter(editing, value, false)" Cancel="() => _editing = null" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<PagedTableColumn<TItem>> Columns { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<TItem, object> RowKey { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<GridState<TItem>, Front.Models.QueryParameters, CancellationToken, Task<GridData<TItem>>> LoadPage { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<Front.Models.QueryParameters, CancellationToken, Task<List<PagedValueCount>>> LoadChoices { get; set; } = default!;
+    [Parameter] public string Height { get; set; } = "400px";
+    [Parameter] public string? MinContentWidth { get; set; }
+    [Parameter] public string QueryScope { get; set; } = "";
+    [Parameter] public int TimeZoneMinutes { get; set; }
+    [Parameter] public long DataRevision { get; set; }
+
+    private static readonly int[] PageSizes = [10, 25, 50, 100];
+    private long _loadedRevision;
+    private CancellationTokenSource? _request;
+    private bool _disposed;
+    private readonly Dictionary<string, PagedFilterValue> _filters = [];
+    private string? _urlFilter;
+    private bool _linkComplete = true;
+    private readonly string _anchorPrefix = $"--ut-filter-{Guid.NewGuid():N}-";
+    private PagedTableColumn<TItem>? _editing;
+    private string Anchor(PagedTableColumn<TItem> column) => _anchorPrefix + column.Field;
+
+    private Task<List<PagedValueCount>> ReadChoices(PagedTableColumn<TItem> column, CancellationToken ct)
+    {
+        var query = BuildQuery(column.Field);
+        query.Select = column.ValueExpression;
+        if (column.Kind == PagedFilterKind.Date) query.GroupDateOffsetMinutes = TimeZoneMinutes;
+        return LoadChoices(query, ct);
+    }
+
+    private async Task ApplyFilter(PagedTableColumn<TItem> column, PagedFilterValue value, bool close)
+    {
+        if (_editing != column) return;
+        if (close) _editing = null;
+        if (value.Selected.Length == 0 && value.Condition(column.Field, column.Kind, TimeZoneMinutes, []) is null) _filters.Remove(column.Field);
+        else _filters[column.Field] = value;
+        await SaveFiltersAsync();
+    }
+
+    private Task ClearAll()
+    {
+        _filters.Clear();
+        return SaveFiltersAsync();
+    }
+
+    private Task SaveFiltersAsync()
+    {
+        _urlFilter = PagedFilterLink.Encode(_filters);
+        _linkComplete = true;
+        QueryUrl.Write(QueryScope, QueryUrl.Read(QueryScope) with { Filter = _urlFilter });
+        return LoadAsync(0, _pageSize);
+    }
+
+    private Front.Models.QueryParameters BuildQuery(string? exceptField = null)
+    {
+        var query = new Front.Models.QueryParameters();
+        List<string> parts = [], values = [];
+        foreach (var column in Columns)
+        {
+            if (column.Field == exceptField || !_filters.TryGetValue(column.Field, out var filter)) continue;
+            if (filter.Selected.Length > 0)
+                (query.SelectedValues ??= [])[column.ValueExpression] = filter.Selected;
+            else if (filter.Condition(column.QueryExpression ?? column.Field, column.Kind, TimeZoneMinutes, values) is { } part)
+                parts.Add(part);
+        }
+        query.Where = parts.Count > 0 ? string.Join(" and ", parts) : null;
+        query.WhereValues = values.Count > 0 ? values.ToArray() : null;
+        return query;
+    }
+    private IReadOnlyList<TItem> _rows = [];
+    private int _page;
+    private int _pageSize = PageSizes[0];
+    private int _total;
+    private bool _loading;
+    private string? _error;
+    private int LastPage => Math.Max(0, _total - 1) / _pageSize;
+    private string FirstPageLabel => _page == 0 ? "Обновить страницу" : "Первая страница";
+    private long FirstRow => _rows.Count == 0 ? 0 : (long)_page * _pageSize + 1;
+    private long LastRow => (long)_page * _pageSize + _rows.Count;
+
+    protected override Task OnInitializedAsync()
+    {
+        ReadUrl();
+        QueryUrl.Changed += UrlChanged;
+        return LoadAsync(0, _pageSize);
+    }
+
+    private bool ReadUrl()
+    {
+        var encoded = QueryUrl.Read(QueryScope).Filter;
+        if (encoded == _urlFilter) return false;
+        _urlFilter = encoded;
+        _linkComplete = PagedFilterLink.Restore(encoded, Columns, _filters);
+        _editing = null;
+        return true;
+    }
+
+    private void UrlChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_disposed || !ReadUrl()) return;
+        var loading = LoadAsync(0, _pageSize);
+        StateHasChanged();
+        await loading;
+        if (!_disposed) StateHasChanged();
+    });
+
+    private Task ChangeSizeAsync(ChangeEventArgs args) =>
+        int.TryParse(args.Value?.ToString(), out var size) && PageSizes.Contains(size)
+            ? LoadAsync(0, size) : Task.CompletedTask;
+
+    private async Task LoadAsync(int page, int size)
+    {
+        if (_disposed) return;
+        _request?.Cancel();
+        using var request = new CancellationTokenSource();
+        _request = request;
+        var ct = request.Token;
+        _loading = true;
+        _error = null;
+        _rows = [];
+        _page = page;
+        _pageSize = size;
+        try
+        {
+            var revision = await ReadPageAsync();
+            if (_page > 0 && _rows.Count == 0)
+            {
+                // Записи могли удалить между запросами.
+                _page = 0;
+                revision = await ReadPageAsync();
+            }
+            _loadedRevision = revision;
+        }
+        catch (Exception ex)
+        {
+            if (!ct.IsCancellationRequested) _error = $"Не удалось загрузить страницу. {ex.Message}";
+        }
+        finally
+        {
+            if (_request == request)
+            {
+                _request = null;
+                _loading = false;
+            }
+        }
+
+        async Task<long> ReadPageAsync()
+        {
+            var revision = DataRevision;
+            var data = await LoadPage(new() { Page = _page, PageSize = size }, BuildQuery(), ct);
+            ct.ThrowIfCancellationRequested();
+            _rows = data.Items.ToArray();
+            _total = data.TotalItems;
+            return revision;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        QueryUrl.Changed -= UrlChanged;
+        _request?.Cancel();
+    }
+}

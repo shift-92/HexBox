@@ -2,9 +2,9 @@
 
 namespace Common.Models.ItSystem;
 
+[HistoryType(OBJECT_TYPE)]
 [Display(Name = OBJECT_NAME)]
-[Access(OBJECT_ACCESS, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.Add | EnumLevelAccess.Remove | EnumLevelAccess.History)]
-
+[Access(OBJECT_ACCESS, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.Add | EnumLevelAccess.Remove | EnumLevelAccess.History | EnumLevelAccess.TicketRead | EnumLevelAccess.TicketWrite | EnumLevelAccess.TicketAddCoordination | EnumLevelAccess.TicketRemoveCoordination | EnumLevelAccess.TicketWriteCoordination)]
 public class ItSystemTeam : IModel, IAuditable, ISequence
 {
     public const string OBJECT_TYPE = IT_SYSTEM_TEAM;
@@ -23,27 +23,31 @@ public class ItSystemTeam : IModel, IAuditable, ISequence
     [Select(nameof(ItSystemId))]
     [MainObject(nameof(ItSystem))]
     [Display(Name = "ИТ система")]
-    [Access(OBJECT_ACCESS + "1" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Access(OBJECT_ACCESS + "1" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History | EnumLevelAccess.TicketRead | EnumLevelAccess.TicketWrite | EnumLevelAccess.TicketWriteCoordination)]
     [NotDefault]
     public Guid ItSystemId { get; set; }
 
     [Select(nameof(TeamId))]
     [MainObject(nameof(Team))]
+    [ExternalReference]
     [Display(Name = "Команда")]
-    [Access(OBJECT_ACCESS + "2" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Access(OBJECT_ACCESS + "2" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History | EnumLevelAccess.TicketRead | EnumLevelAccess.TicketWrite | EnumLevelAccess.TicketWriteCoordination)]
     [NotDefault]
     public Guid TeamId { get; set; }
 
+    [HistoryIgnore]
     [Select(nameof(UserBy))]
     [Display(Name = "Автор")]
     [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     public Guid UserBy { get; set; }
 
+    [HistoryIgnore]
     [Select(nameof(ServiceBy))]
     [Display(Name = "Сервис")]
     [Access(OBJECT_ACCESS + "102" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     public Guid? ServiceBy { get; set; }
 
+    [HistoryIgnore]
     [Select(nameof(SequenceId))]
     [Display(Name = "Последовательность")]
     [Access(OBJECT_ACCESS + "103" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]

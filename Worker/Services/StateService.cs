@@ -1,6 +1,8 @@
 ﻿using Worker.Models;
 using Microsoft.AspNetCore.SignalR.Client;
 using System.Security.Authentication;
+using System.Text.Json;
+using System.Collections.Concurrent;
 using System.Security.Cryptography.X509Certificates;
 
 namespace Worker.Services;
@@ -15,13 +17,12 @@ public class StateService(IConfiguration configuration, TokenService token, ILog
         config.HttpMessageHandlerFactory = _ => Handler.GetHandler(configuration);
     }).WithAutomaticReconnect(new RetryPolicyLoop()).Build();
 
-    private readonly Dictionary<string, Setting?> _settings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, Setting?> _settings = new(StringComparer.OrdinalIgnoreCase);
 
     public void UpdateSetting(Dictionary<string, Setting?> settings)
     {
         foreach (var setting in settings)
-            if (_settings.ContainsKey(setting.Key)) _settings[setting.Key] = setting.Value;
-            else _settings.Add(setting.Key, setting.Value);
+            _settings[setting.Key] = setting.Value;
     }
 
     public Setting? GetSetting(string key) => _settings.TryGetValue(key, out var setting) ? setting : null;
@@ -31,13 +32,10 @@ public class StateService(IConfiguration configuration, TokenService token, ILog
         try
         {
             var date = DateTime.UtcNow;
-            if (exception != null)
-            {
-                var exceptionString = exception.ToString();
-                if (exceptionString.Length > 3000) exceptionString = "Слишком длинная строка, подробности ошибки смотрите в логах Бэкенда.";
-                await _back.UpdateWorkerState(name, $"{{\"Name\":\"{name}\",\"State\":{state},\"DateTimeUtc\":\"{date:O}\",\"Exception\":\"{exceptionString}\"}}", state == 3 ? filter : null, cancellationToken);
-            }
-            else await _back.UpdateWorkerState(name, $"{{\"Name\":\"{name}\",\"State\":{state},\"DateTimeUtc\":\"{date:O}\"}}", null, cancellationToken);
+            var message = exception?.ToString();
+            if (message?.Length > 3000) message = message[..3000];
+            var payload = JsonSerializer.Serialize(new { Name = name, State = state, DateTimeUtc = date, Exception = message });
+            await _back.UpdateWorkerState(name, payload, state == 3 ? filter : null, cancellationToken);
             await SendAsync("WorkerStateHub", [name, state, date], cancellationToken);
         }
         catch (Exception ex)

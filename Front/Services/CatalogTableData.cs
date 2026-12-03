@@ -26,7 +26,9 @@ public interface ICatalogTableData : ITableDataSource
     bool CanCreateRows { get; }
     bool CanDeleteRows { get; }
     CatalogDeleteTarget? DeletionTarget(object row);
+    CatalogDeleteTarget? DeletionTarget(TableKey key);
     Task<DeletePreview> PreviewDeleteAsync(TableKey root, CancellationToken ct);
+    Task<DeletePreview> PreviewDeleteManyAsync(IReadOnlyList<CatalogDeleteTarget> targets, CancellationToken ct);
     ITableDataSource CreationData();
     internal TableNotice? ChangeNotice(WebDataService.CatalogChange change);
 }
@@ -47,6 +49,7 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
     internal Func<IModel, bool>? EditReferenceFilter { get; init; }
     public bool IsCatalogCreation { get; }
     private IReadOnlyList<T> _rows = [];
+    private Dictionary<Guid, T>? _rowsById;
     private Dictionary<(Type Type, Guid Id), IModel> _references = [];
     public long Version { get; private set; }
     public string DisplayName => _setting.DisplayName;
@@ -125,6 +128,7 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
                 if (link.ReadNavigation?.Invoke(row) is IModel item)
                     references.TryAdd((link.TargetType, item.Id), item);
         _rows = rows;
+        _rowsById = null;
         _references = references;
         Version++;
         Invalidated?.Invoke(new(new HashSet<string> { _setting.Name }, Version));
@@ -136,12 +140,22 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
     public bool CanCreateRows => !ReadOnly && HasAccess && Registration.CatalogCreate && _canFillCreationForm &&
         _user.IsAccess(Meta(typeof(T)), EnumLevelAccess.Add) && Registration.AvailableCreationKey(_rows) != Guid.Empty;
     public bool CanDeleteRows => !ReadOnly && CatalogFieldAccess.CanManage(_user, _setting.Name) && HasAccess && Registration.CatalogDelete is not null && _user.IsAccess(Meta(typeof(T)), EnumLevelAccess.Remove);
-    public CatalogDeleteTarget? DeletionTarget(object row)
+    private T? DeletableRow(TableKey key)
     {
-        var registration = _registry.Get(typeof(T));
-        if (!CanDeleteRows || registration.CatalogDelete is not { } fields || row is not T item ||
-            item is TeamUser { Team.GroupId: not null } ||
-            fields.ProtectedKeys?.Contains(item.Id) == true || !_rows.Contains(item) || !CanReadCollectionItem(item) || _rowFilter?.Invoke(item) == false) return null;
+        if (key.ObjectType != _setting.Name || !CanDeleteRows || Registration.CatalogDelete!.ProtectedKeys?.Contains(key.Id) == true)
+            return null;
+        _rowsById ??= _rows.ToDictionary(row => row.Id);
+        return _rowsById.TryGetValue(key.Id, out var item) && item is not TeamUser { Team.GroupId: not null } &&
+            CanReadCollectionItem(item) && _rowFilter?.Invoke(item) != false ? item : null;
+    }
+
+    public bool CanDelete(TableKey key) => DeletableRow(key) is not null;
+    public CatalogDeleteTarget? DeletionTarget(object row) => row is T item && _rows.Contains(item)
+        ? DeletionTarget(new TableKey(_setting.Name, item.Id)) : null;
+    public CatalogDeleteTarget? DeletionTarget(TableKey key)
+    {
+        var registration = Registration;
+        if (DeletableRow(key) is not { } item || registration.CatalogDelete is not { } fields) return null;
 
         var name = ReadableLabel(item, fields.Label);
         var parents = fields.Parents.ToDictionary(field => field, field => (Guid?)typeof(T).GetProperty(field)!.GetValue(item));
@@ -159,6 +173,16 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
             ?? throw new InvalidOperationException("Не удалось получить зависимости.");
         var allowed = dependencies.Groups.Length == 0 && !dependencies.HasHiddenDependencies;
         return new DeletePreview(allowed, null, [], [root]) { CatalogDependencies = dependencies };
+    }
+
+    public async Task<DeletePreview> PreviewDeleteManyAsync(IReadOnlyList<CatalogDeleteTarget> targets, CancellationToken ct)
+    {
+        if (targets.Any(target => !CanDelete(target.Row)))
+            return new(false, "Одна из выбранных записей недоступна для удаления.", [], []);
+        var blocked = await _services.GetRequiredService<BackService>().GetBulkDeleteDependencies(_setting.Name,
+            targets.Select(target => target.Row.Id).ToArray(), ct);
+        return new(blocked.Count == 0, blocked.Count == 0 ? null : "Сначала удалите или отвяжите зависимые записи.", [], [])
+            { BlockedCatalogRows = blocked };
     }
 
     private string? ReadableLabel(T item, string field)
@@ -201,11 +225,11 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
                 if (!string.IsNullOrWhiteSpace(name)) actor = name;
             }
         }
-        var message = $"{actor} · {operation} строк: {rows.Length}";
+        var message = $"{operation} строк: {rows.Length}";
         if (rows.Length == 1 && _rowFilter?.Invoke(rows[0]) != false &&
             ReadableLabel(rows[0], fields.Label) is { } label && !string.IsNullOrWhiteSpace(label))
             message += $" · {label}";
-        return new(DateTimeOffset.UtcNow, message, false, change.ActionId) { AffectedRows = rows.Length };
+        return TableNotice.ByUser(DateTimeOffset.UtcNow, change.UserId, actor, message, change.ActionId) with { AffectedRows = rows.Length };
     }
     public ITableDataSource CreationData() => new CatalogTableData<T>(_webData, _user, _registry, _services, _rowFilter, forCreation: true) { ReadOnly = this.ReadOnly };
     public bool CanWriteField(Type type, string property) => !ReadOnly && CatalogFieldAccess.CanWrite(_webData, _user, _webData.GetCache(type).Name, property, IsCatalogCreation);
@@ -272,7 +296,7 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
 
     private ReferenceOption CatalogOption(Type type, IModel item) =>
         _links.FirstOrDefault(link => link.TargetType == type)?.CatalogLabel is { } label
-            ? new(item.Id, label(item) ?? item.Id.ToString()) : Option(item);
+            ? new(item.Id, label(item) ?? item.Id.ToString()) { Item = type == typeof(DirectoryUser) ? item : null } : Option(item);
 
     private static bool HasRelatedLabel(IModel item) => PassportLabels.Supports(item) || item is HardwareMain or IHardwareProfile or ShdLunCluster or IpModel
         or RuleServerNet or RuleExternalNet or RuleExternalIp or RuleUserNet or RuleUserNetAccess or RuleNetObjectSubnet;

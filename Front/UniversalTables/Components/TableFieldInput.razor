@@ -19,7 +19,10 @@ else if (Field.Column.Reference is { } directory && DirectorySelection.Supports(
     }
     else
     {
-        <button type="button" class="ut-input @(Disabled ? "ut-input-readonly" : null)" disabled="@Field.Busy" @attributes="Accessibility" @onclick="OpenDirectoryAsync">@(_selected?.Label ?? (Disabled ? "Не задано" : "Выбрать…"))</button>
+        <button type="button" class="ut-input @(Disabled ? "ut-input-readonly" : null)" disabled="@Field.Busy" @attributes="Accessibility" @onclick="OpenDirectoryAsync">
+            @if (_selected is { } selected) { @DirectorySelection.OptionContent(selected, Data) }
+            else { @(Disabled ? "Не задано" : "Выбрать…") }
+        </button>
     }
 }
 else if (Field.Column.Reference is { } reference)

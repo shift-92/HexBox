@@ -107,7 +107,6 @@ public partial class WebDataService
         RegisterCommon<HardwareSan>(canReadRow: CanReadProfile);
         RegisterCommon<HardwareBackup>(canReadRow: CanReadProfile);
         RegisterCommon<BackupType>();
-        RegisterCommon<BackupPolicy>();
         RegisterCommon<VmVirtualizationCluster>();
         RegisterCommon<HardwareServer>(canReadRow: CanReadProfile);
         RegisterCommon<HardwareShd>(canReadRow: CanReadProfile);

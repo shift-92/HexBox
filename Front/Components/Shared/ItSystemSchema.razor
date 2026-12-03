@@ -1,65 +1,67 @@
 @using Common.Models.ItSystem
 @using Front.Services.Ticket
+@using Front.UniversalTables.Components
 @implements IDisposable
 @inject BackService Back
 @inject TicketEditor Editor
 @inject ISnackbar Snackbar
 
-<div class="pa-3">
-    @if (_loading)
+<div class="schema-card">
+    @if (CanUpload)
     {
-        <MudProgressCircular Indeterminate="true" Size="Size.Small" aria-label="Загрузка схемы" />
-    }
-    else if (_saved is null)
-    {
-        <MudText>@_error</MudText>
-        <MudButton OnClick="Load">Обновить</MudButton>
-    }
-    else
-    {
-        @if (CanEdit)
-        {
-            <div class="d-flex flex-wrap align-center gap-2 mb-3">
-                <MudFileUpload T="IBrowserFile" Accept="image/png,image/jpeg" FilesChanged="Choose" Disabled="_busy">
-                    <CustomContent>
-                        <MudButton OnClick="@context.OpenFilePickerAsync" Disabled="_busy" Variant="Variant.Outlined" Size="Size.Small">
-                            @(string.IsNullOrEmpty(_saved.Version) ? "Добавить изображение" : "Заменить изображение")
-                        </MudButton>
-                    </CustomContent>
-                    <SelectedTemplate />
-                </MudFileUpload>
-                <MudText Typo="Typo.caption">PNG или JPEG, до 5 МБ</MudText>
-                @if (!string.IsNullOrEmpty(_saved.Version) && !_deleting)
+        <div class="schema-toolbar">
+            <MudButton HtmlTag="label" for="@_uploadId" tabindex="-1" Disabled="_busy" StartIcon="@Icons.Material.Filled.FileUpload"
+                       Color="Color.Primary" Variant="Variant.Outlined" Size="Size.Small">
+                @(string.IsNullOrEmpty(_saved?.Version) ? "Добавить изображение" : "Заменить изображение")
+            </MudButton>
+            <span class="schema-limit">до @(PassportSchemaImage.MaxBytes / (1024 * 1024)) МБ</span>
+            <div class="schema-actions">
+                @if (!string.IsNullOrEmpty(_saved?.Version) && !_deleting)
                 {
-                    <MudButton OnClick="MarkDeleted" Disabled="_busy" Color="Color.Error" Size="Size.Small">Удалить</MudButton>
+                    <MudButton OnClick="MarkDeleted" Disabled="_busy" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.DeleteOutline">Удалить</MudButton>
                 }
                 @if (_pending is not null || _deleting)
                 {
-                    <MudButton OnClick="Save" Disabled="@(_busy || (!_deleting && !_decoded))" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small">Сохранить</MudButton>
                     <MudButton OnClick="Reset" Disabled="_busy" Size="Size.Small">Отмена</MudButton>
+                    <MudButton OnClick="Save" Disabled="@(_busy || (!_deleting && !_decoded))" Color="Color.Primary" Variant="Variant.Filled" DropShadow="false" Size="Size.Small">Сохранить</MudButton>
                 }
             </div>
-        }
-        @if (_deleting)
-        {
-            <MudText>После сохранения схема будет удалена.</MudText>
-        }
-        else if (_preview is { } preview)
-        {
-            <img @key="preview" src="@preview" alt="Предпросмотр архитектурной схемы" style="max-width:100%;height:auto"
-                 @onload="() => PreviewLoaded(preview)" @onerror="() => PreviewFailed(preview)" />
-        }
-        else if (_saved.Source is { } source)
-        {
-            <img @key="source" src="@source" alt="Архитектурная схема ИТ-системы" style="max-width:100%;height:auto"
-                 @onerror="() => InvalidSavedImage(source)" />
-        }
-        else
-        {
-            <MudText>@(_saved.Deleted ? "Файл архитектурной схемы удалён." :
-                string.IsNullOrEmpty(_saved.Version) ? "Архитектурная схема отсутствует." : "Не удалось показать сохранённое изображение.")</MudText>
-        }
+        </div>
     }
+    <div class="schema-canvas" @ondragover:preventDefault="@(!CanUpload || _busy)" @ondrop:preventDefault="@(!CanUpload || _busy)">
+        @if (_loading || _busy)
+        {
+            <div class="schema-progress"><TableLoading Compact Label="Загрузка архитектурной схемы" /></div>
+        }
+        @if (!_loading)
+        {
+            if (_preview is { } preview)
+            {
+                <img @key="preview" src="@preview" alt="Предпросмотр архитектурной схемы"
+                     @onload="() => PreviewLoaded(preview)" @onerror="() => PreviewFailed(preview)" />
+            }
+            else if (!_deleting && _saved?.Source is { } source)
+            {
+                <img @key="source" src="@source" alt="Архитектурная схема ИТ-системы"
+                     @onerror="() => InvalidSavedImage(source)" />
+            }
+            else
+            {
+                <div class="schema-message" role="status">
+                    <span class="schema-icon"><MudIcon Icon="@Icons.Material.Filled.AccountTree" /></span>
+                    <MudText Typo="Typo.body2">@SchemaMessage</MudText>
+                    @if (_saved is null)
+                    {
+                        <MudButton OnClick="Load" Disabled="_busy" Color="Color.Primary" Size="Size.Small">Обновить</MudButton>
+                    }
+                </div>
+            }
+        }
+        @if (CanUpload)
+        {
+            <InputFile @key="_pending" id="@_uploadId" class="schema-upload" accept="image/png,image/jpeg" disabled="@_busy" OnChange="Choose" />
+        }
+    </div>
 </div>
 
 @code {
@@ -70,6 +72,7 @@
     [Parameter] public bool CanEdit { get; set; }
 
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly string _uploadId = $"schema-upload-{Guid.NewGuid():N}";
     private PassportSchemaImage? _saved;
     private byte[]? _pending;
     private string? _preview;
@@ -82,12 +85,24 @@
     private bool _deleting;
     private bool _decoded;
 
+    private bool CanUpload => CanEdit && _saved is not null && !_loading;
+
+    private string? SchemaMessage => _saved switch
+    {
+        null => _error,
+        _ when _deleting => "После сохранения схема будет удалена.",
+        { Deleted: true } => "Файл архитектурной схемы удалён.",
+        { Version: null or "" } => "Архитектурная схема отсутствует.",
+        _ => "Не удалось показать сохранённое изображение."
+    };
+
     protected override Task OnParametersSetAsync()
     {
         if (!CanEdit) Reset();
         if (!Active)
         {
-            _lastVersion = null;
+            if (!_loading && (_saved is null || _saved is { Version: not null, Source: null, Deleted: false }))
+                _lastVersion = null;
             return Task.CompletedTask;
         }
         var snapshot = Ticket?.Data.Rows(typeof(ItSystem)).OfType<ItSystem>().FirstOrDefault(row => row.Id == ItSystemId);
@@ -125,15 +140,21 @@
         finally { if (number == _loadNumber) _loading = false; }
     }
 
-    private async Task Choose(IBrowserFile file)
+    private async Task Choose(InputFileChangeEventArgs args)
     {
-        if (_busy || !CanEdit || _saved is null) return;
+        if (_busy || !CanUpload || _saved is null || args.FileCount == 0) return;
+        if (args.FileCount != 1)
+        {
+            ShowError("Выберите одно изображение архитектурной схемы.");
+            return;
+        }
+        var file = args.File;
         var original = _saved.Version;
         _busy = true;
         try
         {
             if (file.Size is <= 0 or > PassportSchemaImage.MaxBytes)
-                throw new InvalidDataException("Выберите изображение PNG или JPEG размером до 5 МиБ.");
+                throw new InvalidDataException("Размер файла должен быть больше нуля и не превышать 5 МБ.");
             await using var stream = file.OpenReadStream(PassportSchemaImage.MaxBytes, _lifetime.Token);
             var bytes = new byte[(int)file.Size];
             await stream.ReadExactlyAsync(bytes, _lifetime.Token);
@@ -173,6 +194,7 @@
 
     private void MarkDeleted()
     {
+        if (_busy || !CanEdit) return;
         Reset();
         _deleting = true;
     }

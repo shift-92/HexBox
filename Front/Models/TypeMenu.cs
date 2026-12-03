@@ -1,4 +1,5 @@
-﻿using RoleModel = Common.Models.Role.Role;
+﻿using TicketModel = Common.Models.Ticket.Ticket;
+using RoleModel = Common.Models.Role.Role;
 using TeamModel = Common.Models.Team.Team;
 using ItSystemModel = Common.Models.ItSystem.ItSystem;
 using VmModel = Common.Models.Vm.Vm;
@@ -52,7 +53,13 @@ public class TypeMenu
                 Name = "Логирование",
                 Href = $"/administrator/logs"
             });
-            AddCatalogItem(item, FieldSetting.OBJECT_TYPE, FieldSetting.TITLE, Icons.Material.Filled.Storage);
+            AddCatalogItem(item, FieldSetting.OBJECT_TYPE, FieldSetting.CATALOG_TITLE);
+            item.Childs.Add(new TypeMenuItem
+            {
+                Icon = Icons.Material.Filled.People,
+                Name = "Текущие пользователи",
+                Href = "/administrator/currentusers"
+            });
             items.Add(item);
         }
 
@@ -60,16 +67,10 @@ public class TypeMenu
         {
             var item = new TypeMenuItem()
             {
-                Icon = Images.ROLE,
+                Icon = Images.ForObjectType(RoleModel.OBJECT_TYPE),
                 Name = "Роли",
             };
-            if (currentUser.IsAccess(meta.MetaData[RoleModel.OBJECT_TYPE], EnumLevelAccess.Read) || meta.MetaData[RoleModel.OBJECT_TYPE].Fields.Any(x => currentUser.IsAccess(x, EnumLevelAccess.Read)))
-                item.Childs.Add(new TypeMenuItem
-                {
-                    Icon = Icons.Material.Filled.Storage,
-                    Name = RoleModel.TITLE,
-                    Href = $"/types/{RoleModel.OBJECT_TYPE}".ToLower()
-                });
+            AddCatalogItem(item, RoleModel.OBJECT_TYPE, RoleModel.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -77,10 +78,10 @@ public class TypeMenu
         {
             var item = new TypeMenuItem()
             {
-                Icon = Icons.Material.Filled.SupervisedUserCircle,
+                Icon = Images.ForObjectType(TeamModel.OBJECT_TYPE),
                 Name = "Команды",
             };
-            AddCatalogItem(item, TeamModel.OBJECT_TYPE, TeamModel.TITLE, Icons.Material.Filled.Storage);
+            AddCatalogItem(item, TeamModel.OBJECT_TYPE, TeamModel.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -91,7 +92,9 @@ public class TypeMenu
                 Icon = Icons.Material.Filled.ViewInAr,
                 Name = "Информационные системы",
             };
-            AddCatalogItem(item, ItSystemModel.OBJECT_TYPE, ItSystemModel.TITLE, Icons.Material.Filled.PermIdentity);
+            AddCatalogItem(item, ItSystemModel.OBJECT_TYPE, ItSystemModel.TITLE);
+            if (CatalogFieldAccess.CanReadModel(currentUser, meta.MetaData.GetValueOrDefault(TicketModel.OBJECT_TYPE)))
+                item.Childs.Add(new TypeMenuItem { Name = "Реестр заявок", ObjectType = TicketModel.OBJECT_TYPE, Href = "/type/ticket" });
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -102,16 +105,16 @@ public class TypeMenu
                 Icon = Icons.Material.Filled.Computer,
                 Name = "Серверы",
             };
-            AddCatalogItem(item, VmModel.OBJECT_TYPE, VmModel.TITLE, Icons.Material.Filled.Dvr);
-            AddCatalogItem(item, VmSoftware.OBJECT_TYPE, VmSoftware.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, VmAdmin.OBJECT_TYPE, VmAdmin.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, VmAlias.OBJECT_TYPE, VmAlias.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, RuleServerNet.OBJECT_TYPE, RuleServerNet.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, RuleUserNet.OBJECT_TYPE, RuleUserNet.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, RuleUserNetAccess.OBJECT_TYPE, RuleUserNetAccess.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, RuleExternalNet.OBJECT_TYPE, RuleExternalNet.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, Cluster.OBJECT_TYPE, Cluster.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, VmDnsName.OBJECT_TYPE, VmDnsName.TITLE, Icons.Material.Filled.Storage);
+            AddCatalogItem(item, VmModel.OBJECT_TYPE, VmModel.TITLE);
+            AddCatalogItem(item, VmSoftware.OBJECT_TYPE, VmSoftware.TITLE);
+            AddCatalogItem(item, VmAdmin.OBJECT_TYPE, VmAdmin.TITLE);
+            AddCatalogItem(item, VmAlias.OBJECT_TYPE, VmAlias.TITLE);
+            AddCatalogItem(item, RuleServerNet.OBJECT_TYPE, RuleServerNet.TITLE);
+            AddCatalogItem(item, RuleUserNet.OBJECT_TYPE, RuleUserNet.TITLE);
+            AddCatalogItem(item, RuleUserNetAccess.OBJECT_TYPE, RuleUserNetAccess.TITLE);
+            AddCatalogItem(item, RuleExternalNet.OBJECT_TYPE, RuleExternalNet.TITLE);
+            AddCatalogItem(item, Cluster.OBJECT_TYPE, Cluster.TITLE);
+            AddCatalogItem(item, VmDnsName.OBJECT_TYPE, VmDnsName.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -122,12 +125,12 @@ public class TypeMenu
                 Icon = Icons.Material.Filled.Devices,
                 Name = "Оборудование",
             };
-            AddCatalogItem(item, HardwareMain.OBJECT_TYPE, HardwareMain.TITLE, Icons.Material.Filled.BuildCircle);
-            AddCatalogItem(item, HardwareServer.OBJECT_TYPE, HardwareServer.TITLE, Icons.Material.Filled.Dns);
-            AddCatalogItem(item, HardwareSan.OBJECT_TYPE, HardwareSan.TITLE, Icons.Material.Filled.DeviceHub);
-            AddCatalogItem(item, HardwareShd.OBJECT_TYPE, HardwareShd.TITLE, Images.DATA);
-            AddCatalogItem(item, HardwareBackup.OBJECT_TYPE, HardwareBackup.TITLE, Icons.Material.Filled.DynamicFeed);
-            AddCatalogItem(item, HardwareOther.OBJECT_TYPE, HardwareOther.TITLE, Icons.Material.Filled.DevicesOther);
+            AddCatalogItem(item, HardwareMain.OBJECT_TYPE, HardwareMain.TITLE);
+            AddCatalogItem(item, HardwareServer.OBJECT_TYPE, HardwareServer.TITLE);
+            AddCatalogItem(item, HardwareSan.OBJECT_TYPE, HardwareSan.TITLE);
+            AddCatalogItem(item, HardwareShd.OBJECT_TYPE, HardwareShd.TITLE);
+            AddCatalogItem(item, HardwareBackup.OBJECT_TYPE, HardwareBackup.TITLE);
+            AddCatalogItem(item, HardwareOther.OBJECT_TYPE, HardwareOther.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -138,9 +141,9 @@ public class TypeMenu
                 Icon = Icons.Material.Filled.AllInclusive,
                 Name = "Виртуализация",
             };
-            AddCatalogItem(item, VmVirtualizationCluster.OBJECT_TYPE, VmVirtualizationCluster.TITLE, Icons.Material.Filled.Token);
-            AddCatalogItem(item, VmDisk.OBJECT_TYPE, VmDisk.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, ShdLun.OBJECT_TYPE, ShdLun.TITLE, Icons.Material.Filled.Storage);
+            AddCatalogItem(item, VmVirtualizationCluster.OBJECT_TYPE, VmVirtualizationCluster.TITLE);
+            AddCatalogItem(item, VmDisk.OBJECT_TYPE, VmDisk.TITLE);
+            AddCatalogItem(item, ShdLun.OBJECT_TYPE, ShdLun.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -151,11 +154,11 @@ public class TypeMenu
                 Icon = Icons.Material.Filled.Lan,
                 Name = "Сеть",
             };
-            AddCatalogItem(item, Vrf.OBJECT_TYPE, Vrf.TITLE, Icons.Material.Filled.CellTower);
-            AddCatalogItem(item, Subnet.OBJECT_TYPE, Subnet.TITLE, Icons.Material.Filled.Podcasts);
-            AddCatalogItem(item, IpModel.OBJECT_TYPE, IpModel.TITLE, Images.IP);
-            AddCatalogItem(item, IpType.OBJECT_TYPE, IpType.TITLE, Images.IP_TYPE);
-            AddCatalogItem(item, RuleNetObject.OBJECT_TYPE, RuleNetObject.TITLE, Icons.Material.Filled.Storage);
+            AddCatalogItem(item, Vrf.OBJECT_TYPE, Vrf.TITLE);
+            AddCatalogItem(item, Subnet.OBJECT_TYPE, Subnet.TITLE);
+            AddCatalogItem(item, IpModel.OBJECT_TYPE, IpModel.TITLE);
+            AddCatalogItem(item, IpType.OBJECT_TYPE, IpType.TITLE);
+            AddCatalogItem(item, RuleNetObject.OBJECT_TYPE, RuleNetObject.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -166,10 +169,10 @@ public class TypeMenu
                 Icon = Icons.Material.Filled.Folder,
                 Name = "Договоры",
             };
-            AddCatalogItem(item, Agreement.OBJECT_TYPE, Agreement.TITLE, Icons.Material.Filled.Description);
-            AddCatalogItem(item, Contragent.OBJECT_TYPE, Contragent.TITLE, Icons.Material.Filled.Handshake);
-            AddCatalogItem(item, AgreementType.OBJECT_TYPE, AgreementType.TITLE, Icons.Material.Filled.Task);
-            AddCatalogItem(item, SupportType.OBJECT_TYPE, SupportType.TITLE, Icons.Material.Filled.HelpOutline);
+            AddCatalogItem(item, Agreement.OBJECT_TYPE, Agreement.TITLE);
+            AddCatalogItem(item, Contragent.OBJECT_TYPE, Contragent.TITLE);
+            AddCatalogItem(item, AgreementType.OBJECT_TYPE, AgreementType.TITLE);
+            AddCatalogItem(item, SupportType.OBJECT_TYPE, SupportType.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -180,8 +183,7 @@ public class TypeMenu
                 Icon = Icons.Material.Filled.Backup,
                 Name = "Резервное копирование",
             };
-            AddCatalogItem(item, BackupPolicy.OBJECT_TYPE, BackupPolicy.TITLE, Icons.Material.Filled.InsertPageBreak, disabled: true);
-            AddCatalogItem(item, BackupType.OBJECT_TYPE, BackupType.TITLE, Icons.Material.Filled.Flip);
+            AddCatalogItem(item, BackupType.OBJECT_TYPE, BackupType.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -192,22 +194,22 @@ public class TypeMenu
                 Icon = Icons.Material.Filled.LibraryBooks,
                 Name = "Общие справочники",
             };
-            AddCatalogItem(item, Usage.OBJECT_TYPE, Usage.TITLE, Icons.Material.Filled.Emergency);
-            AddCatalogItem(item, Os.OBJECT_TYPE, Os.TITLE, Icons.Material.Filled.DisplaySettings);
-            AddCatalogItem(item, Site.OBJECT_TYPE, Site.TITLE, Images.SITE);
-            AddCatalogItem(item, SiteType.OBJECT_TYPE, SiteType.TITLE, Icons.Material.Filled.GridView);
-            AddCatalogItem(item, CpuType.OBJECT_TYPE, CpuType.TITLE, Images.CPU);
-            AddCatalogItem(item, RaidType.OBJECT_TYPE, RaidType.TITLE, Icons.Material.Filled.Layers);
-            AddCatalogItem(item, RamType.OBJECT_TYPE, RamType.TITLE, Icons.Material.Filled.Memory);
-            AddCatalogItem(item, ClusterMethod.OBJECT_TYPE, ClusterMethod.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, VmFunction.OBJECT_TYPE, VmFunction.TITLE, Images.VM_FUNCTION);
-            AddCatalogItem(item, VmType.OBJECT_TYPE, VmType.TITLE, Images.VM_TYPE);
-            AddCatalogItem(item, HardwareType.OBJECT_TYPE, HardwareType.TITLE, Images.HARDWARE_TYPE);
-            AddCatalogItem(item, HardwareVendor.OBJECT_TYPE, HardwareVendor.TITLE, Images.VENDOR);
-            AddCatalogItem(item, HardwareModel.OBJECT_TYPE, HardwareModel.TITLE, Icons.Material.Filled.LocalLibrary);
-            AddCatalogItem(item, HardwareUsageType.OBJECT_TYPE, HardwareUsageType.TITLE, Icons.Material.Filled.MiscellaneousServices);
-            AddCatalogItem(item, ShdDiskType.OBJECT_TYPE, ShdDiskType.TITLE, Icons.Material.Filled.Storage);
-            AddCatalogItem(item, ShdTier.OBJECT_TYPE, ShdTier.TITLE, Icons.Material.Filled.Storage);
+            AddCatalogItem(item, Usage.OBJECT_TYPE, Usage.TITLE);
+            AddCatalogItem(item, Os.OBJECT_TYPE, Os.TITLE);
+            AddCatalogItem(item, Site.OBJECT_TYPE, Site.TITLE);
+            AddCatalogItem(item, SiteType.OBJECT_TYPE, SiteType.TITLE);
+            AddCatalogItem(item, CpuType.OBJECT_TYPE, CpuType.TITLE);
+            AddCatalogItem(item, RaidType.OBJECT_TYPE, RaidType.TITLE);
+            AddCatalogItem(item, RamType.OBJECT_TYPE, RamType.TITLE);
+            AddCatalogItem(item, ClusterMethod.OBJECT_TYPE, ClusterMethod.TITLE);
+            AddCatalogItem(item, VmFunction.OBJECT_TYPE, VmFunction.TITLE);
+            AddCatalogItem(item, VmType.OBJECT_TYPE, VmType.TITLE);
+            AddCatalogItem(item, HardwareType.OBJECT_TYPE, HardwareType.TITLE);
+            AddCatalogItem(item, HardwareVendor.OBJECT_TYPE, HardwareVendor.TITLE);
+            AddCatalogItem(item, HardwareModel.OBJECT_TYPE, HardwareModel.TITLE);
+            AddCatalogItem(item, HardwareUsageType.OBJECT_TYPE, HardwareUsageType.TITLE);
+            AddCatalogItem(item, ShdDiskType.OBJECT_TYPE, ShdDiskType.TITLE);
+            AddCatalogItem(item, ShdTier.OBJECT_TYPE, ShdTier.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -272,22 +274,27 @@ public class TypeMenu
         return items;
 
 
-        void AddCatalogItem(TypeMenuItem item, string type, string name, string icon, bool disabled = false)
+        void AddCatalogItem(TypeMenuItem item, string type, string name)
         {
             if (currentUser.IsAccess(meta.MetaData[type], EnumLevelAccess.Read) || meta.MetaData[type].Fields.Any(x => currentUser.IsAccess(x, EnumLevelAccess.Read)))
                 item.Childs.Add(new TypeMenuItem
                 {
-                    Icon = icon,
+                    ObjectType = type,
                     Name = name,
-                    Href = $"/types/{type}".ToLower(),
-                    Disabled = disabled
+                    Href = $"/types/{type}".ToLower()
                 });
         }
     }
 
     public class TypeMenuItem
     {
-        public string Icon { get; set; } = string.Empty;
+        public Guid? FavoriteId { get; init; }
+        public string? ObjectType { get; init; }
+        public string Icon
+        {
+            get => ObjectType is null ? field : Images.ForObjectType(ObjectType);
+            init;
+        } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public string Href { get; set; } = string.Empty;
         public bool Disabled { get; set; }

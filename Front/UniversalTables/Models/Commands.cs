@@ -4,7 +4,11 @@ using System.Text.Json.Serialization;
 namespace Front.UniversalTables.Models;
 
 public enum ChangeKind { Add, Edit, Copy, Delete, Restore, DeleteMany, BulkEdit }
-public sealed record BulkFieldEdit(TableKey Root, IReadOnlyList<FieldChange> Fields);
+public sealed record BulkRowChange(TableKey Root, IReadOnlyList<FieldChange> Fields)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, Guid?>? ExpectedParents { get; init; }
+}
 public sealed record PathSegment(string Property, Guid? ElementId = null);
 public sealed record FieldChange(string ColumnId, IReadOnlyList<PathSegment> Path, JsonElement Value)
 {
@@ -20,7 +24,7 @@ public sealed record EditRequest(ChangeKind Kind, TableKey Root, Guid? SourceId,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, Guid?>? ExpectedParents { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<BulkFieldEdit>? BulkRows { get; init; }
+    public IReadOnlyList<BulkRowChange>? BulkRows { get; init; }
 }
 
 public sealed record CommandEnvelope(Guid ActionId, string Scope, TableContext Context, JsonElement Request)

@@ -34,7 +34,14 @@
                     {
                         var field=row.Form.Fields.FirstOrDefault(f=>f.Column.Id==column.Id);
                         var text=Text(field);
-                        <div class="ut4-child-cell" style="@CellWidth(column)" title="@text">@text</div>
+                        <div class="ut4-child-cell" style="@CellWidth(column)" title="@text">
+                            @if (field?.Column.Reference?.TargetType == typeof(Common.Models.User.User) && field.Value is Guid id &&
+                                Data.ResolveReference(typeof(Common.Models.User.User), id) is { } option)
+                            {
+                                @DirectorySelection.OptionContent(option, Data)
+                            }
+                            else { @text }
+                        </div>
                     }
                 </div>
             </Virtualize>

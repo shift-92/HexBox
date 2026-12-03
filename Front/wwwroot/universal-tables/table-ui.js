@@ -2,6 +2,23 @@ import { attachTooltip, positionTooltipAt } from './tooltip.js';
 
 const cellDropdownMinWidth = 300;
 
+export function openPagedFilter(panel) {
+    if (!panel?.isConnected) return null;
+    panel.showPopover();
+    (panel.querySelector('input,select') ?? panel).focus({ preventScroll: true });
+    const checks = observeChecks(panel);
+    const tooltip = attachTooltip(panel);
+    return { dispose() { checks.disconnect(); tooltip.dispose(); } };
+}
+
+function observeChecks(root) {
+    const sync = () => root.querySelectorAll('input[data-indeterminate]').forEach(input => { input.indeterminate = input.dataset.indeterminate === 'true'; });
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-indeterminate'] });
+    return observer;
+}
+
 function positionDropdown(list, rect, minWidth) {
     const view = window.visualViewport;
     const viewLeft = view?.offsetLeft ?? 0;
@@ -72,9 +89,7 @@ export function attach(root, viewport, dotnet) {
     const abort = new AbortController();
     const signal = abort.signal;
     const controlTooltips = attachTooltip(root, ':is(.ut-toolbar, .ut-header, .ut-row-controls, .ut-filter, .ut-inline-filter, .ut-complex-filter) [data-ut-tooltip]');
-    const syncChecks = () => document.querySelectorAll('input[data-indeterminate]').forEach(input => { input.indeterminate = input.dataset.indeterminate === 'true'; });
-    const checksObserver = new MutationObserver(syncChecks);
-    checksObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-indeterminate'] });
+    const checksObserver = observeChecks(document.body);
     let resize = null, dragged = null, locked = false, scroll = null, suppress = 0;
     let editorFrame = null, boundList = null;
     function stopEditorTracking() {

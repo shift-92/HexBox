@@ -1,15 +1,49 @@
 ﻿using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using HexBox.Diagnostics;
 
 namespace Back.Hub;
 
-public class ConnectionHub(IConfiguration configuration, TokenService tokenService, ILogger<ConnectionHub> logger/*, KafkaProducerService kafkaProducer*/)
+public class ConnectionHub(IConfiguration configuration, TokenService tokenService, ILogger<ConnectionHub> logger, ApplicationConsole console) : BackgroundService
 {
-    private readonly HubConnection _connection = new HubConnectionBuilder().WithUrl($"{configuration.GetSection("EventUrl").Value}/eventHub", config =>
+    private readonly SemaphoreSlim _connecting = new(1);
+    private readonly HubConnection _connection = new HubConnectionBuilder().WithUrl($"{configuration.GetSection("EventUrl").Value}/eventHub?consoleSource=Back", config =>
     {
         config.AccessTokenProvider = async () => await tokenService.GetToken();
         config.HttpMessageHandlerFactory = x => Handler.GetHandler(configuration);
     }).WithAutomaticReconnect(new RetryPolicyLoop()).Build();
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var subscription = _connection.On<ConsoleCursor?, ConsoleBatch>("ReadConsole", console.Read);
+        try
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    await EnsureConnectedAsync(stoppingToken);
+                }
+                catch (Exception) when (!stoppingToken.IsCancellationRequested)
+                {
+                    // The initial connection can fail before SignalR's automatic reconnect starts.
+                }
+                await Task.Delay(TimeSpan.FromSeconds(10), stoppingToken);
+            }
+        }
+        finally { await _connection.DisposeAsync(); }
+    }
+
+    private async Task EnsureConnectedAsync(CancellationToken ct)
+    {
+        if (_connection.State is HubConnectionState.Connected or HubConnectionState.Reconnecting) return;
+        await _connecting.WaitAsync(ct);
+        try
+        {
+            if (_connection.State == HubConnectionState.Disconnected) await _connection.StartAsync(ct);
+        }
+        finally { _connecting.Release(); }
+    }
 
     public static (EntityEntry Entry, HubOperation Operation) Build(EntityEntry entry)
     {
@@ -70,8 +104,7 @@ public class ConnectionHub(IConfiguration configuration, TokenService tokenServi
     {
         try
         {
-            if (_connection.State == HubConnectionState.Disconnected)
-                await _connection.StartAsync(ct);
+            await EnsureConnectedAsync(ct);
 
             if (_connection.State == HubConnectionState.Connected)
                 await _connection.SendCoreAsync(method, args, ct);

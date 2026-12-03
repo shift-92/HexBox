@@ -32,6 +32,7 @@ internal sealed class PassportAssignmentTables
                 user.IsAccess(model?.Fields.FirstOrDefault(f => f.Name == field), EnumLevelAccess.Read);
         }
 
+        var canReadUsers = user.IsAccess(webData.Meta.MetaData.GetValueOrDefault(DirectoryUser.OBJECT_TYPE), EnumLevelAccess.Read);
         var teamName = CanRead(TeamModel.OBJECT_TYPE, nameof(TeamModel.Name));
         string PersonName(IChildUser link)
         {
@@ -45,7 +46,7 @@ internal sealed class PassportAssignmentTables
             var objectType = new T().GetObjectType();
             if (CanRead(objectType, nameof(ItSystemOwner.ItSystemId)) && CanRead(objectType, field))
                 _rows[type] = [.. webData.GetList<T>(user).Where(row => parent(row) == systemId)
-                    .Select(row => new PassportAssignment<T> { Id = row.Id, Name = label(row) })];
+                    .Select(row => new PassportAssignment<T> { Id = row.Id, Name = label(row), UserId = canReadUsers && row is IChildUser person ? person.UserId : null })];
             else
                 _rows.Remove(type);
         }

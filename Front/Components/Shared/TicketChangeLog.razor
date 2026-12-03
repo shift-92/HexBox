@@ -49,45 +49,53 @@
         <MudExpansionPanels MultiExpansion="true">
             @foreach (var entry in FilteredEntries)
             {
-                <MudExpansionPanel @key="entry.ActionId"
-                                   Text="@Header(entry)">
-                    <MudSimpleTable Dense="true"
-                                    Bordered="true"
-                                    Striped="true"
-                                    Class="changes-table">
-                        <thead>
-                            <tr>
-                                <th>Операция</th>
-                                <th>Объект</th>
-                                <th>Поле</th>
-                                <th>Было</th>
-                                <th>Стало</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var detail in entry.Details)
-                            {
+                <MudExpansionPanel @key="entry.ActionId">
+                    <TitleContent>
+                        <span class="d-inline-flex align-center flex-wrap gap-1">
+                            <span>#@entry.Sequence · @CurrentUser.FormatTicketTime(entry.CreatedAt) ·</span>
+                            <UserView UserId="entry.UserId" FallbackText="@entry.UserName" Passive />
+                            <span>· @entry.Title</span>
+                        </span>
+                    </TitleContent>
+                    <ChildContent>
+                        <MudSimpleTable Dense="true"
+                                        Bordered="true"
+                                        Striped="true"
+                                        Class="changes-table">
+                            <thead>
                                 <tr>
-                                    <td>
-                                        <MudChip T="string" Size="Size.Small" Color="@OperationColor(detail.Kind)">
-                                            @OperationTitle(detail.Kind)
-                                        </MudChip>
-                                    </td>
-                                    <td>
-                                        <div>@detail.EntityType</div>
-                                        <strong>@detail.EntityName</strong>
-                                    </td>
-                                    <td>@(detail.PropertyTitle ?? "-")</td>
-                                    <td class="change-value">
-                                        @(detail.Before ?? "-")
-                                    </td>
-                                    <td class="change-value">
-                                        @(detail.After ?? "-")
-                                    </td>
+                                    <th>Операция</th>
+                                    <th>Объект</th>
+                                    <th>Поле</th>
+                                    <th>Было</th>
+                                    <th>Стало</th>
                                 </tr>
-                            }
-                        </tbody>
-                    </MudSimpleTable>
+                            </thead>
+                            <tbody>
+                                @foreach (var detail in entry.Details)
+                                {
+                                    <tr>
+                                        <td>
+                                            <MudChip T="string" Size="Size.Small" Color="@OperationColor(detail.Kind)">
+                                                @OperationTitle(detail.Kind)
+                                            </MudChip>
+                                        </td>
+                                        <td>
+                                            <div>@detail.EntityType</div>
+                                            <strong>@detail.EntityName</strong>
+                                        </td>
+                                        <td>@(detail.PropertyTitle ?? "-")</td>
+                                        <td class="change-value">
+                                            @UserView.Value(detail.BeforeUserId, detail.Before)
+                                        </td>
+                                        <td class="change-value">
+                                            @UserView.Value(detail.AfterUserId, detail.After)
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    </ChildContent>
                 </MudExpansionPanel>
             }
         </MudExpansionPanels>
@@ -109,13 +117,6 @@
         bool Contains(string? value) => value?.Contains(_search, StringComparison.OrdinalIgnoreCase) == true;
 
         return Contains(entry.UserName) || Contains(entry.Title) || entry.Details.Any(x => Contains(x.EntityType) || Contains(x.EntityName) || Contains(x.Entity.Id.ToString()) || Contains(x.PropertyTitle) || Contains(x.Before) || Contains(x.After));
-    }
-
-    private string Header(ChangeLogEntry entry)
-    {
-        var date = entry.CreatedAt.ToOffset(TimeSpan.FromMinutes(CurrentUser.TimeZone));
-
-        return $"#{entry.Sequence} · {date:dd.MM.yyyy HH:mm:ss zzz} · {entry.UserName} · {entry.Title}";
     }
 
     private static string OperationTitle(ChangeDetailKind kind) => kind switch

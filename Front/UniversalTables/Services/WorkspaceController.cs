@@ -4,7 +4,7 @@ using Front.UniversalTables.Configuration;
 
 namespace Front.UniversalTables.Services;
 
-public enum WorkspaceWindowKind { Table, Form, Delete, Recovery, CollectionEditor, Properties }
+public enum WorkspaceWindowKind { Table, Form, Delete, Recovery, CollectionEditor, Properties, CatalogDependencies }
 public sealed class WorkspaceWindow
 {
     public Guid Id { get; }=Guid.NewGuid();
@@ -21,6 +21,7 @@ public sealed class WorkspaceWindow
     public IReadOnlyList<TableKey>? SelectedRoots {get;init;}
     public bool Restore {get;init;}
     public CatalogDeleteTarget? DeleteTarget { get; init; }
+    public IReadOnlyList<CatalogDeleteTarget>? CatalogDeleteTargets { get; init; }
     public ITableDataSource? DeleteData { get; init; }
     public bool Busy {get;internal set;}
 }
@@ -85,6 +86,17 @@ public sealed class WorkspaceController(TableModelRegistry registry,DraftFactory
         var roots=selected.Distinct().ToArray();
         if(roots.Length==0) throw new ArgumentException("Объекты не выбраны.",nameof(selected));
         Push(new(){Kind=WorkspaceWindowKind.Delete,Title="Удалить выделенные",Entity=roots[0],SelectedRoots=roots});
+    }
+    public void OpenCatalogBulkDeletion(IReadOnlyList<CatalogDeleteTarget> targets, ITableDataSource source) =>
+        Push(new() { Kind = WorkspaceWindowKind.Delete, Title = "Удалить выделенные", Entity = targets[0].Row,
+            CatalogDeleteTargets = targets, DeleteData = source });
+    public void OpenCatalogDependencies(WorkspaceWindow deletion, CatalogDeleteTarget target)
+    {
+        if (_windows.LastOrDefault() != deletion || deletion.Kind != WorkspaceWindowKind.Delete || deletion.Busy ||
+            deletion.DeleteData is not { } source || !source.CanDelete(target.Row) ||
+            !(deletion.DeleteTarget == target || deletion.CatalogDeleteTargets?.Contains(target) == true)) return;
+        Push(new() { Kind = WorkspaceWindowKind.CatalogDependencies, Title = "Зависимые записи", Entity = target.Row,
+            DeleteTarget = target, DeleteData = source });
     }
     public void OpenRecovery()=>Push(new(){Kind=WorkspaceWindowKind.Recovery,Title="Неподтверждённые операции"});
     public void SetBusy(Guid id,bool busy)

@@ -1,4 +1,5 @@
 using Common.Models.Team;
+using Common.Models.ItSystem;
 using TeamModel = Common.Models.Team.Team;
 using DirectoryUser = Common.Models.User.User;
 using Common.Models.Vm;
@@ -71,7 +72,18 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
     private int _activeTab;
 
     private CompositeTableDataSource? _liveData;
+    private string PassportTitle
+    {
+        get
+        {
+            var data = _ticket?.Data ?? _liveData;
+            var row = data?.Rows(typeof(ItSystemModel)).OfType<ItSystemModel>().FirstOrDefault(system => system.Id == ItSystemId);
+            var name = row is not null && WebData.CanReadField(row, nameof(ItSystemModel.Name), CurrentUser) ? row.Name : null;
+            return string.IsNullOrWhiteSpace(name) ? "Паспорт ИТ-системы" : $"Паспорт ИТ-системы · {name}";
+        }
+    }
     private PassportAssignmentTables? _assignments;
+    private bool _changedOnly;
 
     private bool _lookupComplete;
 
@@ -90,7 +102,9 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
 
     private CancellationTokenSource _request = new();
 
-    private bool _busy;
+    private bool _changingStatus;
+    private int _refreshCount;
+    private bool ActionsDisabled => _changingStatus || _loadingMessage is not null || _refreshCount > 0;
 
     private WebDataService.TicketEventHandler? _ticketEvent;
 
@@ -115,7 +129,7 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
     {
         if (firstRender)
         {
-            _jiraUrl = Configuration["Jira:Url"];
+            _jiraUrl = Configuration["Jira:Url"]?.TrimEnd('/');
             _isRender = true;
             StateHasChanged();
 
@@ -187,8 +201,8 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
             }
             if (!assignmentsChanged || _workspace is null || _assignments is null) return;
             if (accessChanged) _assignments = new(Registry, CurrentUser.UserId, _ticket?.EventLog);
-            _assignments.Refresh(WebData, CurrentUser, ItSystemId);
-            if (accessChanged || (_activeTab == 0 && _innerTabs[0] == 1)) StateHasChanged();
+            RefreshAssignments();
+            StateHasChanged();
         });
     }
 
@@ -204,10 +218,12 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
         _hasTicket = null;
         _liveData = null;
         _assignments = null;
+        _changedOnly = false;
         _workspace = null;
         //_error = null;
         //_syncWarning = null;
-        _busy = false;
+        _changingStatus = false;
+        _refreshCount = 0;
         _lookupComplete = false;
         _loadingMessage = TicketId.HasValue ? "Открывается заявка…" : "Загружается паспорт…";
         if (!RendererInfo.IsInteractive) return;
@@ -252,7 +268,7 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
                 _workspace = new(Registry, Drafts, _ticket.Data);
             }
             _assignments = new(Registry, CurrentUser.UserId, _ticket?.EventLog);
-            _assignments.Refresh(WebData, CurrentUser, ItSystemId);
+            RefreshAssignments();
             ready = true;
             if (refreshPending) await RefreshTicketAsync(ct);
         }
@@ -275,27 +291,32 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
 
     private async Task CreateProject()
     {
-        if (_hasTicket.HasValue || _loadingMessage is not null) return;
+        if (_hasTicket.HasValue || ActionsDisabled) return;
         var ct = _request.Token;
         _loadingMessage = "Создаётся проект…";
         try
         {
             var ticketId = await Editor.CreateAsync(ItSystemId, true, ct) ?? throw new InvalidOperationException("Сервер не вернул номер созданного проекта.");
-            if (!ct.IsCancellationRequested) Navigate.NavigateTo(Navigate.GetUriWithQueryParameter("ticket", ticketId), replace: true);
+            if (ct.IsCancellationRequested) return;
+            _hasTicket = ticketId;
+            Navigate.NavigateTo(Navigate.GetUriWithQueryParameter("ticket", ticketId), replace: true);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            _loadingMessage = null;
             ShowTicketError(ex);
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested) _loadingMessage = null;
         }
     }
 
     private async Task ChangeStatus(EnumNextStatus nextStatus)
     {
-        if (_ticket is not { } ticket || _busy) return;
+        if (_ticket is not { } ticket || ActionsDisabled) return;
         var ct = _request.Token;
-        _busy = true;
+        _changingStatus = true;
         try
         {
             var sequence = ticket.Sequence;
@@ -305,6 +326,8 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
             var dialog = await DialogService.ShowAsync<DialogTicketComment>(name, parameters, Helper.DialogOptions);
             var result = await dialog.Result;
             if (result is null || result.Canceled || ct.IsCancellationRequested) return;
+            _loadingMessage = "Меняется статус заявки…";
+            StateHasChanged();
             await Back.ChangeStatusTicket(ticket.Id, sequence, nextStatus, result.Data as string, ct, statusSequence);
             await Editor.RefreshAsync(ticket, ct);
         }
@@ -315,7 +338,11 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
         }
         finally
         {
-            if (!ct.IsCancellationRequested) _busy = false;
+            if (!ct.IsCancellationRequested)
+            {
+                _changingStatus = false;
+                _loadingMessage = null;
+            }
         }
     }
 
@@ -338,6 +365,36 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
 
     private static string? ChangedTabStyle(bool changed) => changed ? "background-color:#e9b94920;box-shadow:inset 2px 0 #e9b949" : null;
 
+    private static bool HasVmOwner(object row) => row is VmAlias { VmId: not null } or IpModel { VmId: not null };
+    private static bool HasClusterOwner(object row) => row is VmAlias { ClusterId: not null } or IpModel { ClusterId: not null };
+
+    private Func<object, bool>? TableFilter(Func<object, bool>? scope = null)
+    {
+        if (!_changedOnly || _ticket is not { } ticket) return scope;
+        return scope is null ? ticket.IsChangedRow : row => scope(row) && ticket.IsChangedRow(row);
+    }
+
+    private void RefreshAssignments() => _assignments!.Refresh(WebData, CurrentUser, ItSystemId);
+
+    private bool CanRemoveTeam => !_readOnly && _ticket is { } ticket &&
+        ticket.Data.CanReadField(typeof(ItSystemTeam), nameof(ItSystemTeam.TeamId)) &&
+        CurrentUser.IsAccess(WebData.Meta.MetaData.GetValueOrDefault(ItSystemTeam.OBJECT_TYPE), EnumLevelAccess.TicketWrite);
+
+    private void RemoveTeam(object row)
+    {
+        if (CanRemoveTeam && row is ItSystemTeam link)
+            _workspace?.OpenDeletion(new(ItSystemTeam.OBJECT_TYPE, link.Id));
+    }
+
+    private bool CanAddTeam => CanAddInTicket<ItSystemTeam>(nameof(ItSystemTeam.ItSystemId), nameof(ItSystemTeam.TeamId)) &&
+        CurrentUser.IsAccess(WebData.Meta.MetaData.GetValueOrDefault(TeamModel.OBJECT_TYPE), EnumLevelAccess.Read);
+
+    private void AddTeam()
+    {
+        if (!CanAddTeam) return;
+        _workspace?.OpenForm(typeof(ItSystemTeam), ChangeKind.Add,
+            fixedValues: new Dictionary<string, object?> { [nameof(ItSystemTeam.ItSystemId)] = ItSystemId });
+    }
 
     private static void Operate(WorkspaceController workspace, RowOperationRequest request, IReadOnlyDictionary<string, object?>? fixedValues = null)
     {
@@ -346,14 +403,14 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
         else workspace.OpenForm(request.Row.GetType(), ChangeKind.Edit, request.Row);
     }
 
-    private bool CanAddRuleUserNet()
+    private bool CanAddInTicket<T>(string parentField, string targetField)
     {
         if (_readOnly || _ticket is not { } ticket) return false;
-        var meta = WebData.Meta.MetaData.GetValueOrDefault(RuleUserNet.OBJECT_TYPE);
-        bool CanFill(string field) => ticket.Data.CanReadField(typeof(RuleUserNet), field) &&
+        var meta = WebData.Meta.MetaData.GetValueOrDefault(Registry.Get(typeof(T)).ObjectType);
+        bool CanFill(string field) => ticket.Data.CanReadField(typeof(T), field) &&
             CurrentUser.IsAccess(meta?.Fields.FirstOrDefault(f => f.Name == field), EnumLevelAccess.TicketWrite);
         return CurrentUser.IsAccess(meta, EnumLevelAccess.TicketWrite) &&
-            CanFill(nameof(RuleUserNet.ItSystemId)) && CanFill(nameof(RuleUserNet.GroupId));
+            CanFill(parentField) && CanFill(targetField);
     }
 
     private bool CanEditCollection(CellContext cell)
@@ -398,7 +455,10 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
 
     private async Task RefreshTicketAsync(CancellationToken ct)
     {
+        if (ct.IsCancellationRequested) return;
         var lookup = ++_activeLookup;
+        _refreshCount++;
+        StateHasChanged();
         try
         {
             if (_ticket is { } ticket) await Editor.RefreshAsync(ticket, ct);
@@ -407,7 +467,6 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
                 var active = await Editor.CreateAsync(ItSystemId, false, ct);
                 if (ct.IsCancellationRequested || lookup != _activeLookup) return;
                 _hasTicket = active;
-                StateHasChanged();
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -420,11 +479,18 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
             _hasTicket = null;
             _lookupComplete = false;
             Snack.Add("Доступ к паспорту закрыт.", Severity.Error);
-            StateHasChanged();
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
         {
             if (!ct.IsCancellationRequested) ShowTicketError(ex);
+        }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                _refreshCount--;
+                StateHasChanged();
+            }
         }
     }
 

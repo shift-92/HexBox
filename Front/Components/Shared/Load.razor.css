@@ -1,6 +1,7 @@
 .socket {
-    width: calc(200px * var(--load-size));
-    height: calc(200px * var(--load-size));
+    --unit: calc(var(--load-unit, 1px) * var(--load-size));
+    width: calc(200 * var(--unit));
+    height: calc(200 * var(--unit));
     position: absolute;
     left: 50%;
     top: 50%;
@@ -9,10 +10,10 @@
 
 .hex-brick {
     background: var(--load-color);
-    width: calc(30px * var(--load-size));
-    height: calc(17px * var(--load-size));
+    width: calc(30 * var(--unit));
+    height: calc(17 * var(--unit));
     position: absolute;
-    top: calc(5px * var(--load-size));
+    top: calc(5 * var(--unit));
     animation-name: fade;
     animation-duration: 2s;
     animation-iteration-count: infinite;
@@ -32,8 +33,8 @@
 }
 
 .gel {
-    height: calc(30px * var(--load-size));
-    width: calc(30px * var(--load-size));
+    height: calc(30 * var(--unit));
+    width: calc(30 * var(--unit));
     transition: all .3s;
     -webkit-transition: all .3s;
     position: absolute;
@@ -42,8 +43,8 @@
 }
 
 .center-gel {
-    margin-left: calc(-15px * var(--load-size));
-    margin-top: calc(-15px * var(--load-size));
+    margin-left: calc(-15 * var(--unit));
+    margin-top: calc(-15 * var(--unit));
     animation-name: pulse;
     animation-duration: 2s;
     animation-iteration-count: infinite;
@@ -53,188 +54,188 @@
 }
 
 .c1 {
-    margin-left: calc(-47px * var(--load-size));
-    margin-top: calc(-15px * var(--load-size));
+    margin-left: calc(-47 * var(--unit));
+    margin-top: calc(-15 * var(--unit));
 }
 
 .c2 {
-    margin-left: calc(-31px * var(--load-size));
-    margin-top: calc(-43px * var(--load-size));
+    margin-left: calc(-31 * var(--unit));
+    margin-top: calc(-43 * var(--unit));
 }
 
 .c3 {
-    margin-left: calc(1px * var(--load-size));
-    margin-top: calc(-43px * var(--load-size));
+    margin-left: calc(1 * var(--unit));
+    margin-top: calc(-43 * var(--unit));
 }
 
 .c4 {
-    margin-left: calc(17px * var(--load-size));
-    margin-top: calc(-15px * var(--load-size));
+    margin-left: calc(17 * var(--unit));
+    margin-top: calc(-15 * var(--unit));
 }
 
 .c5 {
-    margin-left: calc(-31px * var(--load-size));
-    margin-top: calc(13px * var(--load-size));
+    margin-left: calc(-31 * var(--unit));
+    margin-top: calc(13 * var(--unit));
 }
 
 .c6 {
-    margin-left: calc(1px * var(--load-size));
-    margin-top: calc(13px * var(--load-size));
+    margin-left: calc(1 * var(--unit));
+    margin-top: calc(13 * var(--unit));
 }
 
 .c7 {
-    margin-left: calc(-63px * var(--load-size));
-    margin-top: calc(-43px * var(--load-size));
+    margin-left: calc(-63 * var(--unit));
+    margin-top: calc(-43 * var(--unit));
 }
 
 .c8 {
-    margin-left: calc(33px * var(--load-size));
-    margin-top: calc(-43px * var(--load-size));
+    margin-left: calc(33 * var(--unit));
+    margin-top: calc(-43 * var(--unit));
 }
 
 .c9 {
-    margin-left: calc(-15px * var(--load-size));
-    margin-top: calc(41px * var(--load-size));
+    margin-left: calc(-15 * var(--unit));
+    margin-top: calc(41 * var(--unit));
 }
 
 .c10 {
-    margin-left: calc(-63px * var(--load-size));
-    margin-top: calc(13px * var(--load-size));
+    margin-left: calc(-63 * var(--unit));
+    margin-top: calc(13 * var(--unit));
 }
 
 .c11 {
-    margin-left: calc(33px * var(--load-size));
-    margin-top: calc(13px * var(--load-size));
+    margin-left: calc(33 * var(--unit));
+    margin-top: calc(13 * var(--unit));
 }
 
 .c12 {
-    margin-left: calc(-15px * var(--load-size));
-    margin-top: calc(-71px * var(--load-size));
+    margin-left: calc(-15 * var(--unit));
+    margin-top: calc(-71 * var(--unit));
 }
 
 .c13 {
-    margin-left: calc(-47px * var(--load-size));
-    margin-top: calc(-71px * var(--load-size));
+    margin-left: calc(-47 * var(--unit));
+    margin-top: calc(-71 * var(--unit));
 }
 
 .c14 {
-    margin-left: calc(17px * var(--load-size));
-    margin-top: calc(-71px * var(--load-size));
+    margin-left: calc(17 * var(--unit));
+    margin-top: calc(-71 * var(--unit));
 }
 
 .c15 {
-    margin-left: calc(-47px * var(--load-size));
-    margin-top: calc(41px * var(--load-size));
+    margin-left: calc(-47 * var(--unit));
+    margin-top: calc(41 * var(--unit));
 }
 
 .c16 {
-    margin-left: calc(17px * var(--load-size));
-    margin-top: calc(41px * var(--load-size));
+    margin-left: calc(17 * var(--unit));
+    margin-top: calc(41 * var(--unit));
 }
 
 .c17 {
-    margin-left: calc(-79px * var(--load-size));
-    margin-top: calc(-15px * var(--load-size));
+    margin-left: calc(-79 * var(--unit));
+    margin-top: calc(-15 * var(--unit));
 }
 
 .c18 {
-    margin-left: calc(49px * var(--load-size));
-    margin-top: calc(-15px * var(--load-size));
+    margin-left: calc(49 * var(--unit));
+    margin-top: calc(-15 * var(--unit));
 }
 
 .c19 {
-    margin-left: calc(-63px * var(--load-size));
-    margin-top: calc(-99px * var(--load-size));
+    margin-left: calc(-63 * var(--unit));
+    margin-top: calc(-99 * var(--unit));
 }
 
 .c20 {
-    margin-left: calc(33px * var(--load-size));
-    margin-top: calc(-99px * var(--load-size));
+    margin-left: calc(33 * var(--unit));
+    margin-top: calc(-99 * var(--unit));
 }
 
 .c21 {
-    margin-left: calc(1px * var(--load-size));
-    margin-top: calc(-99px * var(--load-size));
+    margin-left: calc(1 * var(--unit));
+    margin-top: calc(-99 * var(--unit));
 }
 
 .c22 {
-    margin-left: calc(-31px * var(--load-size));
-    margin-top: calc(-99px * var(--load-size));
+    margin-left: calc(-31 * var(--unit));
+    margin-top: calc(-99 * var(--unit));
 }
 
 .c23 {
-    margin-left: calc(-63px * var(--load-size));
-    margin-top: calc(69px * var(--load-size));
+    margin-left: calc(-63 * var(--unit));
+    margin-top: calc(69 * var(--unit));
 }
 
 .c24 {
-    margin-left: calc(33px * var(--load-size));
-    margin-top: calc(69px * var(--load-size));
+    margin-left: calc(33 * var(--unit));
+    margin-top: calc(69 * var(--unit));
 }
 
 .c25 {
-    margin-left: calc(1px * var(--load-size));
-    margin-top: calc(69px * var(--load-size));
+    margin-left: calc(1 * var(--unit));
+    margin-top: calc(69 * var(--unit));
 }
 
 .c26 {
-    margin-left: calc(-31px * var(--load-size));
-    margin-top: calc(69px * var(--load-size));
+    margin-left: calc(-31 * var(--unit));
+    margin-top: calc(69 * var(--unit));
 }
 
 .c27 {
-    margin-left: calc(-79px * var(--load-size));
-    margin-top: calc(-15px * var(--load-size));
+    margin-left: calc(-79 * var(--unit));
+    margin-top: calc(-15 * var(--unit));
 }
 
 .c28 {
-    margin-left: calc(-95px * var(--load-size));
-    margin-top: calc(-43px * var(--load-size));
+    margin-left: calc(-95 * var(--unit));
+    margin-top: calc(-43 * var(--unit));
 }
 
 .c29 {
-    margin-left: calc(-95px * var(--load-size));
-    margin-top: calc(13px * var(--load-size));
+    margin-left: calc(-95 * var(--unit));
+    margin-top: calc(13 * var(--unit));
 }
 
 .c30 {
-    margin-left: calc(49px * var(--load-size));
-    margin-top: calc(41px * var(--load-size));
+    margin-left: calc(49 * var(--unit));
+    margin-top: calc(41 * var(--unit));
 }
 
 .c31 {
-    margin-left: calc(-79px * var(--load-size));
-    margin-top: calc(-71px * var(--load-size));
+    margin-left: calc(-79 * var(--unit));
+    margin-top: calc(-71 * var(--unit));
 }
 
 .c32 {
-    margin-left: calc(-111px * var(--load-size));
-    margin-top: calc(-15px * var(--load-size));
+    margin-left: calc(-111 * var(--unit));
+    margin-top: calc(-15 * var(--unit));
 }
 
 .c33 {
-    margin-left: calc(65px * var(--load-size));
-    margin-top: calc(-43px * var(--load-size));
+    margin-left: calc(65 * var(--unit));
+    margin-top: calc(-43 * var(--unit));
 }
 
 .c34 {
-    margin-left: calc(65px * var(--load-size));
-    margin-top: calc(13px * var(--load-size));
+    margin-left: calc(65 * var(--unit));
+    margin-top: calc(13 * var(--unit));
 }
 
 .c35 {
-    margin-left: calc(-79px * var(--load-size));
-    margin-top: calc(41px * var(--load-size));
+    margin-left: calc(-79 * var(--unit));
+    margin-top: calc(41 * var(--unit));
 }
 
 .c36 {
-    margin-left: calc(49px * var(--load-size));
-    margin-top: calc(-71px * var(--load-size));
+    margin-left: calc(49 * var(--unit));
+    margin-top: calc(-71 * var(--unit));
 }
 
 .c37 {
-    margin-left: calc(81px * var(--load-size));
-    margin-top: calc(-15px * var(--load-size));
+    margin-left: calc(81 * var(--unit));
+    margin-top: calc(-15 * var(--unit));
 }
 
 .r1 {

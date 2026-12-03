@@ -1,0 +1,71 @@
+@using Common.Models.User
+@using Front.UniversalTables.Components
+@inject IDialogService Dialogs
+
+<MudDialog ActionsClass="px-6 pb-4">
+    <TitleContent><TitleDialog MudDialog="Dialog" CloseRequested="Dialog.Cancel" /></TitleContent>
+    <DialogContent>
+        @if (_pages.Count > 0)
+        {
+            <ol class="favorite-list" aria-label="Избранные страницы">
+                @foreach (var page in _pages)
+                {
+                    <li @key="page.Id">
+                        <div class="favorite-page">
+                            <MudIcon Icon="@FavoriteIcons.Resolve(page.Icon)" Color="Color.Primary" />
+                            <div class="favorite-description">
+                                <strong>@(page.Name)</strong>
+                                <small title="@(page.Url)">@(page.Url)</small>
+                            </div>
+                        </div>
+                        <div class="favorite-actions" role="group" aria-label="@($"Действия для «{page.Name}»")">
+                            <span title="Выше"><TableToolbarButton Label="Выше" Icon="@Icons.Material.Filled.ArrowUpward" Disabled="@(page == _pages[0])" OnClick="() => Move(page, -1)" /></span>
+                            <span title="Ниже"><TableToolbarButton Label="Ниже" Icon="@Icons.Material.Filled.ArrowDownward" Disabled="@(page == _pages[^1])" OnClick="() => Move(page, 1)" /></span>
+                            <span title="Редактировать"><TableToolbarButton Label="Редактировать" Icon="@Icons.Material.Filled.Edit" Color="Color.Info" OnClick="() => Edit(page)" /></span>
+                            <span title="Удалить"><TableToolbarButton Label="Удалить" Icon="@Icons.Material.Filled.Delete" Color="Color.Error" OnClick="() => _pages.Remove(page)" /></span>
+                        </div>
+                    </li>
+                }
+            </ol>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">В избранном пока нет страниц.</MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <div class="ut4-form flex-grow-1">
+            <footer>
+                <button type="button" @onclick="Dialog.Cancel">Отмена</button>
+                <button type="button" disabled="@_pages.SequenceEqual(Pages)" @onclick="Save">Сохранить</button>
+            </footer>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public FavoritePage[] Pages { get; set; } = [];
+    private List<FavoritePage> _pages = [];
+
+    protected override void OnInitialized() => _pages = [.. Pages];
+
+    private void Move(FavoritePage page, int offset)
+    {
+        var index = _pages.IndexOf(page);
+        var target = index + offset;
+        if (index >= 0 && target >= 0 && target < _pages.Count)
+            (_pages[index], _pages[target]) = (_pages[target], _pages[index]);
+    }
+
+    private async Task Edit(FavoritePage page)
+    {
+        var parameters = new DialogParameters<DialogFavoritePage> { { d => d.Page, page } };
+        var dialog = await Dialogs.ShowAsync<DialogFavoritePage>("Редактировать избранное", parameters,
+            Helper.DialogOptions with { FullWidth = true, MaxWidth = MaxWidth.Small });
+        if (await dialog.Result is { Canceled: false, Data: FavoritePage edited })
+            _pages[_pages.IndexOf(page)] = edited;
+    }
+
+    private void Save() => Dialog.Close(DialogResult.Ok(_pages.ToArray()));
+}

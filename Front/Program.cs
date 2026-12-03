@@ -62,6 +62,7 @@ try
         builder.Configuration.AddJsonFile($"{AppContext.BaseDirectory}appsettings.{Environment.MachineName}.json").AddEnvironmentVariables();
     else builder.Configuration.AddJsonFile($"{AppContext.BaseDirectory}appsettings.json").AddEnvironmentVariables();
     if (!builder.Environment.IsDevelopment()) builder.Logging.ClearProviders();
+    HexBox.Diagnostics.ApplicationConsole.Register(builder.Logging);
     builder.WebHost.UseNLog();
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddAuthentication(builder.Configuration);
@@ -91,6 +92,9 @@ try
     builder.Services.AddSingleton<TokenService>();
     builder.Services.AddSingleton<MetaDataService>();
     builder.Services.AddSingleton<EventHubService>();
+    builder.Services.AddSingleton<ApplicationConsoleFeed>();
+    builder.Services.AddSingleton<OnlineUserService>();
+    builder.Services.AddScoped<CircuitHandler>(services => services.GetRequiredService<CurrentUserService>());
     builder.Services.AddSingleton<TicketCurrentUserService>();
     builder.Services.AddScoped<TicketViewerCircuit>();
     builder.Services.AddScoped<CircuitHandler>(services => services.GetRequiredService<TicketViewerCircuit>());
@@ -105,7 +109,7 @@ try
         .Select(model => model.Type).Where(type => type.IsDefined(typeof(HistoryTypeAttribute), false))));
     builder.Services.AddUniversalTables(registry =>
     {
-        //var modelRegistry = sp.GetRequiredService<ModelRegistry>();
+        registry.ConfigurePresentation = Front.Components.Shared.UserTablePresentation.Configure;
 
         // настройка полей
         registry.Add<ItSystemModel>(ItSystemModel.OBJECT_TYPE, ItSystemModel.OBJECT_NAME, (services, columns) =>
@@ -195,9 +199,26 @@ try
                 columns.Add(system).Editable(false, inCatalog: true).Title("ИТ-система").Width(systemWidth).CatalogLabel(nameof(ItSystemModel.Name));
                 var targetColumn = columns.Add(target).Editable(false, inCatalog: true).Title(title).Width(300);
                 targetColumn.CatalogLabel(label);
+                if (typeof(T) == typeof(ItSystemTeam) && columns.Data is { Context.Mode: TableMode.Ticket } ticket)
+                {
+                    targetColumn.Definition.FormEditable = true;
+                    var systemId = ticket.Rows(typeof(ItSystemModel)).Cast<ItSystemModel>().SingleOrDefault()?.Id;
+                    var assigned = services.GetRequiredService<WebDataService>()
+                        .GetList<ItSystemTeam>(services.GetRequiredService<CurrentUserService>())
+                        .Where(link => link.ItSystemId == systemId).Select(link => link.TeamId).ToHashSet();
+                    assigned.UnionWith(ticket.Rows(typeof(ItSystemTeam)).Cast<ItSystemTeam>()
+                        .Where(link => !ticket.GetRowState(new(ItSystemTeam.OBJECT_TYPE, link.Id)).IsDeleted)
+                        .Select(link => link.TeamId));
+                    targetColumn.Predict<TeamModel>((_, team) => !assigned.Contains(team.Id));
+                }
             }, catalogDefault: true, catalogCreate: true, catalogDelete: new(targetField, systemField, targetField), editCatalogFieldSettings: true, catalogMinWidth: 32);
             registry.Add<PassportAssignment<T>>(model.GetObjectType(), model.GetObjectName(), (_, columns) =>
-                columns.Add(x => x.Name).Title(title).Width(320), isProjection: true);
+            {
+                var name = columns.Add(x => x.Name).Title(title).Width(320);
+                if (typeof(TTarget) == typeof(DirectoryUser))
+                    name.Definition.CellTemplate = cell => ((PassportAssignment<T>)cell.Row).UserId is Guid id
+                        ? Front.Components.Shared.UserView.ForId(id) : builder => builder.AddContent(0, cell.Value);
+            }, isProjection: true);
         }
         void AddPersonAssignment<T>(System.Linq.Expressions.Expression<Func<T, Guid>> system)
             where T : class, IModel, IChildUser, new() =>
@@ -324,7 +345,6 @@ try
                 .SearchText(vm => vm.CreateUtc.ToString()).Definition.FormVisible = false;
             columns.Add(x => x.UpdateUtc).Title("Дата изменения").CatalogDisplay(vm => vm.UpdateUtc.ToString(catalogDateFormat))
                 .SearchText(vm => vm.UpdateUtc.ToString()).Definition.FormVisible = false;
-            columns.Add(x => x.BackupPolicyId).Title("Задание резервного копирования").Editable(inCatalog: true).CatalogLabel(nameof(BackupPolicy.Name));
         }, catalogDefault: true, catalogCreate: true, catalogDelete: new(nameof(VmModel.Name), nameof(VmModel.ItSystemId), nameof(VmModel.ClusterId))
             { ConfirmationMessage = "Перед удалением ВМ удалите или перенесите её зависимые записи отдельными операциями." },
             catalogBulkEdit: true, catalogHistoryRestore: true, editCatalogFieldSettings: true, catalogMinWidth: 32);
@@ -419,7 +439,7 @@ try
         void AddHandbook<T>(System.Linq.Expressions.Expression<Func<T, string>> name,
             System.Linq.Expressions.Expression<Func<T, string?>> detail,
             string collection,
-            (int Name, int Detail) catalogWidths, IReadOnlyDictionary<Guid, string>? keyNames = null, string detailTitle = "Описание")
+            (int Name, int Detail) catalogWidths, IReadOnlyDictionary<Guid, string>? keyNames = null)
             where T : class, IModel, new()
         {
             var model = new T();
@@ -427,7 +447,7 @@ try
             {
                 if (keyNames is not null) AddKeyColumn(columns, keyNames);
                 var nameColumn = columns.Add(name).Title("Наименование");
-                var detailColumn = columns.Add(detail).Title(detailTitle);
+                var detailColumn = columns.Add(detail).Title("Описание");
                 var vmColumn = AddRelatedChildren(services, columns, collection, (VmModel vm) =>
                     columns.IsCatalog && columns.Data?.CanReadField(typeof(VmModel), nameof(VmModel.Name)) == true
                         ? vm.Name : vm.Id.ToString());
@@ -478,7 +498,6 @@ try
             editCatalogFieldSettings: true, catalogMinWidth: 32);
         AddHandbook<VmFunction>(x => x.Name, x => x.Description, nameof(VmFunction.Vms), catalogWidths: (250, 400));
         AddHandbook<BackupType>(x => x.Name, x => x.Description, nameof(BackupType.Vms), catalogWidths: (220, 330));
-        AddHandbook<BackupPolicy>(x => x.Name, x => x.Type, nameof(BackupPolicy.Vms), catalogWidths: (220, 330), detailTitle: "Тип");
         void AddCatalogHandbook<T>(Action<Front.UniversalTables.Configuration.Columns<T>> configure, CatalogParentage? deletion = null, IReadOnlyList<Guid>? creationKeys = null)
             where T : class, IModel, new()
         {

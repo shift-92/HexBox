@@ -12,7 +12,7 @@ public sealed class CommandDispatcher : IDisposable
     {
         public CommandEnvelope Command { get; } = command;
         public HashSet<string> Scopes { get; } = command.Context.IsCatalog &&
-            command.Request.Deserialize<EditRequest>(TableJson.Options) is { Kind: ChangeKind.BulkEdit, BulkRows: { } rows }
+            command.Request.Deserialize<EditRequest>(TableJson.Options) is { Kind: ChangeKind.BulkEdit or ChangeKind.DeleteMany, BulkRows: { } rows }
             ? rows.Select(row => command.Context.OperationScope(row.Root)).Append(command.Scope).ToHashSet() : [command.Scope];
         public bool Active { get; set; } = true;
         public CommandCompletion? Outcome { get; set; }

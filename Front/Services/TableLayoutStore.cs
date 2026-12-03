@@ -130,7 +130,6 @@ public class TableLayoutStore(BackService back, EventHubService events) : ITable
             new(nameof(HardwareMain.Site), 90), new(nameof(VmVirtualizationCluster.Servers), 110), new(nameof(VmVirtualizationCluster.Vms), 110), new(nameof(VmVirtualizationCluster.Luns), 110)],
         [VmFunction.OBJECT_TYPE] = [new(nameof(VmFunction.Name), 250), new(nameof(VmFunction.Description), 400), new(nameof(VmFunction.Vms), 110)],
         [BackupType.OBJECT_TYPE] = [new(nameof(BackupType.Name), 220), new(nameof(BackupType.Description), 330), new(nameof(BackupType.Vms), 110)],
-        [BackupPolicy.OBJECT_TYPE] = [new(nameof(BackupPolicy.Name), 220), new(nameof(BackupPolicy.Type), 330), new(nameof(BackupPolicy.Vms), 110)],
         [Os.OBJECT_TYPE] = [new(nameof(Os.Name), 280), new(nameof(Os.Support), 110), new(nameof(Os.Type), 110),
             new(nameof(Os.Description), 270), new(nameof(Os.Servers), 110), new(nameof(Os.Vms), 110),
             new(nameof(Os.Backups), 110), new(nameof(Os.Others), 110)],

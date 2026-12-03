@@ -65,7 +65,7 @@ internal static class RuleTableConfiguration
             Ports(columns.Add(x => x.PortType).Width(170), columns.Add(x => x.StartPort).Width(170), columns.Add(x => x.EndPort).Width(170));
             var source = columns.Add(x => x.IpId).Title("Источник").Editable(inCatalog: true).Width(170).CatalogLabel(nameof(IpModel.Address));
             if (columns.Data?.Context.Mode == TableMode.Ticket)
-                source.Predict<object>((_, candidate) => CanChooseEndpoint(columns.Data, candidate, requireLocal: true));
+                source.Predict<object>((_, candidate) => CanChooseEndpoint(columns.Data, candidate, RuleExternalNet.OBJECT_TYPE));
             columns.Add(x => x.Port).Title("Порт источника").Width(170).Editable(inCatalog: true);
         }, catalogDefault: true, catalogCreate: true, catalogBulkEdit: true, editCatalogFieldSettings: true, catalogMinWidth: 32,
             catalogDelete: new(nameof(RuleExternalNet.Name), nameof(RuleExternalNet.IpId))
@@ -96,7 +96,7 @@ internal static class RuleTableConfiguration
             var data = columns.Data;
             var editingInCatalog = data is { Context.IsCatalog: true, IsCatalogCreation: false };
             columns.Add(x => x.IpId).Title("IP адрес").Width(170).Editable(inCatalog: true).CatalogLabel(nameof(IpModel.Address))
-                .Predict<object>((draft, candidate) => CanChooseEndpoint(data, candidate, requireLocal: true) &&
+                .Predict<object>((draft, candidate) => CanChooseEndpoint(data, candidate, RuleUserNetAccess.OBJECT_TYPE) &&
                     ((!editingInCatalog && !draft.IsFixed(ruleField)) || draft.GetValue(ruleField) is Guid ruleId &&
                     data?.FindReadableItem(typeof(RuleUserNet), ruleId) is RuleUserNet rule && MatchesSystem(data, candidate, rule)))
                 .ValuesChanged(values =>
@@ -139,11 +139,15 @@ internal static class RuleTableConfiguration
             data.FindReadableItem(typeof(Cluster), clusterId) is Cluster cluster && rule.ItSystemId == cluster.ItSystemId;
     }
 
-    private static bool CanChooseEndpoint(ITableDataSource? data, object candidate, bool requireLocal = false)
+    private static bool CanChooseEndpoint(ITableDataSource? data, object candidate, string ruleType)
     {
         if (candidate is TicketRuleHost pending)
-            return data is CompositeTableDataSource { Context.Mode: TableMode.Ticket } session && session.IsActiveTicketRow(new(pending.Key.Type, pending.Key.Id));
-        return candidate is IpModel ip && (!requireLocal || data?.Context.Mode != TableMode.Ticket ||
+        {
+            var host = new TableKey(pending.Key.Type, pending.Key.Id);
+            return data is CompositeTableDataSource { Context.Mode: TableMode.Ticket } session && session.IsActiveTicketRow(host) &&
+                DeferredRuleIp.AllowsHost(ruleType, session.GetRowState(host).IsAdded);
+        }
+        return candidate is IpModel ip && (ruleType == RuleServerNet.OBJECT_TYPE || data?.Context.Mode != TableMode.Ticket ||
             data is CompositeTableDataSource ticket && ticket.IsActiveTicketRow(new(IpModel.OBJECT_TYPE, ip.Id)));
     }
 
@@ -173,7 +177,7 @@ internal static class RuleTableConfiguration
 
         ip.Predict<object>((draft, candidate) =>
         {
-            if (!CanChooseEndpoint(data, candidate)) return false;
+            if (!CanChooseEndpoint(data, candidate, RuleServerNet.OBJECT_TYPE)) return false;
             var id = candidate is TicketRuleHost host ? host.OptionId : ((IpModel)candidate).Id;
             return !Equals(draft.GetValue(oppositeIp), id) && AllowsSide(draft, id);
         });

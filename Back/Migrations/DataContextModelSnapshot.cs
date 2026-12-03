@@ -16,7 +16,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261201212708_DirectorySyncOperator";
+    public override string LastMigrationId => "20261202152330_RemoveBackupPolicy";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -374,90 +374,6 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .ToTable(tb => tb.IsTemporal(ttb =>
                         {
                             ttb.UseHistoryTable("history_support_types", "agreement");
-                            ttb
-                                .HasPeriodStart("period_start")
-                                .HasColumnName("period_start");
-                            ttb
-                                .HasPeriodEnd("period_end")
-                                .HasColumnName("period_end");
-                        }))
-                    .HasAnnotation("HexBox:CatalogCreate", true)
-                    .HasAnnotation("HexBox:CatalogDeleteParents", new string[0]);
-            });
-
-        modelBuilder.Entity("Common.Models.Backup.BackupPolicy", b =>
-            {
-                b.Property<Guid>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("uniqueidentifier")
-                    .HasColumnName("id")
-                    .HasColumnOrder(0)
-                    .HasDefaultValueSql("NEWID()");
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasMaxLength(30)
-                    .HasColumnType("nvarchar(30)")
-                    .HasColumnName("name")
-                    .HasColumnOrder(2)
-                    .HasAnnotation("HexBox:CatalogEditable", true);
-
-                var sequenceId = b.Property<long>("SequenceId")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("bigint")
-                    .HasColumnName("sequence_id")
-                    .HasColumnOrder(1);
-
-                SqlServerPropertyBuilderExtensions.UseIdentityColumn(sequenceId);
-
-                b.Property<Guid?>("ServiceBy")
-                    .HasColumnType("uniqueidentifier")
-                    .HasColumnName("service_by")
-                    .HasColumnOrder(7);
-
-                b.Property<string>("Type")
-                    .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("nvarchar(100)")
-                    .HasColumnName("type")
-                    .HasColumnOrder(3)
-                    .HasAnnotation("HexBox:CatalogEditable", true);
-
-                b.Property<Guid>("UserBy")
-                    .HasColumnType("uniqueidentifier")
-                    .HasColumnName("user_by")
-                    .HasColumnOrder(6);
-
-                b.Property<DateTime>("period_end")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("datetime2")
-                    .HasColumnName("period_end")
-                    .HasColumnOrder(5);
-
-                b.Property<DateTime>("period_start")
-                    .ValueGeneratedOnAddOrUpdate()
-                    .HasColumnType("datetime2")
-                    .HasColumnName("period_start")
-                    .HasColumnOrder(4);
-
-                var key = b.HasKey("Id");
-
-                SqlServerKeyBuilderExtensions.IsClustered(key, false);
-
-                b.HasIndex(new[] { "Name" }, "policies_name")
-                    .IsUnique();
-
-                var index = b.HasIndex(new[] { "SequenceId" }, "policies_sequence_id")
-                    .IsUnique();
-
-                SqlServerIndexBuilderExtensions.IsClustered(index);
-
-                b.ToTable("policies", "backup");
-
-                b
-                    .ToTable(tb => tb.IsTemporal(ttb =>
-                        {
-                            ttb.UseHistoryTable("history_policies", "backup");
                             ttb
                                 .HasPeriodStart("period_start")
                                 .HasColumnName("period_start");
@@ -5562,73 +5478,105 @@ partial class DataContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Common.Models.Sys.ApiLog", b =>
             {
-                b.Property<string>("Id")
-                    .HasMaxLength(22)
-                    .HasColumnType("nvarchar(22)")
-                    .HasColumnName("id");
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("id")
+                    .HasColumnOrder(0)
+                    .HasDefaultValueSql("NEWID()");
 
                 b.Property<DateTime>("DateTimeUtc")
                     .HasColumnType("datetime")
-                    .HasColumnName("datetime_utc");
+                    .HasColumnName("datetime_utc")
+                    .HasColumnOrder(3);
 
                 b.Property<decimal>("Duration")
                     .HasPrecision(18, 2)
                     .HasColumnType("decimal(18,2)")
-                    .HasColumnName("duration");
+                    .HasColumnName("duration")
+                    .HasColumnOrder(11);
 
                 b.Property<string>("Exception")
                     .HasColumnType("nvarchar(max)")
-                    .HasColumnName("exception");
+                    .HasColumnName("exception")
+                    .HasColumnOrder(15);
 
                 b.Property<string>("Ip")
                     .HasMaxLength(50)
                     .HasColumnType("nvarchar(50)")
-                    .HasColumnName("ip");
+                    .HasColumnName("ip")
+                    .HasColumnOrder(8);
 
                 b.Property<string>("IpService")
                     .HasMaxLength(50)
                     .HasColumnType("nvarchar(50)")
-                    .HasColumnName("ip_service");
+                    .HasColumnName("ip_service")
+                    .HasColumnOrder(6);
 
                 b.Property<string>("Method")
                     .IsRequired()
                     .HasMaxLength(10)
                     .HasColumnType("nvarchar(10)")
-                    .HasColumnName("method");
+                    .HasColumnName("method")
+                    .HasColumnOrder(4);
 
                 b.Property<string>("Path")
                     .IsRequired()
                     .HasMaxLength(100)
                     .HasColumnType("nvarchar(100)")
-                    .HasColumnName("path");
+                    .HasColumnName("path")
+                    .HasColumnOrder(5);
 
                 b.Property<string>("Query")
                     .HasColumnType("nvarchar(max)")
-                    .HasColumnName("query");
+                    .HasColumnName("query")
+                    .HasColumnOrder(12);
 
                 b.Property<string>("Request")
                     .HasColumnType("nvarchar(max)")
-                    .HasColumnName("request");
+                    .HasColumnName("request")
+                    .HasColumnOrder(13);
 
                 b.Property<string>("Response")
                     .HasColumnType("nvarchar(max)")
-                    .HasColumnName("response");
+                    .HasColumnName("response")
+                    .HasColumnOrder(14);
+
+                var sequenceId = b.Property<long>("SequenceId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("sequence_id")
+                    .HasColumnOrder(1);
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(sequenceId);
 
                 b.Property<string>("Service")
                     .HasMaxLength(50)
                     .HasColumnType("nvarchar(50)")
-                    .HasColumnName("service");
+                    .HasColumnName("service")
+                    .HasColumnOrder(7);
 
                 b.Property<int>("Status")
                     .HasColumnType("int")
-                    .HasColumnName("status");
+                    .HasColumnName("status")
+                    .HasColumnOrder(10);
+
+                b.Property<string>("TraceId")
+                    .IsRequired()
+                    .HasMaxLength(22)
+                    .HasColumnType("nvarchar(22)")
+                    .HasColumnName("trace_id")
+                    .HasColumnOrder(2);
 
                 b.Property<string>("User")
                     .HasMaxLength(50)
                     .HasColumnType("nvarchar(50)")
-                    .HasColumnName("user");
+                    .HasColumnName("user")
+                    .HasColumnOrder(9);
 
-                b.HasKey("Id");
+                var key = b.HasKey("Id");
+
+                SqlServerKeyBuilderExtensions.IsClustered(key, false);
 
                 b.HasIndex(new[] { "DateTimeUtc" }, "api_log_datetime_utc");
 
@@ -5640,9 +5588,17 @@ partial class DataContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex(new[] { "Path" }, "api_log_path");
 
+                var index = b.HasIndex(new[] { "SequenceId" }, "api_log_sequence_id")
+                    .IsUnique();
+
+                SqlServerIndexBuilderExtensions.IsClustered(index);
+
                 b.HasIndex(new[] { "Service" }, "api_log_service");
 
                 b.HasIndex(new[] { "Status" }, "api_log_status");
+
+                b.HasIndex(new[] { "TraceId" }, "api_log_trace_id")
+                    .IsUnique();
 
                 b.HasIndex(new[] { "User" }, "api_log_user");
 
@@ -5684,7 +5640,71 @@ partial class DataContextModelSnapshot : ModelSnapshot
                 b.ToTable("catalog_commands", "system");
             });
 
-        modelBuilder.Entity("Common.Models.Sys.DbFeedBack", b =>
+        modelBuilder.Entity("Common.Models.Sys.DefaultSetting", b =>
+            {
+                b.Property<string>("Key")
+                    .HasMaxLength(50)
+                    .HasColumnType("nvarchar(50)")
+                    .HasColumnName("key");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasColumnType("nvarchar(max)")
+                    .HasColumnName("value");
+
+                b.HasKey("Key");
+
+                b.ToTable("defaults", "system");
+
+                b.HasData(
+                    new
+                    {
+                        Key = "GROUP_DN",
+                        Value = "[\"DC=DOMAIN,DC=RU\"]"
+                    },
+                    new
+                    {
+                        Key = "GROUP_DN_EXCEPTIONS",
+                        Value = "[]"
+                    },
+                    new
+                    {
+                        Key = "GROUP_WHEN_CHANGED",
+                        Value = "2000-01-01"
+                    },
+                    new
+                    {
+                        Key = "USER_DN",
+                        Value = "[\"DC=DOMAIN,DC=RU\"]"
+                    },
+                    new
+                    {
+                        Key = "USER_DN_EXCEPTIONS",
+                        Value = "[]"
+                    },
+                    new
+                    {
+                        Key = "USER_WHEN_CHANGED",
+                        Value = "2000-01-01"
+                    },
+                    new
+                    {
+                        Key = "NETBOX_VRF_UPDATED",
+                        Value = "2000-01-01"
+                    },
+                    new
+                    {
+                        Key = "NETBOX_SUBNET_UPDATED",
+                        Value = "2000-01-01"
+                    },
+                    new
+                    {
+                        Key = "LOG_STORAGE",
+                        Value = "30"
+                    });
+            });
+
+        modelBuilder.Entity("Common.Models.Sys.FeedBack", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -5742,7 +5762,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
                 b.ToTable("feedbacks", "system");
             });
 
-        modelBuilder.Entity("Common.Models.Sys.DbFieldSetting", b =>
+        modelBuilder.Entity("Common.Models.Sys.FieldSetting", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -5855,7 +5875,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasAnnotation("HexBox:CatalogDeleteParents", new string[0]);
             });
 
-        modelBuilder.Entity("Common.Models.Sys.DbWorkerState", b =>
+        modelBuilder.Entity("Common.Models.Sys.WorkerState", b =>
             {
                 b.Property<string>("Name")
                     .HasMaxLength(32)
@@ -5888,70 +5908,6 @@ partial class DataContextModelSnapshot : ModelSnapshot
                 b.HasKey("Name");
 
                 b.ToTable("worker_state", "system");
-            });
-
-        modelBuilder.Entity("Common.Models.Sys.DefaultSetting", b =>
-            {
-                b.Property<string>("Key")
-                    .HasMaxLength(50)
-                    .HasColumnType("nvarchar(50)")
-                    .HasColumnName("key");
-
-                b.Property<string>("Value")
-                    .IsRequired()
-                    .HasColumnType("nvarchar(max)")
-                    .HasColumnName("value");
-
-                b.HasKey("Key");
-
-                b.ToTable("defaults", "system");
-
-                b.HasData(
-                    new
-                    {
-                        Key = "GROUP_DN",
-                        Value = "[\"DC=DOMAIN,DC=RU\"]"
-                    },
-                    new
-                    {
-                        Key = "GROUP_DN_EXCEPTIONS",
-                        Value = "[]"
-                    },
-                    new
-                    {
-                        Key = "GROUP_WHEN_CHANGED",
-                        Value = "2000-01-01"
-                    },
-                    new
-                    {
-                        Key = "USER_DN",
-                        Value = "[\"DC=DOMAIN,DC=RU\"]"
-                    },
-                    new
-                    {
-                        Key = "USER_DN_EXCEPTIONS",
-                        Value = "[]"
-                    },
-                    new
-                    {
-                        Key = "USER_WHEN_CHANGED",
-                        Value = "2000-01-01"
-                    },
-                    new
-                    {
-                        Key = "NETBOX_VRF_UPDATED",
-                        Value = "2000-01-01"
-                    },
-                    new
-                    {
-                        Key = "NETBOX_SUBNET_UPDATED",
-                        Value = "2000-01-01"
-                    },
-                    new
-                    {
-                        Key = "LOG_STORAGE",
-                        Value = "30"
-                    });
             });
 
         modelBuilder.Entity("Common.Models.Team.Team", b =>
@@ -6879,8 +6835,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Value")
                     .IsRequired()
-                    .HasMaxLength(2000)
-                    .HasColumnType("nvarchar(2000)")
+                    .HasColumnType("nvarchar(max)")
                     .HasColumnName("value")
                     .HasColumnOrder(4);
 
@@ -7008,12 +6963,6 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(0)
                     .HasDefaultValueSql("NEWID()");
 
-                b.Property<Guid?>("BackupPolicyId")
-                    .HasColumnType("uniqueidentifier")
-                    .HasColumnName("backup_policy_id")
-                    .HasColumnOrder(19)
-                    .HasAnnotation("HexBox:CatalogEditable", true);
-
                 b.Property<Guid?>("BackupTypeId")
                     .HasColumnType("uniqueidentifier")
                     .HasColumnName("backup_type_id")
@@ -7023,7 +6972,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("ClusterId")
                     .HasColumnType("uniqueidentifier")
                     .HasColumnName("cluster_id")
-                    .HasColumnOrder(20)
+                    .HasColumnOrder(19)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
                 b.Property<int>("CpuCores")
@@ -7114,7 +7063,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("ServiceBy")
                     .HasColumnType("uniqueidentifier")
                     .HasColumnName("service_by")
-                    .HasColumnOrder(24);
+                    .HasColumnOrder(23);
 
                 b.Property<Guid>("TypeId")
                     .HasColumnType("uniqueidentifier")
@@ -7136,7 +7085,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("UserBy")
                     .HasColumnType("uniqueidentifier")
                     .HasColumnName("user_by")
-                    .HasColumnOrder(23);
+                    .HasColumnOrder(22);
 
                 b.Property<Guid?>("VirtualizationClusterId")
                     .HasColumnType("uniqueidentifier")
@@ -7148,19 +7097,17 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
-                    .HasColumnOrder(22);
+                    .HasColumnOrder(21);
 
                 b.Property<DateTime>("period_start")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
-                    .HasColumnOrder(21);
+                    .HasColumnOrder(20);
 
                 var key = b.HasKey("Id");
 
                 SqlServerKeyBuilderExtensions.IsClustered(key, false);
-
-                b.HasIndex("BackupPolicyId");
 
                 b.HasIndex("BackupTypeId");
 
@@ -8819,7 +8766,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
                 b.Navigation("Lun");
             });
 
-        modelBuilder.Entity("Common.Models.Sys.DbFeedBack", b =>
+        modelBuilder.Entity("Common.Models.Sys.FeedBack", b =>
             {
                 b.HasOne("Common.Models.User.User", "User")
                     .WithMany("FeedBacks")
@@ -8990,12 +8937,6 @@ partial class DataContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("Common.Models.Vm.Vm", b =>
             {
-                b.HasOne("Common.Models.Backup.BackupPolicy", "BackupPolicy")
-                    .WithMany("Vms")
-                    .HasForeignKey("BackupPolicyId")
-                    .OnDelete(DeleteBehavior.NoAction)
-                    .HasConstraintName("FK_vms_backup_policies");
-
                 b.HasOne("Common.Models.Backup.BackupType", "BackupType")
                     .WithMany("Vms")
                     .HasForeignKey("BackupTypeId")
@@ -9052,8 +8993,6 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("VirtualizationClusterId")
                     .OnDelete(DeleteBehavior.NoAction)
                     .HasConstraintName("FK_vms_virtualization_clusters");
-
-                b.Navigation("BackupPolicy");
 
                 b.Navigation("BackupType");
 
@@ -9200,11 +9139,6 @@ partial class DataContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Common.Models.Agreement.SupportType", b =>
             {
                 b.Navigation("Hardwares");
-            });
-
-        modelBuilder.Entity("Common.Models.Backup.BackupPolicy", b =>
-            {
-                b.Navigation("Vms");
             });
 
         modelBuilder.Entity("Common.Models.Backup.BackupType", b =>

@@ -82,30 +82,30 @@ public sealed class TableCommandTransport : ICommandTransport, IDisposable
         if (command.Context.Mode != TableMode.Live || !command.Context.IsCatalog || command.Context.UserId != _user.UserId)
             return new(TransportStatus.Rejected, "Недоступный контекст каталога.");
         var edit = command.Request.Deserialize<EditRequest>(TableJson.Options);
-        if (edit is not { Kind: ChangeKind.Edit or ChangeKind.Add or ChangeKind.Copy or ChangeKind.Delete or ChangeKind.BulkEdit, Collections.Count: 0 } ||
+        if (edit is not { Kind: ChangeKind.Edit or ChangeKind.Add or ChangeKind.Copy or ChangeKind.Delete or ChangeKind.DeleteMany or ChangeKind.BulkEdit, Collections.Count: 0 } ||
             edit.Root.Id == Guid.Empty || command.ActionId == Guid.Empty || command.Scope != command.Context.OperationScope(edit.Root))
-            return new(TransportStatus.Rejected, "Ожидается изменение полей одной строки каталога.");
+            return new(TransportStatus.Rejected, "Некорректная команда каталога.");
         var creating = edit.Kind is ChangeKind.Add or ChangeKind.Copy;
-        var deleting = edit.Kind == ChangeKind.Delete;
+        var deleting = edit.Kind is ChangeKind.Delete or ChangeKind.DeleteMany;
         if (!_cache.GetData().TryGetValue(edit.Root.ObjectType, out var setting) || !_registry.Contains(setting.Type))
             return new(TransportStatus.Rejected, "Строка недоступна.");
         if (!CatalogFieldAccess.CanManage(_user, edit.Root.ObjectType))
             return new(TransportStatus.Rejected, "Нет доступа к изменению настроек каталога.");
         var registration = _registry.Get(setting.Type);
         var meta = _cache.Meta.MetaData.GetValueOrDefault(edit.Root.ObjectType);
-        if (deleting && (registration.CatalogDelete is null || registration.CatalogDelete.ProtectedKeys?.Contains(edit.Root.Id) == true || !_user.IsAccess(meta, EnumLevelAccess.Remove) || !CatalogFieldAccess.CanReadModel(_user, meta) ||
-            edit.ExpectedParents is not { } parents || !parents.Keys.ToHashSet().SetEquals(registration.CatalogDelete.Parents) ||
-            edit.Fields.Count != 0 || edit.SelectedRoots is not null || edit.SourceId.HasValue))
+        if (deleting && (registration.CatalogDelete is null || !_user.IsAccess(meta, EnumLevelAccess.Remove) ||
+            !CatalogFieldAccess.CanReadModel(_user, meta) || edit.Fields.Count != 0 || edit.SelectedRoots is not null || edit.SourceId.HasValue))
             return new(TransportStatus.Rejected, "Удаление записи недоступно.");
         var assigning = edit.Kind == ChangeKind.Add && registration.CatalogAssignmentFields.Count > 0;
         if (creating && (!(registration.CatalogCreate || assigning) || !_user.IsAccess(meta, EnumLevelAccess.Add)))
             return new(TransportStatus.Rejected, "Создание недоступно.");
-        var bulk = edit.Kind == ChangeKind.BulkEdit;
-        if (bulk && (!registration.CatalogBulkEdit || edit.BulkRows is not { Count: > 0 } batch || batch[0].Root != edit.Root ||
+        var bulk = edit.Kind is ChangeKind.BulkEdit or ChangeKind.DeleteMany;
+        if (bulk && ((!deleting && !registration.CatalogBulkEdit) || edit.ExpectedParents is not null ||
+            edit.BulkRows is not { Count: > 0 } batch || batch[0].Root != edit.Root ||
             batch.Any(r => r.Root.ObjectType != edit.Root.ObjectType || r.Root.Id == Guid.Empty) ||
             batch.DistinctBy(r => r.Root).Count() != batch.Count || edit.Fields.Count != 0))
             return new(TransportStatus.Rejected, "Некорректный набор выделенных строк.");
-        IReadOnlyList<BulkFieldEdit> rows = bulk ? edit.BulkRows! : [new(edit.Root, edit.Fields)];
+        IReadOnlyList<BulkRowChange> rows = bulk ? edit.BulkRows! : [new(edit.Root, edit.Fields) { ExpectedParents = edit.ExpectedParents }];
         if (edit.Kind != ChangeKind.Add)
         {
             var needed = rows.Select(row => creating ? edit.SourceId.GetValueOrDefault() : row.Root.Id).ToHashSet();
@@ -137,8 +137,11 @@ public sealed class TableCommandTransport : ICommandTransport, IDisposable
             }
             if (deleting && registration.CatalogDelete is { } deletion)
             {
+                if (row.Fields.Count != 0 || deletion.ProtectedKeys?.Contains(row.Root.Id) == true ||
+                    row.ExpectedParents is not { } parents || !parents.Keys.ToHashSet().SetEquals(deletion.Parents))
+                    return new(TransportStatus.Rejected, "Удаление записи недоступно.");
                 foreach (var field in deletion.Parents)
-                    patch.Add(new { op = "test", path = "/" + field, value = edit.ExpectedParents![field] });
+                    patch.Add(new { op = "test", path = "/" + field, value = parents[field] });
                 patch.Add(new { op = "remove", path = "/" });
             }
             var changed = new HashSet<string>(StringComparer.Ordinal);
@@ -185,12 +188,12 @@ public sealed class TableCommandTransport : ICommandTransport, IDisposable
     {
         if (command.Context.Mode == TableMode.Ticket) return await _tickets.GetOutcomeAsync(command, ct);
         if (command.Context.IsCatalog && command.Context.UserId == _user.UserId &&
-            command.Request.Deserialize<EditRequest>(TableJson.Options) is { Kind: ChangeKind.Add or ChangeKind.Copy or ChangeKind.Delete or ChangeKind.Edit or ChangeKind.BulkEdit } edit &&
+            command.Request.Deserialize<EditRequest>(TableJson.Options) is { Kind: ChangeKind.Add or ChangeKind.Copy or ChangeKind.Delete or ChangeKind.DeleteMany or ChangeKind.Edit or ChangeKind.BulkEdit } edit &&
             _cache.GetData().ContainsKey(edit.Root.ObjectType))
         {
             var operation = edit.Kind switch
             {
-                ChangeKind.Delete => EventHubService.Operation.Delete,
+                ChangeKind.Delete or ChangeKind.DeleteMany => EventHubService.Operation.Delete,
                 ChangeKind.Add or ChangeKind.Copy => EventHubService.Operation.Add,
                 _ => EventHubService.Operation.Update
             };

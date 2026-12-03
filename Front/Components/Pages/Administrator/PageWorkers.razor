@@ -1,4 +1,5 @@
 ﻿@page "/Administrator/Workers"
+@using Common.Models.Sys
 @using Microsoft.AspNetCore.SignalR.Client
 @attribute [Authorize]
 @inject CurrentUserService _currentUser
@@ -27,18 +28,19 @@
     <MudGrid Spacing="5" Justify="Justify.Center">
         @foreach (var worker in _workers)
         {
-            <MudItem xs="12" sm="12" md="6" lg="4" xl="3">
+            var enabled = worker.Value.Setting.JsonDeserialize<Setting>()?.Enable == true;
+            <MudItem @key="worker.Key" xs="12" sm="12" md="6" lg="4" xl="3">
                 <MudCard Class="relative">
                     <MudCardContent>
                         @Description((string.IsNullOrEmpty(worker.Value.DisplayName) ? worker.Key : worker.Value.DisplayName, string.IsNullOrEmpty(worker.Value.Description) ? "Нет описания." : worker.Value.Description))
-                        <MudText Typo="Typo.h6" Color="@(worker.Value.Enable ? Color.Primary : Color.Secondary)"><b>@(string.IsNullOrEmpty(worker.Value.DisplayName) ? worker.Key : worker.Value.DisplayName)</b></MudText>
+                        <MudText Typo="Typo.h6" Color="@(enabled ? Color.Primary : Color.Secondary)"><b>@(string.IsNullOrEmpty(worker.Value.DisplayName) ? worker.Key : worker.Value.DisplayName)</b></MudText>
                         <MudText Typo="Typo.caption" Color="Color.Primary"><b>@worker.Key</b></MudText>
                         <div class="d-flex gap-2">
                             <MudText Typo="Typo.body1" Color="Color.Primary">@worker.Value.DateTimeUtc.AddMinutes(_currentUser.TimeZone).ToString(Helper.FORMAT_MINUTE)</MudText>
                             @GetStatus(worker.Value.State, _currentUser.TimeZone, worker.Value.DateTimeUtc, worker.Value.Setting)
                         </div>
                         <div class="d-flex justify-space-between gap-2 mt-2">
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                            <MudIconButton aria-label="Изменить настройки" Icon="@Icons.Material.Filled.Edit"
                                            Variant="Variant.Filled"
                                            DropShadow="false"
                                            Color="Color.Primary"
@@ -56,10 +58,10 @@
                                         </MudCard>
                                     </TooltipContent>
                                     <ChildContent>
-                                        <MudIconButton Size="Size.Small"
-                                                       Disabled="worker.Value.State == 0 || worker.Value.State == 1 || !worker.Value.Enable"
+                                        <MudIconButton aria-label="Запустить" Size="Size.Small"
+                                                       Disabled="worker.Value.State != 4 || !enabled"
                                                        Icon="@Icons.Material.Filled.PlayArrow"
-                                                       OnClick="@(async () => await _back.ManagerWorker(worker.Key, "start"))"
+                                                       OnClick="@(() => ManageWorker(worker.Key, "start"))"
                                                        Variant="Variant.Filled"
                                                        DropShadow="false"
                                                        Color="Color.Primary" />
@@ -77,16 +79,16 @@
                                         </MudCard>
                                     </TooltipContent>
                                     <ChildContent>
-                                        <MudIconButton Size="Size.Small"
-                                                       Disabled="worker.Value.State == 4 || !worker.Value.Enable"
+                                        <MudIconButton aria-label="Остановить" Size="Size.Small"
+                                                       Disabled="worker.Value.State == 4"
                                                        Icon="@Icons.Material.Filled.Stop"
-                                                       OnClick="@(async () => await _back.ManagerWorker(worker.Key, "stop"))"
+                                                       OnClick="@(() => ManageWorker(worker.Key, "stop"))"
                                                        Variant="Variant.Filled"
                                                        DropShadow="false"
                                                        Color="Color.Primary" />
                                     </ChildContent>
                                 </MudTooltip>
-                                                                <MudTooltip Color="MudBlazor.Color.Inherit">
+                                <MudTooltip Color="MudBlazor.Color.Inherit">
                                     <TooltipContent>
                                         <MudCard Style="width: 300px;">
                                             <MudCardHeader Class="d-flex flex-column align-start mud-theme-primary py-2">
@@ -98,10 +100,10 @@
                                         </MudCard>
                                     </TooltipContent>
                                     <ChildContent>
-                                        <MudIconButton Size="Size.Small"
-                                                       Disabled="!worker.Value.Enable"
+                                        <MudIconButton aria-label="Перезапустить" Size="Size.Small"
+                                                       Disabled="!enabled"
                                                        Icon="@Icons.Material.Filled.RestartAlt"
-                                                       OnClick="@(async () => await _back.ManagerWorker(worker.Key, "restart"))"
+                                                       OnClick="@(() => ManageWorker(worker.Key, "restart"))"
                                                        Variant="Variant.Filled"
                                                        DropShadow="false"
                                                        Color="Color.Primary" />
@@ -119,16 +121,16 @@
                                         </MudCard>
                                     </TooltipContent>
                                     <ChildContent>
-                                        <MudIconButton Size="Size.Small"
+                                        <MudIconButton aria-label="Запустить однократно" Size="Size.Small"
                                                        Icon="@Icons.Material.Filled.DoubleArrow"
-                                                       OnClick="@(async () => await _back.ManagerWorker(worker.Key, "startforce"))"
+                                                       OnClick="@(() => ManageWorker(worker.Key, "startforce"))"
                                                        Variant="Variant.Filled"
                                                        DropShadow="false"
                                                        Color="Color.Primary" />
                                     </ChildContent>
                                 </MudTooltip>
                             </div>
-                            <MudButton OnClick="async () => await OpenDetailing(worker)"
+                            <MudButton OnClick="() => { _logWorker = worker.Key; _showLog = true; }"
                                        Variant="Variant.Filled"
                                        DropShadow="false"
                                        Color="Color.Primary">
@@ -140,6 +142,12 @@
             </MudItem>
         }
     </MudGrid>
+
+    <MudDialog @bind-Visible="_showLog" Options="LogOptions">
+        <TitleContent><MudText Typo="Typo.h6">Журнал запросов · @_logWorker</MudText></TitleContent>
+        <DialogContent><ApiLogTable @key="_logWorker" WorkerName="@_logWorker" Height="min(60dvh, 650px)" /></DialogContent>
+        <DialogActions><MudButton OnClick="() => _showLog = false">Закрыть</MudButton></DialogActions>
+    </MudDialog>
 
     <MudDialog @bind-Visible="_showDialog" Options="Helper.DialogOptions">
         <TitleContent>
@@ -153,7 +161,7 @@
                 <MudSwitch @bind-Value="_selectedEnable"
                            Label="@(_selectedEnable ? "Включен" : "Выключен")"
                            Color="_selectedEnable? Color.Success: Color.Default" />
-                <MudIconButton Variant="Variant.Filled" DropShadow="false" Color="Color.Error" Icon="@Icons.Material.Filled.Delete" OnClick="DeleteWorker" />
+                <MudIconButton aria-label="Удалить воркер" Variant="Variant.Filled" DropShadow="false" Color="Color.Error" Icon="@Icons.Material.Filled.Delete" OnClick="DeleteWorker" />
             </div>
             <MudTextField @bind-Value="_selectedDisplayName"
                           Variant="Variant.Outlined"
@@ -179,9 +187,9 @@
                             }
                         </div>
                         <fieldset class="mud-input-outlined-border">
-                            <legend>Время для запуска</legend>
+                            <legend>Часы запуска (UTC)</legend>
                         </fieldset>
-                        <span class="mud-input-outlined-span" style="position: absolute; left: 16px; top: -8px; font-size: .75rem;">Время для запуска</span>
+                        <span class="mud-input-outlined-span" style="position: absolute; left: 16px; top: -8px; font-size: .75rem;">Часы запуска (UTC)</span>
                     </div>
                 </div>
             </div>
@@ -204,7 +212,10 @@ else
 }
 @code {
     private HubConnection? _hub;
-    private Dictionary<string, Status> _workers = [];
+    private static readonly DialogOptions LogOptions = Helper.DialogOptions with { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true };
+    private string _logWorker = string.Empty;
+    private bool _showLog;
+    private Dictionary<string, WorkerState> _workers = [];
     private bool _showDialog;
     private bool _isRender;
 
@@ -213,27 +224,35 @@ else
         if (firstRender)
         {
             if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
-            _workers = (await _back.GetWorkerStates()).JsonDeserialize(Array.Empty<Status>()).ToDictionary(x => x.Name, x => new Status(x.State, x.DateTimeUtc, x.DisplayName, x.Description, x.Setting)) ?? [];
+            _webData.WebDataEvent += Event;
             _hub = new HubConnectionBuilder().WithUrl($"{_configuration.GetSection("EventUrl").Value}/workerhub", config =>
             {
                 config.AccessTokenProvider = async () => await _token.GetToken();
                 config.HttpMessageHandlerFactory = x => Configure.GetHandler(_configuration);
             }).WithAutomaticReconnect(new Configure.RetryPolicyLoop()).Build();
-            _hub.On<string, int, DateTime>("WorkerState", async (name, state, date) =>
+            _hub.On<string, int, DateTime>("WorkerState", (name, state, date) => InvokeAsync(() =>
             {
-                if (_workers.TryGetValue(name, out var status))
+                if (!_workers.TryGetValue(name, out var status))
                 {
-                    status.State = state;
-                    status.DateTimeUtc = date;
+                    status = new WorkerState { Name = name };
+                    _workers.Add(name, status);
                 }
-                else
+                status.State = state;
+                status.DateTimeUtc = date;
+                StateHasChanged();
+            }));
+            try { await _hub.StartAsync(); }
+            catch (Exception ex) { _snack.Add($"Не удалось подключиться к обновлениям статусов. {ex.Message}", Severity.Warning); }
+            var snapshot = await _back.GetWorkerStates();
+            foreach (var worker in snapshot)
+            {
+                if (_workers.TryGetValue(worker.Name, out var live) && live.DateTimeUtc >= worker.DateTimeUtc)
                 {
-                    _workers.Add(name, new Status(state, date));
+                    worker.State = live.State;
+                    worker.DateTimeUtc = live.DateTimeUtc;
                 }
-                await InvokeAsync(StateHasChanged);
-            });
-            await _hub.StartAsync();
-            _webData.WebDataEvent += Event;
+                _workers[worker.Name] = worker;
+            }
             _isRender = true;
             StateHasChanged();
         }
@@ -260,14 +279,14 @@ else
     private bool _selectedEnable;
     private int[] _selectedHours = [];
     private long _selectedInterval;
-    private void OpenEditDialog(KeyValuePair<string, Status> status)
+    private void OpenEditDialog(KeyValuePair<string, WorkerState> status)
     {
         _selectedKey = status.Key;
         _selectedDisplayName = status.Value.DisplayName;
         _selectedDescription = status.Value.Description;
         var setting = status.Value.Setting != null ? status.Value.Setting.JsonDeserialize(new Setting()) : new();
         _selectedEnable = setting.Enable;
-        _selectedHours = setting.Hours;
+        _selectedHours = (setting.Hours ?? []).Where(hour => hour is >= 0 and < 24).Distinct().ToArray();
         _selectedInterval = setting.Interval / 1000;
         _showDialog = true;
     }
@@ -280,6 +299,7 @@ else
             if (_selectedDisplayName != null && _selectedDisplayName.Length > 50) throw new Exception("Имя не может быть больше 50 символов.");
             if (_selectedDescription != null && _selectedDescription.Length > 250) throw new Exception("Описание не может быть больше 250 символов.");
             if (_selectedInterval < 60) throw new Exception("Интервал не может быть меньше минуты.");
+            if (_selectedInterval > int.MaxValue / 1000) throw new Exception($"Интервал не может превышать {int.MaxValue / 1000} сек.");
             if (string.IsNullOrWhiteSpace(_selectedDisplayName)) _selectedDisplayName = null;
             if (string.IsNullOrWhiteSpace(_selectedDescription)) _selectedDescription = null;
 
@@ -310,15 +330,19 @@ else
 
     private async Task DeleteWorker()
     {
-        if (!(await _dialog.ShowMessageBoxAsync(
+        if (await _dialog.ShowMessageBoxAsync(
             "Удаление",
             "Удалить воркер: <b>{0} ({1})</b>?".ToMarkupString(_selectedDisplayName, _selectedKey),
             yesText: "Да",
             cancelText: "Нет",
-            options: Helper.DialogOptions)).HasValue) return;
-        _showDialog = false;
-        await _back.DeleteWorker(_selectedKey);
-        _workers.Remove(_selectedKey);
+            options: Helper.DialogOptions) != true) return;
+        try
+        {
+            await _back.DeleteWorker(_selectedKey);
+            _workers.Remove(_selectedKey);
+            _showDialog = false;
+        }
+        catch (HttpRequestException ex) { _snack.Add(ex.Message, Severity.Error); }
     }
 
     private RenderFragment<(string, string)> Description => description =>
@@ -349,57 +373,34 @@ else
         4 => @<MudText Color="Color.Primary"><b>Остановлен</b></MudText>,
         _ => @<MudText Color="Color.Default"><b>Неизвестный</b></MudText>,
     };
-        private static string GetNextDate(int timeZone, DateTime? date, string? setting)
+    private static string GetNextDate(int timeZone, DateTime? date, string? setting)
     {
         if (!date.HasValue || string.IsNullOrEmpty(setting)) return string.Empty;
-        var set = setting.JsonDeserialize(new Setting());
-        if (set == null) return string.Empty;
-        if (set.Hours.Length > 0)
-        {
-            var dateNext = set.Hours.Min(x =>
-            {
-                var dateStart = date.Value.AddMilliseconds(set.Interval);
-                while (dateStart.Hour != x) dateStart = dateStart.AddMilliseconds(300000);
-                return dateStart;
-            });
-            return $"до {dateNext.AddMinutes(timeZone):dd.MM HH:mm}";
-        }
-        return $"до {date.Value.AddMinutes(timeZone).AddMilliseconds(set.Interval):dd.MM HH:mm}";
+        var set = setting.JsonDeserialize<Setting>();
+        if (set is null || set.Interval is < 0 or > int.MaxValue) return string.Empty;
+        var next = date.Value.AddMilliseconds(Math.Max(60000, set.Interval));
+        if (set.Hours?.Where(hour => hour is >= 0 and < 24).ToArray() is { Length: > 0 } hours)
+            while (!hours.Contains(next.Hour)) next = next.AddMinutes(5);
+        return $"до {next.AddMinutes(timeZone):dd.MM HH:mm}";
     }
 
-    private async Task OpenDetailing(KeyValuePair<string, Status> status)
+    private async Task ManageWorker(string name, string action)
     {
-        // DialogParameters parameters = new DialogParameters();
-        // IDialogReference dialog;
-        // parameters["Name"] = status.Key;
-        // parameters["DisplayName"] = status.Value.DisplayName;
-        // parameters["Description"] = status.Value.Description;
-        // dialog = await _dialog.ShowAsync<DialogServiceDetailing>("", parameters, _options);
-        // await dialog.Result;
+        try { await _back.ManagerWorker(name, action); }
+        catch (HttpRequestException ex) { _snack.Add(ex.Message, Severity.Error); }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_hub != null) await _hub.StopAsync();
         _webData.WebDataEvent -= Event;
+        if (_hub != null) await _hub.DisposeAsync();
         GC.SuppressFinalize(this);
-    }
-
-    private class Status(int state, DateTime date, string? displayName = null, string? description = null, string? setting = null)
-    {
-        public string Name { get; set; } = string.Empty;
-        public int State { get; set; } = state;
-        public DateTime DateTimeUtc { get; set; } = date;
-        public string? DisplayName { get; set; } = displayName;
-        public string? Description { get; set; } = description;
-        public string? Setting { get; set; } = setting;
-        public bool Enable => Setting == null ? false : Setting.JsonDeserialize(new Setting()).Enable;
     }
 
     private class Setting
     {
         public bool Enable { get; set; }
         public int[] Hours { get; set; } = [];
-        public long Interval { get; set; }
+        public long Interval { get; set; } = 60000;
     }
 }

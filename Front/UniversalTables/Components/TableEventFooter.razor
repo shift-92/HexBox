@@ -3,7 +3,7 @@
 
 <footer class="ut-footer" inert="@(Busy ? "inert" : null)">
     <span>@(Count == Total ? Total.ToString() : $"{Count} / {Total}")</span>
-    <button title="@(Events.LastOrDefault()?.Message)" @onclick="() => _expanded = !_expanded">@(Events.LastOrDefault()?.Message ?? "Нет событий")</button>
+    <button title="@(Events.LastOrDefault()?.Message)" @onclick="() => _expanded = !_expanded">@Notice(Events.LastOrDefault())</button>
 </footer>
 @if (_expanded)
 {
@@ -11,7 +11,7 @@
         <div class="ut-log-entries">
             @foreach (var entry in Events)
             {
-                <div class="@(entry.IsError ? "ut-error" : "")">@entry.Time.ToLocalTime().ToString("HH:mm:ss") — @entry.Message</div>
+                <div class="@(entry.IsError ? "ut-error" : "")">@(EventLog?.FormatTime?.Invoke(entry.Time) ?? entry.Time.ToLocalTime().ToString("HH:mm:ss")) — @Notice(entry)</div>
             }
         </div>
     </div>
@@ -23,6 +23,10 @@
     [Parameter] public bool Busy { get; set; }
     [Parameter] public IReadOnlyList<TableNotice> LocalEvents { get; set; } = [];
     [Parameter] public TableEventLog? EventLog { get; set; }
+    private static RenderFragment Notice(TableNotice? entry) => entry?.Author is { } author
+        ? @<span><UserView UserId="author.Id" FallbackText="@author.Label" Passive /> · @author.Description</span>
+        : builder => builder.AddContent(0, entry?.Message ?? "Нет событий");
+
     private IReadOnlyList<TableNotice> Events => EventLog?.Entries ?? LocalEvents;
     private TableEventLog? _subscribed;
     private bool _expanded;

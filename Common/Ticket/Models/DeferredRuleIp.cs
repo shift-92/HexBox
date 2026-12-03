@@ -31,6 +31,8 @@ public static class DeferredRuleIp
 
     public static string OwnerField(EntityKey host) => host.Type == Vm.OBJECT_TYPE ? nameof(Ip.VmId) : nameof(Ip.ClusterId);
 
+    public static bool AllowsHost(string ruleType, bool isNewHost) => ruleType == RuleServerNet.OBJECT_TYPE || isNewHost;
+
     private static bool OwnedBy(TicketEntityState ip, EntityKey host) =>
         ip.Key.Type == Ip.OBJECT_TYPE && !ip.IsDeleted && ip.Properties.TryGetValue(OwnerField(host), out var value) &&
         value.ValueKind == JsonValueKind.String && value.GetGuid() == host.Id;
@@ -39,7 +41,7 @@ public static class DeferredRuleIp
         string field, JsonElement value, bool rollback)
     {
         if (Host(value) is not { } selected) return;
-        if (original.Entities.ContainsKey(selected))
+        if (!AllowsHost(rule.Key.Type, !original.Entities.ContainsKey(selected)))
             throw new ChangeValidationException("Отложить выбор IP можно для нового сервера или кластера заявки.");
         if (rule.Key.Type == RuleServerNet.OBJECT_TYPE)
         {

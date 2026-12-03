@@ -7,41 +7,40 @@ namespace Worker.Services;
 public class TokenService(IHttpClientFactory httpClientFactory, IConfiguration configuration)
 {
     private Result? _token;
-    private bool _load;
+    private readonly SemaphoreSlim _refresh = new(1, 1);
 
     public async Task<string> GetToken()
     {
-        while (_load) await Task.Delay(100);
-        if (_token == null || !IsValid(_token.AccessToken)) _token = await GetKeyCloakResult();
-        if (_token == null) throw new Exception("Не удалось получить токен");
-        return _token.AccessToken;
-    }
-
-    private async Task<Result?> GetKeyCloakResult()
-    {
-        _load = true;
+        await _refresh.WaitAsync();
         try
         {
-            using var httpClient = httpClientFactory.CreateClient("cmdb");
-            var form = new Dictionary<string, string?>()
-            {
-                { "grant_type", "client_credentials" },
-                { "client_id", configuration["Token:ClientId"] },
-                { "client_secret", EncryptionService.Decrypt(configuration["Cmdb:Token"] ?? throw new Exception("Не найден Токен."), "access", "cmdb") }
-            };
-            using var request = new HttpRequestMessage(HttpMethod.Post, $"{configuration["Token:Issuer"]}/protocol/openid-connect/token") { Content = new FormUrlEncodedContent(form) };
-            using var response = await httpClient.SendAsync(request);
-            var result = await response.Content.ReadAsStringAsync();
-            return response.IsSuccessStatusCode ? JsonSerializer.Deserialize(result, typeof(Result), ResultContext.Default) as Result : null;
+            if (_token == null || !IsValid(_token.AccessToken)) _token = await GetKeyCloakResult();
+            return _token.AccessToken;
         }
-        catch
+        finally { _refresh.Release(); }
+    }
+
+    private async Task<Result> GetKeyCloakResult()
+    {
+        var secret = configuration["Token:ClientSecret"];
+        if (string.IsNullOrWhiteSpace(secret))
         {
-            return null;
+            var encrypted = configuration["Cmdb:Token"];
+            if (string.IsNullOrWhiteSpace(encrypted))
+                throw new InvalidOperationException("Для Worker требуется Token:ClientSecret или Cmdb:Token.");
+            secret = EncryptionService.Decrypt(encrypted, "access", "cmdb");
         }
-        finally
+        using var httpClient = httpClientFactory.CreateClient("cmdb");
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string?>
         {
-            _load = false;
-        }
+            ["grant_type"] = "client_credentials",
+            ["client_id"] = configuration["Token:ClientId"],
+            ["client_secret"] = secret
+        });
+        using var response = await httpClient.PostAsync($"{configuration["Token:Issuer"]}/protocol/openid-connect/token", form);
+        response.EnsureSuccessStatusCode();
+        var result = JsonSerializer.Deserialize(await response.Content.ReadAsStringAsync(), ResultContext.Default.Result);
+        return result is { AccessToken.Length: > 0 } ? result : throw new InvalidOperationException("Провайдер вернул пустой токен Worker.");
     }
 
     private static bool IsValid(string token)

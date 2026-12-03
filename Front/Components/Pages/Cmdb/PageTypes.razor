@@ -111,9 +111,9 @@ else
     <MudContainer MaxWidth="MaxWidth.False" Class="pa-6 accordion-fullscreen-container d-flex flex-column">
         <div class="accordion-scroll-area flex-grow-1">
             <MudExpansionPanels Outlined Elevation="0" Class="custom-accordion">
-                @foreach (var item in _currentUser.MenuItems)
+                @foreach (var item in Navigation.Menu)
                 {
-                    var hasSingleItem = item.Childs.Count == 1;
+                    var hasSingleItem = item != Navigation.Group && item.Childs.Count == 1;
                     var targetUrl = hasSingleItem ? item.Childs.First().Href : null;
 
                     <MudExpansionPanel HideIcon="hasSingleItem" Class="@(hasSingleItem ? "single-item-panel" : "")">
@@ -173,7 +173,7 @@ else
     [Parameter] public string ObjectType { get; set; } = string.Empty;
     [Inject] private TableModelRegistry Registry { get; set; } = default!;
     [Inject] private WebDataService _webData { get; set; } = default!;
-    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
+    [CascadingParameter] private FavoriteNavigation Navigation { get; set; } = default!;
 
     private Type? WebType;
 

@@ -66,7 +66,7 @@ public sealed record HistoryPageDto(long HeadSequence, List<StoredAction> Action
     int? StatusRevision = null, Dictionary<string, string[]>? RequiredFields = null);
 public sealed record ChangeErrorDto(string Code, string Message, long? ActualSequence = null);
 public sealed record TicketStatusDto(DateTime DateTimeUtc, EnumTicketStatus Status, Guid? RoleId, Guid? UserId, string? Comment, long SequenceId);
-public sealed record TicketInfoDto(Guid TicketId, Guid MainObjectKey, int LastSequence, EnumTicketStatus Status, TicketStatusDto[] Statuses, List<TicketEntityState> OriginalRows, List<TicketEntityState> CurrentRows, Dictionary<string, string[]>? ReadableFields = null, string? AccessVersion = null, Dictionary<string, string[]>? RequiredFields = null);
+public sealed record TicketInfoDto(Guid TicketId, Guid MainObjectKey, int LastSequence, EnumTicketStatus Status, TicketStatusDto[] Statuses, List<TicketEntityState> OriginalRows, List<TicketEntityState> CurrentRows, Dictionary<string, string[]>? ReadableFields = null, string? AccessVersion = null, Dictionary<string, string[]>? RequiredFields = null, string? OuterKey = null);
 public sealed record TicketDto(Guid? TicketId, Guid MainObjectKey);
 public sealed record CompleteSessionRequest(long ExpectedSequence);
 public sealed record CompleteSessionResponse(Guid SessionId, long FinalSequence, DateTimeOffset CompletedAt, string CompletedBy);

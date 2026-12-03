@@ -1,0 +1,138 @@
+@using Common.Models.Sys
+@inject CurrentUserService User
+@inject BackService Back
+@inject ApplicationConsoleFeed ConsoleFeed
+@implements IAsyncDisposable
+
+@if (_error != null)
+{
+    <p role="alert">@_error</p>
+}
+@if (ConsoleMode)
+{
+    @foreach (var source in (_console?.Unavailable ?? []).Where(IsSelected))
+    {
+        <p role="status">@source · Источник недоступен. Ожидание подключения…</p>
+    }
+    @if (_skipped > 0 && SelectedSources?.Count != 0) { <p role="status">Пропущено записей по всем сервисам: @_skipped</p> }
+    <div class="console-output">
+        @foreach (var entry in VisibleEntries)
+        {
+            <div @key="entry"><time>@Time(entry.Line.Time.UtcDateTime)</time> [@entry.Source] <span data-level="@entry.Line.Level">[@entry.Line.Level]</span> @entry.Line.Text</div>
+        }
+    </div>
+}
+else if (_journal.Count != 0)
+{
+    <div class="journal-scroll">
+        <table class="live-journal">
+            <thead><tr><th>Дата</th><th>Метод</th><th>Путь</th><th>Статус HTTP</th><th>Время, мс</th><th>Сервис</th><th>Пользователь</th></tr></thead>
+            <tbody>
+                @foreach (var row in _journal)
+                {
+                    <tr @key="row.Id">
+                        <td>@Time(row.DateTimeUtc)</td><td>@row.Method</td>
+                        <td><button type="button" class="mud-link mud-link-underline-hover" @onclick="() => OpenEntry.InvokeAsync(row.Id)">@row.Path</button></td>
+                        <td data-status-class="@(row.Status / 100)">@row.Status</td>
+                        <td>@row.Duration</td><td>@row.Service</td><td>@row.User</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+@if (!_loaded) { <Load /> }
+else if (ConsoleMode && SelectedSources?.Count == 0)
+{
+    <p>Выберите сервис для просмотра.</p>
+}
+else if (_error == null && (ConsoleMode ? !VisibleEntries.Any() : _journal.Count == 0))
+{
+    <p>Ожидание записей…</p>
+}
+
+@code {
+    [Parameter] public bool ConsoleMode { get; set; }
+    [Parameter] public IReadOnlySet<string>? SelectedSources { get; set; }
+    [Parameter] public EventCallback<Guid> OpenEntry { get; set; }
+    private const int Capacity = 500;
+    private readonly CancellationTokenSource _lifetime = new();
+    private Task? _poll;
+    private bool _loaded;
+    private string? _error;
+    private List<ApiLogSummary> _journal = [];
+    private int _incrementalReads;
+    private ApplicationConsoleSnapshot? _console;
+    private long _skipped;
+
+    private bool IsSelected(string source) => SelectedSources?.Contains(source) ?? true;
+    private IEnumerable<ApplicationConsoleEntry> VisibleEntries => (_console?.Entries ?? []).Where(entry => IsSelected(entry.Source));
+
+    protected override void OnInitialized()
+    {
+        _poll = PollAsync(_lifetime.Token);
+    }
+
+    private string Time(DateTime utc) => utc.AddMinutes(User.TimeZone).ToString("dd.MM.yyyy HH:mm:ss");
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+        try
+        {
+            do
+            {
+                if (!User.IsConnected || !User.IsAdmin()) continue;
+                bool changed;
+                try
+                {
+                    changed = ConsoleMode ? await RefreshConsoleAsync(ct) : await RefreshJournalAsync(ct);
+                    changed |= _error != null;
+                    _error = null;
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    const string message = "Не удалось обновить журнал. Повтор через 3 секунды.";
+                    changed = _error != message;
+                    _error = message;
+                }
+                if (!ct.IsCancellationRequested && User.IsConnected && User.IsAdmin() && (changed || !_loaded))
+                {
+                    _loaded = true;
+                    StateHasChanged();
+                }
+            } while (await timer.WaitForNextTickAsync(ct));
+        }
+        catch (Exception) when (ct.IsCancellationRequested) { }
+    }
+
+    private async Task<bool> RefreshJournalAsync(CancellationToken ct)
+    {
+        // IDENTITY values can commit out of order. Periodically reconcile the entire visible window.
+        bool snapshot = _journal.Count == 0 || _incrementalReads >= 9 || _error != null;
+        var rows = await Back.ReadJournal(snapshot ? 0 : _journal[0].SequenceId, ct);
+        ct.ThrowIfCancellationRequested();
+        _incrementalReads = snapshot ? 0 : _incrementalReads + 1;
+        if (snapshot ? _journal.SequenceEqual(rows) : rows.Length == 0) return false;
+        _journal = snapshot ? [.. rows] : [.. rows.Concat(_journal).Take(Capacity)];
+        return true;
+    }
+
+    private async Task<bool> RefreshConsoleAsync(CancellationToken ct)
+    {
+        var snapshot = await ConsoleFeed.ReadAsync(ct);
+        ct.ThrowIfCancellationRequested();
+        if (ReferenceEquals(_console, snapshot)) return false;
+        if (_console is { } previous)
+            _skipped += snapshot.Skipped - previous.Skipped + Math.Max(0, snapshot.Received - previous.Received - ApplicationConsoleFeed.Capacity);
+        _console = snapshot;
+        return true;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _lifetime.Cancel();
+        if (_poll != null) await _poll;
+        _lifetime.Dispose();
+    }
+}

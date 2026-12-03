@@ -101,12 +101,12 @@
                                     @if (item.Kind == WorkItemKind.Modify)
                                     {
                                         <td class="work-value">
-                                            @field.Before
+                                            @UserView.Value(field.BeforeUserId, field.Before)
                                         </td>
                                     }
 
                                     <td class="work-value">
-                                        <strong>@field.After</strong>
+                                        <strong>@UserView.Value(field.AfterUserId, field.After)</strong>
                                     </td>
                                 </tr>
                             }

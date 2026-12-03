@@ -2,6 +2,31 @@
     return new Date().getTimezoneOffset();
 };
 
+window.cmdbFavoriteLocation = () => ({ url: location.href, title: document.title });
+
+// При переходе по якорю Blazor обновляет историю без вызова LocationChanged.
+window.watchFavoriteFragment = receiver => {
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    const changed = from => {
+        if (!from || listeners.signal.aborted) return;
+        const previous = new URL(from);
+        const current = new URL(location.href);
+        if (previous.pathname === current.pathname && previous.search === current.search && previous.hash !== current.hash)
+            receiver.invokeMethodAsync("FavoriteFragmentChanged", current.href).catch(() => {});
+    };
+    if (window.navigation) {
+        window.navigation.addEventListener("currententrychange", event => changed(event.from?.url), options);
+    } else {
+        window.addEventListener("hashchange", event => changed(event.oldURL), options);
+        document.addEventListener("click", event => {
+            const from = location.href;
+            if (event.target.closest?.("a[href]")) setTimeout(() => changed(from), 0);
+        }, { ...options, capture: true });
+    }
+    return { dispose: () => listeners.abort() };
+};
+
 const dateInputStates = new WeakMap();
 Blazor.registerCustomEventType("cmdbdateinput", {
     browserEventName: "input",

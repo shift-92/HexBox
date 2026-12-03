@@ -1,0 +1,71 @@
+@using Common.Models.Sys
+@inject BackService Back
+@inject ILogger<DialogApiLog> Logger
+@implements IDisposable
+
+<MudDialog>
+    <DialogContent>
+        @if (_entry is { } entry)
+        {
+            <p><b>@entry.Method @entry.Path</b> · HTTP @entry.Status · @entry.Duration мс</p>
+            <dl>
+                @Detail("Идентификатор запроса", entry.TraceId)
+                @Detail("Время (UTC)", entry.DateTimeUtc.ToString("dd.MM.yyyy HH:mm:ss.fff"))
+                @Detail("Сервис", entry.Service)
+                @Detail("IP сервиса", entry.IpService)
+                @if (!string.IsNullOrEmpty(entry.User))
+                {
+                    <dt class="mt-2"><b>Пользователь</b></dt>
+                    <dd><UserView Login="@entry.User" ShowLogin /></dd>
+                }
+                @Detail("IP пользователя", entry.Ip)
+                @Detail("Параметры запроса", entry.Query)
+                @Detail("Тело запроса", entry.Request)
+                @Detail("Тело ответа", entry.Response)
+                @Detail("Исключение", entry.Exception)
+            </dl>
+        }
+        else if (_error is not null)
+        {
+            <p role="alert">@_error</p>
+        }
+        else
+        {
+            <Load />
+        }
+    </DialogContent>
+    <DialogActions><MudButton OnClick="() => Dialog.Close()">Закрыть</MudButton></DialogActions>
+</MudDialog>
+
+@code {
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+    private readonly CancellationTokenSource _lifetime = new();
+    private ApiLog? _entry;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _entry = await Back.GetApiLogEntry(Id, _lifetime.Token); }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (OperationCanceledException) { _error = "Истекло время ожидания записи журнала."; }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        {
+            _error = $"Не удалось открыть запись. {ex.Message}";
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Не удалось открыть запись журнала {Id}", Id);
+            _error = "Не удалось загрузить запись журнала.";
+        }
+    }
+
+    private static RenderFragment? Detail(string title, string? value) => string.IsNullOrEmpty(value) ? null :
+        @<text><dt class="mt-2"><b>@title</b></dt><dd style="white-space:pre-wrap;overflow-wrap:anywhere">@value</dd></text>;
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

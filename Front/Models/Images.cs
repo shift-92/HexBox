@@ -1,9 +1,67 @@
-﻿using MudBlazor;
+﻿using Common.Models;
+using MudBlazor;
 
 namespace Front.Models;
 
 public class Images
 {
+    private static readonly Dictionary<string, string> IconsByObjectType = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [Data.ROLE] = ROLE,
+        [Data.TEAM] = Icons.Material.Filled.SupervisedUserCircle,
+        [Data.TICKET] = Icons.Material.Filled.StickyNote2,
+        [Data.FIELD_SETTING] = Icons.Material.Filled.Storage,
+        [Data.IT_SYSTEM] = Icons.Material.Filled.PermIdentity,
+        [Data.VM] = Icons.Material.Filled.Dvr,
+        [Data.VM_SOFTWARE] = Icons.Material.Filled.Storage,
+        [Data.VM_ADMIN] = Icons.Material.Filled.Storage,
+        [Data.ALIAS] = Icons.Material.Filled.Storage,
+        [Data.RULE_SERVER_NET] = Icons.Material.Filled.Storage,
+        [Data.RULE_USER_NET] = Icons.Material.Filled.Storage,
+        [Data.RULE_USER_ACCESS] = Icons.Material.Filled.Storage,
+        [Data.RULE_EXTERNAL_NET] = Icons.Material.Filled.Storage,
+        [Data.CLUSTER] = Icons.Material.Filled.Storage,
+        [Data.DNS_NAME] = Icons.Material.Filled.Storage,
+        [Data.HARDWARE] = Icons.Material.Filled.BuildCircle,
+        [Data.SERVER] = Icons.Material.Filled.Dns,
+        [Data.SAN] = Icons.Material.Filled.DeviceHub,
+        [Data.SHD] = DATA,
+        [Data.BACKUP] = Icons.Material.Filled.DynamicFeed,
+        [Data.HARDWARE_OTHER] = Icons.Material.Filled.DevicesOther,
+        [Data.VIRTUALIZATION_CLUSTER] = Icons.Material.Filled.Token,
+        [Data.VM_DISK] = Icons.Material.Filled.Storage,
+        [Data.LUN] = Icons.Material.Filled.Storage,
+        [Data.VRF] = Icons.Material.Filled.CellTower,
+        [Data.SUBNET] = Icons.Material.Filled.Podcasts,
+        [Data.IP] = IP,
+        [Data.IP_TYPE] = IP_TYPE,
+        [Data.NET_OBJECT] = Icons.Material.Filled.Storage,
+        [Data.AGREEMENT] = Icons.Material.Filled.Description,
+        [Data.CONTRAGENT] = Icons.Material.Filled.Handshake,
+        [Data.AGREEMENT_TYPE] = Icons.Material.Filled.Task,
+        [Data.SUPPORT_TYPE] = Icons.Material.Filled.HelpOutline,
+        [Data.BACKUP_TYPE] = Icons.Material.Filled.Flip,
+        [Data.USAGE] = Icons.Material.Filled.Emergency,
+        [Data.OS] = Icons.Material.Filled.DisplaySettings,
+        [Data.SITE] = SITE,
+        [Data.SITE_TYPE] = Icons.Material.Filled.GridView,
+        [Data.CPU_TYPE] = CPU,
+        [Data.RAID_TYPE] = Icons.Material.Filled.Layers,
+        [Data.RAM_TYPE] = Icons.Material.Filled.Memory,
+        [Data.CLUSTER_METHOD] = Icons.Material.Filled.Storage,
+        [Data.VM_FUNCTION] = VM_FUNCTION,
+        [Data.VM_TYPE] = VM_TYPE,
+        [Data.HARDWARE_TYPE] = HARDWARE_TYPE,
+        [Data.VENDOR] = VENDOR,
+        [Data.HARDWARE_MODEL] = Icons.Material.Filled.LocalLibrary,
+        [Data.USAGE_TYPE] = Icons.Material.Filled.MiscellaneousServices,
+        [Data.DISK_TYPE] = Icons.Material.Filled.Storage,
+        [Data.TIER] = Icons.Material.Filled.Storage,
+    };
+
+    public static string ForObjectType(string? objectType) =>
+        objectType is not null && IconsByObjectType.TryGetValue(objectType, out var icon) ? icon : Icons.Material.Filled.Hive;
+
     public const string CSV = "<svg viewBox=\"0 0 16 16\"><path d=\"M14 4.5V14a2 2 0 0 1-2 2h-1v-1h1a1 1 0 0 0 1-1V4.5h-2A1.5 1.5 0 0 1 9.5 3V1H4a1 1 0 0 0-1 1v9H2V2a2 2 0 0 1 2-2h5.5zM3.517 14.841a1.13 1.13 0 0 0 .401.823q.195.162.478.252.284.091.665.091.507 0 " +
         ".859-.158.354-.158.539-.44.187-.284.187-.656 0-.336-.134-.56a1 1 0 0 0-.375-.357 2 2 0 0 0-.566-.21l-.621-.144a1 1 0 0 1-.404-.176.37.37 0 0 1-.144-.299q0-.234.185-.384.188-.152.512-.152.214 0 .37.068a.6.6 0 0 1 .246.181.56.56 0 0 1 .12.258h.75a1.1 1.1 0 " +
         "0 0-.2-.566 1.2 1.2 0 0 0-.5-.41 1.8 1.8 0 0 0-.78-.152q-.439 0-.776.15-.337.149-.527.421-.19.273-.19.639 0 .302.122.524.124.223.352.367.228.143.539.213l.618.144q.31.073.463.193a.39.39 0 0 1 .152.326.5.5 0 0 1-.085.29.56.56 0 0 1-.255.193q-.167.07-.413.07-.175 " +

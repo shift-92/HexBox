@@ -86,6 +86,7 @@ public sealed class ModelRegistration(Type type, string objectType, string title
 
 public sealed class TableModelRegistry
 {
+    internal Action<Type, TableColumn, ITableDataSource>? ConfigurePresentation { get; set; }
     public GlobalFilterOperators FilterOperators { get; } = new();
     private readonly Dictionary<Type,ModelRegistration> _byType = [];
     private readonly Dictionary<string,ModelRegistration> _byName = new(StringComparer.OrdinalIgnoreCase);
@@ -103,6 +104,7 @@ public sealed class TableModelRegistry
             ColumnMetadata.Apply(typeof(T), columns.Items, data);
             foreach (var column in columns.Items)
             {
+                if (data is not null) ConfigurePresentation?.Invoke(typeof(T), column, data);
                 if (isCatalog && catalogMinWidth is double minimum) column.MinWidth = minimum;
                 column.CustomOperators = FilterOperators.For(column.ValueType);
             }

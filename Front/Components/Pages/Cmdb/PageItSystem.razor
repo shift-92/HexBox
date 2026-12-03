@@ -17,25 +17,41 @@
     <RowControls Context="system">
         @if (system.Deleted)
         {
-            <MudIcon Icon="@Icons.Material.Filled.Clear" Size="Size.Small" Color="Color.Error" Title="К удалению" />
+            <MudIcon Icon="@MarkedForDeletion.Icon" Size="Size.Small" Color="@MarkedForDeletion.Color" role="img" aria-label="@MarkedForDeletion.Label" />
         }
         else
         {
             var status = WebData.ActiveTickets.GetValueOrDefault(system.Id);
-            var (color, title) = status switch
+            var indicator = status switch
             {
-                EnumTicketStatus.Project => (Color.Warning, "Паспорт — проект"),
-                EnumTicketStatus.Open or EnumTicketStatus.InWork => (Color.Secondary, "Паспорт — заявка в работе"),
-                _ => (Color.Primary, "Паспорт")
+                EnumTicketStatus.Project => Project,
+                EnumTicketStatus.Open or EnumTicketStatus.InWork => InWork,
+                _ => NoTicket
             };
             var canOpen = CurrentUser.IsTicketAccess() || CurrentUser.HasPassportAssignment(system);
-            <MudIconButton Icon="@Icons.Material.Filled.DocumentScanner" Size="Size.Small" Color="@color"
-                           title="@title" aria-label="@title" Href="@(canOpen ? PassportUrl(system.Id) : null)" Disabled="@(!canOpen)" />
+            <MudIconButton Icon="@indicator.Icon" Size="Size.Small" Color="@indicator.Color"
+                           aria-label="@indicator.Label" Href="@(canOpen ? PassportUrl(system.Id) : null)" Disabled="@(!canOpen)" />
         }
     </RowControls>
+    <RowControlsTooltip>
+        @foreach (var indicator in PassportLegend)
+        {
+            <span class="d-flex align-center gap-1">
+                <MudIcon Icon="@indicator.Icon" Color="@indicator.Color" Size="Size.Small" />
+                <span>— @indicator.Label</span>
+            </span>
+        }
+    </RowControlsTooltip>
 </CatalogTable>
 
 @code {
+    private sealed record PassportIndicator(string Icon, Color Color, string Label);
+    private static readonly PassportIndicator NoTicket = new(Icons.Material.Filled.DocumentScanner, Color.Primary, "Паспорт");
+    private static readonly PassportIndicator Project = new(Icons.Material.Filled.DocumentScanner, Color.Warning, "Проект заявки");
+    private static readonly PassportIndicator InWork = new(Icons.Material.Filled.DocumentScanner, Color.Secondary, "Заявка в работе");
+    private static readonly PassportIndicator MarkedForDeletion = new(Icons.Material.Filled.Clear, Color.Error, "К удалению");
+    private static readonly PassportIndicator[] PassportLegend = [NoTicket, Project, InWork, MarkedForDeletion];
+
     [SupplyParameterFromQuery(Name = "mine")] public string? Mine { get; set; }
     private bool MineOnly => Mine == "1";
 

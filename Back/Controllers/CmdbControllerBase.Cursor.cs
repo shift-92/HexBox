@@ -57,9 +57,14 @@ public partial class CmdbControllerBase<T>
             { HasMore = hasMore, NextCursor = next });
     }
 
-    private IDataProtector CursorProtector(QueryParameters query) =>
-        HttpContext.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector(
+    private IDataProtector CursorProtector(QueryParameters query)
+    {
+        var protector = HttpContext.RequestServices.GetRequiredService<IDataProtectionProvider>().CreateProtector(
             "HexBox.Cmdb.Get.Cursor.v1", JsonSerializer.Serialize(new { Type = typeof(T).FullName, query.Order, query.Where, query.History }));
+        if (query.SelectedValues is { Count: > 0 } selected)
+            protector = protector.CreateProtector(JsonSerializer.Serialize(selected));
+        return query.WhereValues is { Length: > 0 } values ? protector.CreateProtector(JsonSerializer.Serialize(values)) : protector;
+    }
 
     private sealed record CursorPosition(long SequenceId, DateTime? Date)
     {

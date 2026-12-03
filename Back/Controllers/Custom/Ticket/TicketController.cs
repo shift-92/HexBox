@@ -70,6 +70,7 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
         var typeId = (await SnapshotRows<TicketType>().Where(x => x.Type == Common.Models.ItSystem.ItSystem.OBJECT_TYPE).FirstOrDefaultAsync())?.Id ?? throw new Exception("Тип заявки не найден.");
         var system = await SnapshotRows<ItSystem>().FirstOrDefaultAsync(x => x.Id == itSystemId) ?? throw new Exception("ИТ Система не найдена.");
         List<IModel> rows = [system];
+        rows.AddRange(await SnapshotRows<ItSystemTeam>().Where(link => link.ItSystemId == itSystemId).ToArrayAsync());
         var vms = SnapshotRows<Vm>().Where(x => x.ItSystemId == itSystemId);
         var vmIds = vms.Select(v => v.Id);
         rows.AddRange(await vms.ToArrayAsync());
@@ -148,7 +149,7 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
 
         var required = await RequiredFieldsAsync(db, row, ct);
         var visible = VisibleRequirements(required, access);
-        return Ok(new TicketInfoDto(row.Id, row.MainObjectKey, row.LastSequence, row.Status, [.. row.Statuses.Select(x => new TicketStatusDto(x.DateTimeUtc, x.Status, x.RoleId, x.UserId, x.Comment, x.SequenceId))], original, current, access.ReadableFields, access.Version, visible));
+        return Ok(new TicketInfoDto(row.Id, row.MainObjectKey, row.LastSequence, row.Status, [.. row.Statuses.Select(x => new TicketStatusDto(x.DateTimeUtc, x.Status, x.RoleId, x.UserId, x.Comment, x.SequenceId))], original, current, access.ReadableFields, access.Version, visible, OuterKey: access.CanReadOuterKey ? row.OuterKey : null));
     }
 
     private Task<Dictionary<string, string[]>> RequiredFieldsAsync(DataContext db, Common.Models.Ticket.Ticket ticket, CancellationToken ct) =>
@@ -229,18 +230,30 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
         await using var db = await _dataContextFactory.CreateDbContextAsync(ct);
         var access = await ReadAccessAsync(db, HttpContext.GetUserId(), systemId, ct);
         if (access?.CanRead(SystemModel.OBJECT_TYPE, nameof(SystemModel.Schema)) != true) return Forbid();
-        var ticket = await db.Set<Common.Models.Ticket.Ticket>().Where(t => t.Id == ticketId &&
-            t.MainObjectType == SystemModel.OBJECT_TYPE && t.MainObjectKey == systemId)
-            .Select(t => new { t.CurrentJson, t.OriginalJson, t.Status }).SingleOrDefaultAsync(ct);
+        var ticket = await db.Database.SqlQuery<SchemaSnapshot>($"""
+            SELECT t.status AS Status, current_schema.Name AS CurrentName,
+                (SELECT original.Name
+                 FROM OPENJSON(CASE WHEN t.status IN ({(byte)EnumTicketStatus.Completed}, {(byte)EnumTicketStatus.NotCompleted})
+                                    AND current_schema.Name IS NULL THEN t.original_json END)
+                 WITH (Type nvarchar(50) '$.key.type', Id uniqueidentifier '$.key.id', Name nvarchar(max) '$.properties.Schema') original
+                 WHERE original.Type = t.main_object_type AND original.Id = t.main_object_key) AS OriginalName
+            FROM [ticket].[tickets] t
+            OUTER APPLY (
+                SELECT snapshot.Name FROM OPENJSON(t.current_json)
+                WITH (Type nvarchar(50) '$.key.type', Id uniqueidentifier '$.key.id', Name nvarchar(max) '$.properties.Schema') snapshot
+                WHERE snapshot.Type = t.main_object_type AND snapshot.Id = t.main_object_key
+            ) current_schema
+            WHERE t.id = {ticketId} AND t.main_object_type = {SystemModel.OBJECT_TYPE} AND t.main_object_key = {systemId}
+            """).SingleOrDefaultAsync(ct);
         if (ticket is null) return NotFound();
-        var closed = ticket.Status is EnumTicketStatus.Completed or EnumTicketStatus.NotCompleted;
+        var closed = (EnumTicketStatus)ticket.Status is EnumTicketStatus.Completed or EnumTicketStatus.NotCompleted;
         if (closed) await schemaFiles.PruneAsync(systemId);
-        var name = PassportSchemaFiles.SnapshotName(StateJson.Deserialize(ticket.CurrentJson), systemId);
-        if (closed && name is null && PassportSchemaFiles.SnapshotName(StateJson.Deserialize(ticket.OriginalJson), systemId) is { } original &&
-            !schemaFiles.Exists(systemId, original))
+        if (ticket.OriginalName is { } original && !schemaFiles.Exists(systemId, original))
             return Ok(new PassportSchemaImage(null, null, Deleted: true));
-        return Ok(await schemaFiles.ReadAsync(systemId, name, closed, ct));
+        return Ok(await schemaFiles.ReadAsync(systemId, ticket.CurrentName, closed, ct));
     }
+
+    private sealed record SchemaSnapshot(byte Status, string? CurrentName, string? OriginalName);
 
     [Authorize(Roles = DefaultService.ACCESS, AuthenticationSchemes = Configure.AUTHENTICATE_SCHEME_SERVICE)]
     [HttpPut("{ticketId:guid}/schema/{systemId:guid}")]
@@ -319,7 +332,7 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
                 {
                     var key = changes.Key;
                     var row = applied.State.Entities[key];
-                    ValidatePassportRow(ticket.MainObjectKey, applied.State, row);
+                    ValidatePassportRow(ticket.MainObjectKey, original, applied.State, row);
                     if (row.IsDeleted) continue;
                     foreach (var (field, value) in row.Properties.Where(p => DeferredRuleIp.Supports(key.Type, p.Key)))
                     {
@@ -338,6 +351,11 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
                     if (path.Property != null && !CanWrite(model.Properties[path.Property], roles)) return Forbid();
                     if (path.Part == "entity" && !CanWriteAddedRow(model, applied.State.Entities[path.Key], roles)) return Forbid();
                 }
+
+                var teamChanges = paths.Select(path => path.Key).Distinct().Where(key => key.Type == ItSystemTeam.OBJECT_TYPE && !original.Entities.ContainsKey(key))
+                    .Select(key => applied.State.Entities[key]).Where(row => !row.IsDeleted).ToArray();
+                if (teamChanges.Length > 0 && !UserRoleAccess.Allows(typeof(Team), roles, EnumLevelAccess.Read)) return Forbid();
+                await ValidateTeamAssignmentsAsync(context, ticket.MainObjectKey, teamChanges, HttpContext.RequestAborted);
 
                 var previousSchema = PassportSchemaFiles.SnapshotName(current, ticket.MainObjectKey);
                 var nextSchema = PassportSchemaFiles.SnapshotName(applied.State, ticket.MainObjectKey);
@@ -421,7 +439,7 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
         return result;
     }
 
-    private static void ValidatePassportRow(Guid systemId, EditorState state, TicketEntityState row)
+    private static void ValidatePassportRow(Guid systemId, EditorState original, EditorState state, TicketEntityState row)
     {
         Guid? Link(string field) => row.Properties.TryGetValue(field, out var value) && value.ValueKind == JsonValueKind.String
             && value.TryGetGuid(out var id) ? id : null;
@@ -434,7 +452,23 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
 
         if (row.Key.Type == Common.Models.ItSystem.ItSystem.OBJECT_TYPE && (row.Key.Id != systemId || row.IsDeleted))
             throw new ChangeValidationException("В заявке можно изменять только поля текущей ИТ-системы.");
+        if (row.Key.Type == ItSystemTeam.OBJECT_TYPE)
+        {
+            if (Link(nameof(ItSystemTeam.ItSystemId)) != systemId)
+                throw new ChangeValidationException("Назначение команды должно относиться к текущей ИТ-системе.");
+            if (original.Entities.TryGetValue(row.Key, out var assignment) &&
+                Link(nameof(ItSystemTeam.TeamId)) != assignment.Properties[nameof(ItSystemTeam.TeamId)].GetGuid())
+                throw new ChangeValidationException("Для замены команды снимите текущее назначение и добавьте новое.");
+        }
         if (row.IsDeleted) return;
+        if (row.Key.Type == ItSystemTeam.OBJECT_TYPE)
+        {
+            if (Link(nameof(ItSystemTeam.TeamId)) is not Guid teamId || teamId == Guid.Empty)
+                throw new ChangeValidationException("Выберите команду.");
+            if (state.Entities.Values.Any(other => other.Key.Type == ItSystemTeam.OBJECT_TYPE && other.Key != row.Key &&
+                !other.IsDeleted && other.Properties[nameof(ItSystemTeam.TeamId)].GetGuid() == teamId))
+                throw new ChangeValidationException("Эта команда уже добавлена в заявку.");
+        }
         if (row.Key.Type == RuleUserNet.OBJECT_TYPE)
         {
             if (Link(nameof(RuleUserNet.GroupId)) is not Guid groupId || groupId == Guid.Empty)
@@ -468,6 +502,16 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
             RuleExternalNet.OBJECT_TYPE => "Источник должен относиться к текущей ИТ-системе.",
             _ => "Объект должен быть связан с текущей ИТ-системой."
         });
+    }
+
+    private static async Task ValidateTeamAssignmentsAsync(DataContext db, Guid systemId, IEnumerable<TicketEntityState> rows, CancellationToken ct)
+    {
+        var teams = rows.Select(row => row.Properties[nameof(ItSystemTeam.TeamId)].GetGuid()).Distinct().ToArray();
+        if (teams.Length == 0) return;
+        if (await db.Set<Team>().CountAsync(team => teams.Contains(team.Id), ct) != teams.Length)
+            throw new ChangeValidationException("Выбранная команда отсутствует в справочнике.");
+        if (await db.Set<ItSystemTeam>().AnyAsync(link => link.ItSystemId == systemId && teams.Contains(link.TeamId), ct))
+            throw new ChangeValidationException("Команда уже назначена этой ИТ-системе.");
     }
 
     private async Task<TicketReadAccess?> ReadAccessAsync(DataContext db, Guid userId, Guid systemId, CancellationToken ct, List<Role>? roles = null)
@@ -535,7 +579,7 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
                 var final = StateJson.Deserialize(ticket.CurrentJson);
                 var difference = stateDiffer.Compare(original, final);
                 if (request.NextStatus == EnumNextStatus.Next)
-                    foreach (var change in difference) ValidatePassportRow(ticket.MainObjectKey, final, change.Current);
+                    foreach (var change in difference) ValidatePassportRow(ticket.MainObjectKey, original, final, change.Current);
                 if (ticket.Status == EnumTicketStatus.Project && request.NextStatus == EnumNextStatus.Next)
                 {
                     if (difference.Count == 0) return BadRequest(new ChangeErrorDto("empty_project", "План работ пуст. Добавьте изменение перед отправкой заявки."));
@@ -596,6 +640,9 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
                         // Release unique address values before applying replacements, inside the closing transaction.
                         await Save(parameter, true, released);
                     }
+                    await ValidateTeamAssignmentsAsync(context, ticket.MainObjectKey,
+                        difference.Where(change => change.Key.Type == ItSystemTeam.OBJECT_TYPE && change.Kind == EntityChangeKind.Added)
+                            .Select(change => change.Current), HttpContext.RequestAborted);
                     await realDataApplier.ApplyAsync(context, original, final, ticketId);
 
                     await Save(parameter, true, pendingNotifications);

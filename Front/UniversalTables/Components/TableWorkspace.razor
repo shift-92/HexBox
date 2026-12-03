@@ -8,7 +8,7 @@
     var maximized=_maximized.Contains(window.Id);
     <div @key="window.Id" class="@(maximized ? "ut5-layer ut5-layer-maximized" : "ut5-layer")" data-window="@window.Id" data-active="@(top ? "true" : "false")" inert="@(top ? null : "inert")">
         <div class="ut5-backdrop"></div>
-        <section class="ut5-dialog @(window.Kind == WorkspaceWindowKind.CollectionEditor ? "ut5-collection-editor" : null)" role="dialog" aria-modal="@(top ? "true" : "false")" aria-label="@window.Title" tabindex="-1" @onkeydown="e=>KeyDown(e,window)">
+        <section class="ut5-dialog @(window.Kind == WorkspaceWindowKind.CollectionEditor ? "ut5-collection-editor" : null) @(window.Kind is WorkspaceWindowKind.Delete or WorkspaceWindowKind.CatalogDependencies ? "ut-delete-dialog" : null)" role="dialog" aria-modal="@(top ? "true" : "false")" aria-label="@window.Title" tabindex="-1" @onkeydown="e=>KeyDown(e,window)">
             <header class="ut5-dialog-header">
                 <strong>@window.Title</strong>
                 <DialogHeaderActions TableTooltips Maximized="maximized" Resize="()=>ToggleMaximized(window)" Close="()=>Close(window)" CloseDisabled="window.Busy" />
@@ -26,9 +26,12 @@
                         Cancelled="()=>Close(window)" Saved="result=>Controller.Complete(window.Id,result)" Notice="Notice" />
                     break;
                 case WorkspaceWindowKind.Delete:
+                case WorkspaceWindowKind.CatalogDependencies:
                     <DeletionPanel @key="window.Id" Root="window.Entity!.Value" Data="@(window.DeleteData ?? Controller.Data)" Restore="window.Restore"
-                        SelectedRoots="window.SelectedRoots" CatalogTarget="window.DeleteTarget" Active="top"
+                        SelectedRoots="window.SelectedRoots" CatalogTarget="window.DeleteTarget" CatalogTargets="window.CatalogDeleteTargets" Active="top"
                         CatalogDependencyAction="group => CatalogDependencyAction?.Invoke(window, group) ?? default"
+                        DependenciesOnly="@(window.Kind == WorkspaceWindowKind.CatalogDependencies)"
+                        OpenCatalogDependencies="target => Controller.OpenCatalogDependencies(window, target)"
                         BusyChanged="busy=>Controller.SetBusy(window.Id,busy)" Cancelled="()=>Close(window)"
                         Completed="result=>Controller.Complete(window.Id,result)" DependencyRequested="OpenDependency" />
                     break;

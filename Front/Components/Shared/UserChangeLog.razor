@@ -1,68 +1,10 @@
-﻿@using Common.Models.History
+@using Common.Models.History
+@using Front.UniversalTables.Components
+@using Front.UniversalTables.Configuration
+@using Front.UniversalTables.Models
 
-<MudDataGrid @ref="_dataGrid" T="History" ServerData="ServerDataFunc" FixedHeader Height="@Height" Elevation="0" Dense Hover ShowColumnOptions="false" SortMode="SortMode.None" Breakpoint="Breakpoint.None" Class="history">
-    <ColGroup>
-        <col style="width: 25%" />
-        <col style="width: 15%" />
-        <col style="width: 40%" />
-        <col style="width: 20%" />
-    </ColGroup>
-    <Columns>
-        <TemplateColumn>
-            <HeaderTemplate>
-                <b class="px-2">Дата</b>
-            </HeaderTemplate>
-            <CellTemplate>
-                <span class="px-2">
-                    @context.Item.DateTimeUtc.AddMinutes(_currentUser.TimeZone).ToString(Helper.FORMAT_MINUTE)
-                </span>
-            </CellTemplate>
-        </TemplateColumn>
-
-        <TemplateColumn>
-            <HeaderTemplate>
-                <b class="px-2">Действие</b>
-            </HeaderTemplate>
-            <CellTemplate>
-                <div class="px-2">
-                    @ActionString(context.Item.Action)
-                </div>
-            </CellTemplate>
-        </TemplateColumn>
-
-        <TemplateColumn>
-            <HeaderTemplate>
-                <b class="px-2">Тип</b>
-            </HeaderTemplate>
-            <CellTemplate>
-                <div class="px-2">
-                    @if (_webData.Meta.MetaData.TryGetValue(context.Item.Type, out var type))
-                    {
-                        @type.DisplayName
-                    }
-                    else
-                    {
-                        @context.Item.Type
-                    }
-                </div>
-            </CellTemplate>
-        </TemplateColumn>
-
-        <TemplateColumn>
-            <HeaderTemplate>
-                <b class="px-2">Объект</b>
-            </HeaderTemplate>
-            <CellTemplate>
-                <div class="px-2">
-                    @(_webData.ReadableRowLabel(_webData.GetItem(context.Item.Type, context.Item.Key), _currentUser) ?? context.Item.Key)
-                </div>
-            </CellTemplate>
-        </TemplateColumn>
-    </Columns>
-    <PagerContent>
-        <MudDataGridPager T="History" RowsPerPageString="" InfoFormat="{first_item}-{last_item} из {all_items}" />
-    </PagerContent>
-</MudDataGrid>
+<PagedTable @key="UserId" QueryScope="@($"UserHistory.{UserId:N}")" TItem="History" Label="Журнал изменений пользователя" Height="@Height"
+            Columns="_columns" RowKey="row => row.SequenceId" LoadPage="LoadPageAsync" LoadChoices="LoadChoicesAsync" TimeZoneMinutes="_currentUser.TimeZone" />
 
 @code {
     [Parameter, EditorRequired] public required Guid UserId { get; set; }
@@ -70,29 +12,49 @@
     [Inject] private BackService _back { get; set; } = default!;
     [Inject] private CurrentUserService _currentUser { get; set; } = default!;
     [Inject] private WebDataService _webData { get; set; } = default!;
-    private MudDataGrid<History>? _dataGrid;
-    private readonly HistoryPager<History> _pager = new();
 
-    private async Task<GridData<History>> ServerDataFunc(GridState<History> gridState, CancellationToken ct)
+    private readonly ApiTablePager<History> _pager = new();
+    private PagedTableColumn<History>[] _columns = [];
+
+    protected override void OnInitialized()
     {
-        try
-        {
-            var query = new QueryParameters()
-            {
-                Order = $"{nameof(History.DateTimeUtc)} desc, {nameof(History.SequenceId)} desc",
-                Where = $"{nameof(History.UserId)} = \"{UserId}\"",
-                Select = $"new({nameof(History.DateTimeUtc)}, {nameof(History.Action)}, {nameof(History.Type)}, {nameof(History.Key)})"
-            };
-            return await _pager.LoadAsync(_back, History.OBJECT_TYPE, query, gridState, ct);
-        }
-        catch (OperationCanceledException)
-        {
-            return new GridData<History>
-            {
-                Items = [],
-                TotalItems = 0
-            };
-        }
+        _columns =
+        [
+            new("Дата", "25%", row => @<span class="ut-ellipsis">@row.DateTimeUtc.AddMinutes(_currentUser.TimeZone).ToString(Helper.FORMAT_MINUTE)</span>, nameof(History.DateTimeUtc), PagedFilterKind.Date),
+            new("Действие", "15%", row => @<span>@ActionString(row.Action)</span>, nameof(History.Action), PagedFilterKind.Enum,
+                key => Enum.TryParse<EnumHistoryType>(key, out var action) ? action switch
+                {
+                    EnumHistoryType.Add => "Добавлено", EnumHistoryType.Update => "Обновлено", EnumHistoryType.Delete => "Удалено", _ => key
+                } : key),
+            new("Тип", "40%", row => TextCell(_webData.Meta.MetaData.TryGetValue(row.Type, out var type) ? type.DisplayName : row.Type), nameof(History.Type), PagedFilterKind.Choice,
+                key => _webData.Meta.MetaData.GetValueOrDefault(key)?.DisplayName),
+            new("Объект", "20%", ObjectCell, nameof(History.Key), PagedFilterKind.Text)
+        ];
+    }
+
+    private RenderFragment ObjectCell(History row) => row.Type == Common.Models.User.User.OBJECT_TYPE && Guid.TryParse(row.Key, out var id)
+        ? @<UserView UserId="id" /> : TextCell(_webData.ReadableRowLabel(_webData.GetItem(row.Type, row.Key), _currentUser) ?? row.Key);
+
+    private static RenderFragment TextCell(string text) => @<span class="ut-ellipsis" title="@text">@text</span>;
+
+    private void ApplyScope(QueryParameters query)
+    {
+        var user = $"{nameof(History.UserId)} == Guid(\"{UserId}\")";
+        query.Where = query.Where is null ? user : $"{user} and ({query.Where})";
+    }
+
+    private Task<List<PagedValueCount>> LoadChoicesAsync(QueryParameters query, CancellationToken ct)
+    {
+        ApplyScope(query);
+        return ApiTablePager<History>.LoadChoicesAsync(_back, History.OBJECT_TYPE, query, ct);
+    }
+
+    private Task<GridData<History>> LoadPageAsync(GridState<History> state, QueryParameters query, CancellationToken ct)
+    {
+        ApplyScope(query);
+        query.Order = $"{nameof(History.DateTimeUtc)} desc, {nameof(History.SequenceId)} desc";
+        query.Select = $"new({nameof(History.SequenceId)}, {string.Join(", ", _columns.Select(column => column.Field))})";
+        return _pager.LoadAsync(_back, History.OBJECT_TYPE, query, state, ct);
     }
 
     private static RenderFragment? ActionString(EnumHistoryType action) => action switch

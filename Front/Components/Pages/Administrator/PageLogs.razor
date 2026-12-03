@@ -1,53 +1,67 @@
-﻿@page "/Administrator/Logs"
+@page "/Administrator/Logs"
 @attribute [Authorize]
 @inject CurrentUserService _currentUser
 @inject WebDataService _webData
+@inject Front.UniversalTables.Services.TableQueryUrl QueryUrl
 @implements IDisposable
 
 <PageTitle>Логирование</PageTitle>
 
-@if (_isRender)
+@if (RendererInfo.IsInteractive && _currentUser.IsAdmin())
 {
     <NavMenuBreadcrumb Name="Логирование" />
+    <MudTabs ActivePanelIndex="ActiveTab" ActivePanelIndexChanged="ChangeTab" KeepPanelsAlive="true">
+        <MudTabPanel Text="Журнал API">
+            <ApiLogTable @ref="_journal" />
+        </MudTabPanel>
+        <MudTabPanel Text="Сквозной журнал">
+            @if (ActiveTab == 1) { <LiveLogView OpenEntry="OpenEntryAsync" /> }
+        </MudTabPanel>
+        <MudTabPanel Text="Консоль приложения">
+            @if (ActiveTab == 2)
+            {
+                <div role="group" aria-label="Сервисы" class="d-flex flex-wrap align-center gap-2">
+                    <MudText Typo="Typo.body2">Сервисы</MudText>
+                    @foreach (var source in ApplicationConsoleFeed.Sources)
+                    {
+                        <MudCheckBox T="bool" Dense Label="@source" Value="_consoleSources.Contains(source)"
+                                     ValueChanged="selected => SelectSource(source, selected)" />
+                    }
+                </div>
+                <LiveLogView ConsoleMode="true" SelectedSources="_consoleSources" />
+            }
+        </MudTabPanel>
+    </MudTabs>
 }
-else
+else if (RendererInfo.IsInteractive)
 {
-    <div style="height: 100vh;">
-        <Load />
-    </div>
+    <p>Нет доступа к журналу API.</p>
 }
 
 @code {
-    private bool _isRender;
-    protected override void OnAfterRender(bool firstRender)
+    [SupplyParameterFromQuery(Name = "tab")] private string? Tab { get; set; }
+    private int ActiveTab => Tab switch { "1" => 1, "2" => 2, _ => 0 };
+    private readonly HashSet<string> _consoleSources = [.. ApplicationConsoleFeed.Sources];
+
+    private void ChangeTab(int index)
     {
-        if (firstRender)
-        {
-            if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
-            _webData.WebDataEvent += Event;
-            _isRender = true;
-            StateHasChanged();
-        }
+        if (index != ActiveTab)
+            QueryUrl.WriteParameters(new Dictionary<string, object?> { ["tab"] = index });
     }
 
-    private async Task Event(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message)
+    private void SelectSource(string source, bool selected)
     {
-        try
-        {
-            if (RoleAccessPolicy.Events.Contains(type))
-            {
-                if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
-            }
-        }
-        catch (Exception ex)
-        {
-            await DispatchExceptionAsync(ex);
-        }
+        if (selected) _consoleSources.Add(source);
+        else _consoleSources.Remove(source);
     }
+    private ApiLogTable? _journal;
 
-    public void Dispose()
-    {
-        _webData.WebDataEvent -= Event;
-        GC.SuppressFinalize(this);
-    }
+    protected override void OnInitialized() => _webData.WebDataEvent += Event;
+
+    private Task OpenEntryAsync(Guid id) => _journal?.OpenEntryAsync(id) ?? Task.CompletedTask;
+
+    private Task Event(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message) =>
+        RoleAccessPolicy.Events.Contains(type) ? InvokeAsync(StateHasChanged) : Task.CompletedTask;
+
+    public void Dispose() => _webData.WebDataEvent -= Event;
 }

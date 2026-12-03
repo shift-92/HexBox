@@ -1,0 +1,47 @@
+.user-view, .user-trigger {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.user-view { gap: .3em; overflow: hidden; }
+.user-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.user-photo {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: var(--user-photo);
+    min-width: 0;
+    height: var(--user-photo);
+    border-radius: 50%;
+    background: var(--mud-palette-action-default-hover);
+}
+
+.user-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+}
+
+.user-status {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    border-radius: 50%;
+    background: var(--mud-palette-error);
+    color: var(--mud-palette-error-text);
+    font: bold 10px/1 sans-serif;
+    text-align: center;
+    width: 10px;
+}

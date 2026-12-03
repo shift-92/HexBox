@@ -6,14 +6,19 @@ namespace Front.Services;
 
 public class UserService
 {
-    private sealed record Index(Dictionary<Guid, DirectoryUser> Users, Dictionary<string, DirectoryUser> Logins);
-    private volatile Index _index = new([], new(StringComparer.OrdinalIgnoreCase));
+    private sealed record Index(Dictionary<Guid, DirectoryUser> Users, Dictionary<string, DirectoryUser> Logins, Dictionary<string, DirectoryUser> DistinguishedNames);
+    private volatile Index _index = new([], new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase));
 
     internal void Refresh(IReadOnlyList<DirectoryUser> users)
     {
         var logins = new Dictionary<string, DirectoryUser>(StringComparer.OrdinalIgnoreCase);
-        foreach (var user in users) logins.TryAdd(user.Login, user);
-        _index = new(users.ToDictionary(user => user.Id), logins);
+        var distinguishedNames = new Dictionary<string, DirectoryUser>(StringComparer.OrdinalIgnoreCase);
+        foreach (var user in users)
+        {
+            logins.TryAdd(user.Login, user);
+            if (!string.IsNullOrEmpty(user.DistinguishedName)) distinguishedNames.TryAdd(user.DistinguishedName, user);
+        }
+        _index = new(users.ToDictionary(user => user.Id), logins, distinguishedNames);
     }
 
     public async Task<IEnumerable<DirectoryUser>> SearchUsersAsync(string text, CancellationToken ct = default) => await SearchUsersAsync(text, null, ct);
@@ -51,6 +56,8 @@ public class UserService
 
     internal DirectoryUser? FindById(Guid id) => _index.Users.GetValueOrDefault(id);
     internal DirectoryUser? FindByLogin(string login) => _index.Logins.GetValueOrDefault(login);
+
+    internal DirectoryUser? FindByDistinguishedName(string name) => _index.DistinguishedNames.GetValueOrDefault(name);
 
     public DirectoryUser GetUser(Guid id) => FindById(id) ?? new() { Id = id };
 

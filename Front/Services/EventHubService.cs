@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.SignalR.Client;
 using Front.UniversalTables.Models;
+using HexBox.Diagnostics;
 
 namespace Front.Services;
 
@@ -36,6 +37,9 @@ public class EventHubService(TokenService token, IConfiguration configuration)
 
     public event FrontHubHandler? FrontHub;
     public event Action<TableLayoutKey?>? LayoutInvalidated;
+
+    public Task<ConsoleBatch?> ReadConsole(string source, ConsoleCursor? cursor, CancellationToken ct) =>
+        _hub.InvokeAsync<ConsoleBatch?>("ReadApplicationConsole", source, cursor, ct);
 
     public delegate Task TicketHubHandler(Guid issueId, Guid objectId, EnumTicketStatus status, Guid sessionId, Guid userId);
 

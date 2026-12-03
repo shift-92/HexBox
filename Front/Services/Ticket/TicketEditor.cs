@@ -65,7 +65,7 @@ public class TicketEditor(BackService back, TableModelRegistry registry, ModelRe
                 if (sequence == ticket.LastSequence) break;
             }
         }
-        return new(id, ticket.LastSequence, [.. ticket.OriginalRows], [.. ticket.CurrentRows], [.. actions], ticket.Status, ticket.Statuses, ticket.Statuses.Length, ticket.ReadableFields, ticket.AccessVersion, readNumber, ticket.RequiredFields);
+        return new(id, ticket.LastSequence, [.. ticket.OriginalRows], [.. ticket.CurrentRows], [.. actions], ticket.Status, ticket.Statuses, ticket.Statuses.Length, ticket.ReadableFields, ticket.AccessVersion, readNumber, ticket.RequiredFields, ticket.OuterKey);
     }
 
     public async Task RefreshAsync(TicketSession session, CancellationToken ct)

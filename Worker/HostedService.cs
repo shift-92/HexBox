@@ -5,13 +5,12 @@ namespace Worker;
 public abstract class HostedService(StateService state, ILogger logger, string name, string filter) : IHostedService, IDisposable
 {
     private Task? _executingTask;
-    private CancellationTokenSource _cts = new();
+    private CancellationTokenSource? _cts;
     private readonly StateService _state = state;
     private readonly ILogger _logger = logger;
     private readonly string _name = name;
     private readonly string _filter = filter;
 
-    public List<string> Errors = [];
     public int Interval => _state.GetSetting(_name)?.Interval ?? 60000;
     public int[] Hours => _state.GetSetting(_name)?.Hours ?? [];
     public bool Enable => _state.GetSetting(_name)?.Enable ?? false;
@@ -25,49 +24,53 @@ public abstract class HostedService(StateService state, ILogger logger, string n
             await UpdateState(_name, State.Stopped);
             return;
         }
-        if (_executingTask != null) return;
+        if (_executingTask is { IsCompleted: false }) return;
         await UpdateState(_name, State.RunningWait);
+        _cts?.Dispose();
         _cts = new();
         _executingTask = WorkLoopAsync(_cts.Token);
     }
 
     public virtual async Task StopAsync(CancellationToken cancellationToken)
     {
-        if (_executingTask == null) return;
-        await UpdateState(_name, State.Stopped);
+        if (_executingTask == null || _cts == null) return;
         _cts.Cancel();
+        try { await _executingTask.WaitAsync(cancellationToken); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
         _executingTask = null;
+        await UpdateState(_name, State.Stopped);
     }
 
-    public virtual async Task StartForceAsync(CancellationToken cancellationToken)
+    public virtual Task StartForceAsync(CancellationToken cancellationToken)
     {
-        if (_executingTask != null) return;
-        await UpdateState(_name, State.RunningWait);
+        if (_executingTask is { IsCompleted: false }) return Task.CompletedTask;
+        _cts?.Dispose();
         _cts = new();
-        _executingTask = WorkUnitAsync(_cts.Token, true);
+        _executingTask = RunOnceAsync(_cts.Token);
+        return Task.CompletedTask;
     }
 
-    private async Task WorkUnitAsync(CancellationToken cancellationToken, bool force = false)
+    private async Task RunOnceAsync(CancellationToken cancellationToken)
     {
-        await UpdateState(GetType().Name, State.Running);
+        await WorkUnitAsync(cancellationToken);
+        if (!cancellationToken.IsCancellationRequested) await UpdateState(_name, State.Stopped);
+    }
+
+    private async Task WorkUnitAsync(CancellationToken cancellationToken)
+    {
+        await UpdateState(_name, State.Running);
         try
         {
             await ExecuteAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            await UpdateState(_name, State.Completed);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             _logger.LogError("{ex}", ex);
-            await UpdateState(GetType().Name, State.Error, ex, _filter);
+            await UpdateState(_name, State.Error, ex, _filter);
         }
-        await UpdateState(GetType().Name, State.Completed, Errors.Count == 0 ? null : new Exception(string.Join(";", Errors)));
-        Errors = [];
-        if (force)
-        {
-            await StopAsync(CancellationToken.None);
-            return;
-        }
-        await UpdateState(GetType().Name, State.RunningWait);
-        await Task.Delay(Interval < 60000 ? 60000 : Interval, cancellationToken);
     }
 
     private async Task WorkLoopAsync(CancellationToken cancellationToken)
@@ -80,6 +83,9 @@ public abstract class HostedService(StateService state, ILogger logger, string n
                 continue;
             }
             await WorkUnitAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            await UpdateState(_name, State.RunningWait);
+            await Task.Delay(Math.Max(60000, Interval), cancellationToken);
         }
     }
 
@@ -88,7 +94,8 @@ public abstract class HostedService(StateService state, ILogger logger, string n
 
     public virtual void Dispose()
     {
-        _cts.Cancel();
+        _cts?.Cancel();
+        _cts?.Dispose();
         GC.SuppressFinalize(this);
     }
 }

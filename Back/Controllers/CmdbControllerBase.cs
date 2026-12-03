@@ -50,7 +50,12 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
         // Фильтр
         try
         {
-            if (!string.IsNullOrEmpty(query.Where)) queryable = queryable.Where(query.Where);
+            if (!string.IsNullOrEmpty(query.Where)) queryable = queryable.Where(query.Where, query.WhereValues ?? []);
+            if (query.SelectedValues is { } filters) queryable = FilterSelectedValues(queryable, filters);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return BadRequest(new { message = "Значение фильтра не соответствует типу поля." });
         }
         catch (ParseException ex)
         {
@@ -105,6 +110,7 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
                 return BadRequest(new { ex.Message });
             }
         }
+        if (query.GroupValues) return await ReadFilterValues(finalQueryable, query, size, ct);
         // Служебный порядок добавляем после проверки полей, запрошенных клиентом.
         var ordered = requestedOrder is null ? queryable.OrderBy(nameof(ISequence.SequenceId))
             : hasSequenceOrder ? requestedOrder : requestedOrder.ThenBy(nameof(ISequence.SequenceId));

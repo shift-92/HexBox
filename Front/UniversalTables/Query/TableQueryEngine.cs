@@ -6,7 +6,7 @@ using Front.UniversalTables.Models;
 
 namespace Front.UniversalTables.Query;
 
-public sealed record FilterChoice(string Key, JsonElement Value, string Label, bool Available, object? Row = null, int Count = 0);
+public sealed record FilterChoice(string Key, JsonElement Value, string Label, bool Available, object? Row = null, long Count = 0);
 public sealed record QueryResult(IReadOnlyList<object> Rows, int ContextCount);
 public sealed record RestoredQuery(QueryState State, IReadOnlyList<string> Warnings);
 

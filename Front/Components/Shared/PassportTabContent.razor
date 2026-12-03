@@ -1,0 +1,12 @@
+@if (Active)
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter] public bool Active { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+
+    // MudTabs скрывает панель. Сохраняем её компоненты и черновики до следующего открытия.
+    protected override bool ShouldRender() => Active;
+}

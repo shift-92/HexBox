@@ -12,8 +12,18 @@ public partial class CmdbControllerBase<T>
 {
     [Authorize(Roles = DefaultService.ACCESS_ALL, AuthenticationSchemes = Configure.AUTHENTICATE_SCHEME_ALL)]
     [HttpGet("CatalogDeleteDependencies/{id:guid}")]
-    public async Task<IActionResult> GetCatalogDeleteDependencies(Guid id, CancellationToken ct)
+    public Task<IActionResult> GetCatalogDeleteDependencies(Guid id, CancellationToken ct) =>
+        PreviewCatalogDependencies([id], summary: false, ct);
+
+    [Authorize(Roles = DefaultService.ACCESS_ALL, AuthenticationSchemes = Configure.AUTHENTICATE_SCHEME_ALL)]
+    [HttpPost("CatalogDeleteDependencies")]
+    public Task<IActionResult> GetBulkDeleteDependencies([FromBody] Guid[] ids, CancellationToken ct) =>
+        PreviewCatalogDependencies(ids, summary: true, ct);
+
+    private async Task<IActionResult> PreviewCatalogDependencies(Guid[] ids, bool summary, CancellationToken ct)
     {
+        if (ids is not { Length: > 0 } || ids.Distinct().Count() != ids.Length)
+            return BadRequest("Требуется непустой набор уникальных строк.");
         var userId = HttpContext.GetUserId();
         if (userId == Guid.Empty || !User.HasClaim(Configure.AUTHENTICATE_SCHEME, Configure.AUTHENTICATE_SCHEME_SERVICE)) return Forbid();
         await using var db = await dataContextFactory.CreateDbContextAsync(ct);
@@ -24,12 +34,26 @@ public partial class CmdbControllerBase<T>
             !UserRoleAccess.Allows(typeof(T), roles, EnumLevelAccess.Remove) || typeof(T) == typeof(FieldSetting) && !admin) return Forbid();
 
         var teams = admin ? null : db.Set<TeamUser>().Where(member => member.UserId == userId).Select(member => (Guid?)member.TeamId);
-        var root = await VisibleDependencyRows(db.Set<T>(), model, teams).Cast<T>().SingleOrDefaultAsync(row => row.Id == id, ct);
-        if (root is null) return NotFound();
+        var roots = await VisibleDependencyRows(db.Set<T>(), model, teams).Cast<T>().Where(row => ids.Contains(row.Id)).ToListAsync(ct);
+        if (roots.Count != ids.Length) return NotFound("Одна из выбранных записей недоступна.");
+        if (summary)
+        {
+            var blocked = new List<Guid>();
+            foreach (var row in roots)
+            {
+                foreach (var dependency in Validation.DependentRows(db.Entry(row), true))
+                {
+                    if (!await dependency.Rows.Cast<object>().AnyAsync(ct)) continue;
+                    blocked.Add(row.Id);
+                    break;
+                }
+            }
+            return Ok(blocked);
+        }
 
         var groups = new List<CatalogDependencyGroup>();
         var hidden = false;
-        foreach (var dependency in Validation.DependentRows(db.Entry(root), true))
+        foreach (var dependency in Validation.DependentRows(db.Entry(roots[0]), true))
         {
             var child = dependency.Model;
             var total = await dependency.Rows.Cast<object>().CountAsync(ct);
@@ -58,9 +82,16 @@ public partial class CmdbControllerBase<T>
             string[] labels = [];
             if (label is not null)
             {
-                var values = await visible.OrderBy(label.Name == nameof(IModel.Id) ? label.Name : $"{label.Name}, Id")
-                    .Select(label.Name).Cast<object?>().ToListAsync(ct);
-                labels = [.. values.Select(value => string.IsNullOrWhiteSpace(value?.ToString()) ? "Без названия" : value!.ToString()!)];
+                if (label.Name == nameof(IModel.Id))
+                {
+                    var idsForLabels = await visible.OrderBy(label.Name).Select<Guid>(label.Name).ToListAsync(ct);
+                    labels = [.. idsForLabels.Select(id => id.ToString())];
+                }
+                else
+                {
+                    var names = await visible.OrderBy($"{label.Name}, Id").Select<string?>(label.Name).ToListAsync(ct);
+                    labels = [.. names.Select(name => string.IsNullOrWhiteSpace(name) ? "Без названия" : name)];
+                }
             }
             groups.Add(new(title, count, labels) { ObjectType = Data.DataNameTypes.GetValueOrDefault(child.ClrType), ForeignKey = dependency.ForeignKey });
         }

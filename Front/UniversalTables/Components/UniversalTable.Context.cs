@@ -59,7 +59,7 @@ public partial class UniversalTable
         if(!ReadOnly && AddRequested.HasDelegate) items.Add(Item("add","Добавить объект",400,()=>AddRequested.InvokeAsync(),()=>!ReadOnly));
         var deleteKeys=SelectedKeys;
         if(!ReadOnly && DeleteSelectedRequested.HasDelegate) items.Add(Item("delete-selected","Удалить выделенные",410,()=>DeleteSelectedRequested.InvokeAsync(deleteKeys),
-            ()=>deleteKeys.Count>0 && deleteKeys.All(CanOperate)));
+            ()=>deleteKeys.Count>0 && deleteKeys.All(CanDeleteRow)));
         items.Add(Item("ungroup","Отменить все группировки",500,()=>{_groups.Clear();_collapsed.Clear();BuildGroups();return Task.CompletedTask;},()=>_groups.Count>0));
         if(!ReadOnly && row is not null && HasRowActions)
         {
@@ -106,7 +106,7 @@ public partial class UniversalTable
         var delete = Item("delete-object","Удалить",200,
             ()=>DeleteRequested.HasDelegate ? DeleteRequested.InvokeAsync(row) : RowOperationRequested.InvokeAsync(new(row,key,RowOperation.Delete)),
             ()=>DeleteRequested.HasDelegate ? !ReadOnly && _field is null && !Data.GetRowState(key).IsDeleted &&
-                (!Data.Context.IsCatalog || Registry.Get(ModelType).CatalogDelete?.ProtectedKeys?.Contains(key.Id) != true) && !Dispatcher.IsBlocked(Data.Context.OperationScope(key))
+                (!Data.Context.IsCatalog || Data.CanDelete(key)) && !Dispatcher.IsBlocked(Data.Context.OperationScope(key))
                 : RowOperationRequested.HasDelegate && CanOperate(key));
         if (!RowOperationRequested.HasDelegate && !RestoreRequested.HasDelegate)
         {
@@ -124,6 +124,8 @@ public partial class UniversalTable
             Item("restore-object","Восстановить",400,()=>RestoreRequested.InvokeAsync(key),()=>!ReadOnly && RestoreRequested.HasDelegate && Data.CanRestore(key) && !Dispatcher.IsBlocked(Data.Context.OperationScope(key)))
         ];
     }
+    private bool CanDeleteRow(TableKey key) => !ReadOnly && _field is null && Data.CanDelete(key) &&
+        !Data.GetRowState(key).IsDeleted && !Dispatcher.IsBlocked(Data.Context.OperationScope(key));
     private TableMenuItem VisibilityMenuItem(TableColumn column)
     {
         TableMenuItem? item=null;
@@ -187,7 +189,7 @@ public partial class UniversalTable
         {
             if (editor?.Error is { } error) throw new InvalidOperationException(error);
             var targets = ReadRows().ToDictionary(Key);
-            List<BulkFieldEdit> changes = [];
+            List<BulkRowChange> changes = [];
             foreach (var key in selected)
             {
                 if (!targets.TryGetValue(key, out var row) || !Data.CanEdit(key) || Data.GetRowState(key).IsDeleted ||

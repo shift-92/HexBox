@@ -3,6 +3,14 @@ using System.Text.Json;
 
 namespace Common.Ticket.Engine;
 
+public sealed class DeletionValidationException(EntityKey entity, string reason, string? property = null)
+    : ChangeValidationException($"{reason} {entity}{(property is null ? "" : "." + property)}.")
+{
+    public EntityKey Entity { get; } = entity;
+    public string Reason { get; } = reason;
+    public string? Property { get; } = property;
+}
+
 public sealed class BulkDeletePlanner(ModelRegistry registry)
 {
     private sealed record Incoming(EntityKey Source, ReferenceMetadata Reference);
@@ -28,7 +36,7 @@ public sealed class BulkDeletePlanner(ModelRegistry registry)
         var groups = new List<Group>();
         foreach (var root in roots)
         {
-            if (!state.Entities.TryGetValue(root, out var row) || row.IsDeleted) throw new ChangeValidationException($"Недоступный объект {root}.");
+            if (!state.Entities.TryGetValue(root, out var row) || row.IsDeleted) throw new DeletionValidationException(root, "Недоступен объект");
             var group = new Group();
             group.Roots.Add(root);
             group.Entities.Add(root);
@@ -65,7 +73,8 @@ public sealed class BulkDeletePlanner(ModelRegistry registry)
             if (!incoming.TryGetValue(target, out var refs)) continue;
             foreach (var item in refs.Where(x => !deleting.Contains(x.Source)))
             {
-                if (item.Reference.DeleteBehavior == ReferenceDeleteBehavior.Restrict) throw new ChangeValidationException($"Удаление ограничено: {item.Source}.{item.Reference.Property}.");
+                if (item.Reference.DeleteBehavior == ReferenceDeleteBehavior.Restrict)
+                    throw new DeletionValidationException(item.Source, "Удалению мешает ссылка в объекте", item.Reference.Property);
                 if (item.Reference.DeleteBehavior == ReferenceDeleteBehavior.SetNull && cleared.Add((item.Source, item.Reference.Property))) operations.Add(Patch.Set<Guid?>(item.Source, item.Reference.Property, null));
             }
         }
@@ -104,7 +113,8 @@ public sealed class RestorePlanner(HistoryEngine engine)
         var selected = new HashSet<GroupKey>();
         foreach (var root in roots)
         {
-            if (!state.Entities.TryGetValue(root, out var row) || !row.IsDeleted || !deletedBy.TryGetValue(root, out var group)) throw new ChangeValidationException($"Для {root} активное удаление отсутствует.");
+            if (!state.Entities.TryGetValue(root, out var row) || !row.IsDeleted || !deletedBy.TryGetValue(root, out var group))
+                throw new DeletionValidationException(root, "Нет активного удаления для объекта");
             selected.Add(group);
         }
         return [.. deletedBy.Where(x => selected.Contains(x.Value)).Select(x => x.Key).OrderBy(x => x.Type).ThenBy(x => x.Id).Select(x => Patch.Deleted(x, false))];

@@ -66,6 +66,8 @@ public sealed class CatalogHistory<T> where T : class, IModel
         return request.Fields.Count == 0 ? null : CommandEnvelope.Create(_data.Context, request);
     }
 
+    internal bool IsUserReference(string field) => _columns[field].Reference?.TargetType == typeof(Common.Models.User.User);
+
     public string? FormatValue(string field, string? value) =>
         _columns[field].Reference is { } link && Guid.TryParse(value, out var id)
             ? _data.ResolveReference(link.TargetType, id)?.Label ?? value

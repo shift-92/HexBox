@@ -11,7 +11,7 @@ public class BackService(ILogger<BackService> logger, IHttpClientFactory httpCli
 
     private async Task<string> SendToBack(HttpMethod method, string endpoint, string? content = null, TimeSpan? timeout = null, CancellationToken ct = default)
     {
-        using var client = _httpClientFactory.CreateClient("Outer");
+        using var client = _httpClientFactory.CreateClient("cmdb");
         if (timeout.HasValue) client.Timeout = timeout.Value;
         using var request = new HttpRequestMessage(method, $"{_url}/api/{endpoint}");
         request.Headers.Add("Authorization", $"Bearer {await _token.GetToken()}");

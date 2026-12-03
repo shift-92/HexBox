@@ -2,6 +2,7 @@ namespace Front.UniversalTables.Models;
 
 public sealed class TableEventLog
 {
+    public Func<DateTimeOffset, string>? FormatTime { get; init; }
     private readonly List<TableNotice> _entries = [];
     public IReadOnlyList<TableNotice> Entries => _entries;
     public event Action? Changed;

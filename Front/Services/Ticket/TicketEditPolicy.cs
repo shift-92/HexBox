@@ -1,4 +1,5 @@
-﻿using Common.Models.Vm;
+﻿using Common.Models.ItSystem;
+using Common.Models.Vm;
 using ItSystemModel = Common.Models.ItSystem.ItSystem;
 using VmModel = Common.Models.Vm.Vm;
 using IpModel = Common.Models.Ip.Ip;
@@ -15,6 +16,7 @@ internal sealed record TicketEditPolicy(string[] Parents, string? SystemField = 
     internal static readonly IReadOnlyDictionary<string, TicketEditPolicy> ByType = new Dictionary<string, TicketEditPolicy>(StringComparer.OrdinalIgnoreCase)
     {
         [ItSystemModel.OBJECT_TYPE] = new([]),
+        [ItSystemTeam.OBJECT_TYPE] = new([nameof(ItSystemTeam.ItSystemId)], nameof(ItSystemTeam.ItSystemId)),
         [VmModel.OBJECT_TYPE] = new([nameof(VmModel.ClusterId)], nameof(VmModel.ItSystemId)),
         [Cluster.OBJECT_TYPE] = new([], nameof(Cluster.ItSystemId)),
         [VmDisk.OBJECT_TYPE] = new([nameof(VmDisk.VmId)], RequireParent: true),

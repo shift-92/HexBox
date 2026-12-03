@@ -86,14 +86,7 @@
                 (!Ticket || !Data.GetRowState(new(LinkType, row.Id)).IsDeleted));
     }
 
-    private static Guid MemberId(IModel row) => row switch
-    {
-        IChildUser person => person.UserId,
-        VmAdmin admin => admin.UserId,
-        VmOwner owner => owner.UserId,
-        RuleUserNet group => group.GroupId,
-        _ => throw new InvalidOperationException(row.GetObjectType())
-    };
+    private static Guid MemberId(IModel row) => row is RuleUserNet group ? group.GroupId : UserTablePresentation.MemberId(row);
 
     private void Refresh()
     {

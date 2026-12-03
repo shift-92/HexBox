@@ -16,7 +16,9 @@ try
         builder.Logging.AddProvider(logger);
         builder.Logging.AddFilter("System", LogLevel.Warning).AddFilter("Microsoft", LogLevel.Warning);
     }
+    HexBox.Diagnostics.ApplicationConsole.Register(builder.Logging);
     builder.Services.AddSignalR();
+    builder.Services.AddSingleton<ConsoleSources>();
     builder.AddConfigure();
     builder.Host.UseWindowsService();
     var app = builder.Build();

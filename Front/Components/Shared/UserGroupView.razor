@@ -1,0 +1,40 @@
+@using Front.UniversalTables.Services
+@if (Preview && UserIds.Length == 1)
+{
+    <UserView UserId="UserIds[0]" Data="Data" WithDetails Passive />
+}
+else if (Expanded)
+{
+    <div class="user-list">
+        @if (Preview || UserIds.Length <= 8)
+        {
+            @foreach (var id in UserIds.Take(Preview ? 6 : 8)) { @Member(id) }
+            @if (Preview && UserIds.Length > 6) { <span>Ещё @(UserIds.Length - 6)</span> }
+        }
+        else
+        {
+            <Virtualize Items="UserIds" Context="id" ItemSize="26">@Member(id)</Virtualize>
+        }
+    </div>
+}
+else if (UserIds.Length == 1)
+{
+    <UserView UserId="UserIds[0]" Data="Data" Passive />
+}
+else if (UserIds.Length > 1)
+{
+    <span class="user-group">
+        <span class="first-user"><UserView UserId="UserIds[0]" Data="Data" OnlyPhoto Passive /></span>
+        <span class="user-count" aria-label="@($"Ещё пользователей: {UserIds.Length - 1}")">+@(UserIds.Length - 1)</span>
+    </span>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid[] UserIds { get; set; } = [];
+    [Parameter, EditorRequired] public ITableDataSource Data { get; set; } = default!;
+    [Parameter] public bool Preview { get; set; }
+    [Parameter] public bool Expanded { get; set; }
+
+    private RenderFragment Member(Guid id) =>
+        @<div @key="id" class="user-list-member"><UserView UserId="id" Data="Data" Passive /></div>;
+}

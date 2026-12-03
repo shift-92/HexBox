@@ -1,10 +1,19 @@
-.ticket-statuses {
+.ticket-lifecycle {
     flex: 0 0 clamp(5.75rem, 11vw, 8rem);
     max-height: calc(100dvh - 9rem);
     overflow-y: auto;
-    list-style: none;
     padding: .5rem .25rem;
     border-inline-end: 1px solid var(--mud-palette-divider);
+}
+
+.jira-key {
+    padding: .25rem .25rem .5rem;
+    overflow-wrap: anywhere;
+}
+
+.ticket-statuses {
+    list-style: none;
+    padding: 0;
 }
 
 .ticket-statuses li {

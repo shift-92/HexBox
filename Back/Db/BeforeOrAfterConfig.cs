@@ -36,13 +36,6 @@ public static class BeforeOrAfterConfig
                 await parameter.Context.NeverDeleteUsed<Agreement>(x => x.TypeId.Equals(model.Id), AgreementType.OBJECT_NAME);
             }
         });
-        Register<BackupPolicy>(async (model, state, parameter) =>
-        {
-            if (state == EntityState.Deleted)
-            {
-                await parameter.Context.NeverDeleteUsed<Vm>(x => x.BackupPolicyId.HasValue && x.BackupPolicyId.Value.Equals(model.Id), BackupPolicy.OBJECT_NAME);
-            }
-        });
         Register<BackupType>(async (model, state, parameter) =>
         {
             if (state == EntityState.Deleted)

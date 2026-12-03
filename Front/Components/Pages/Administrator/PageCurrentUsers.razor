@@ -1,0 +1,70 @@
+@page "/Administrator/CurrentUsers"
+@attribute [Authorize]
+@implements IDisposable
+@inject CurrentUserService _currentUser
+@inject OnlineUserService _onlineUsers
+@inject WebDataService _webData
+
+<PageTitle>Текущие пользователи</PageTitle>
+
+@if (_currentUser.IsAdmin())
+{
+    <NavMenuBreadcrumb Name="Текущие пользователи" />
+    <MudTable T="OnlineUserService.Visit" Items="@_onlineUsers.GetVisits()" GroupBy="@_groupByUser" Dense Hover Elevation="0">
+        <HeaderContent>
+            <MudTh>Время перехода</MudTh>
+            <MudTh>URL</MudTh>
+        </HeaderContent>
+        <GroupHeaderTemplate>
+            <MudTh colspan="2"><UserView UserId="@((Guid)context.Key)" ShowLogin /></MudTh>
+        </GroupHeaderTemplate>
+        <RowTemplate>
+            <MudTd DataLabel="Время перехода">@_currentUser.FormatTicketTime(context.Time)</MudTd>
+            <MudTd DataLabel="URL" Style="overflow-wrap: anywhere;">
+                @if (Uri.TryCreate(context.Url, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+                {
+                    <MudLink Href="@context.Url" Target="_blank" rel="noopener noreferrer" Underline="Underline.Always">@(url.PathAndQuery + url.Fragment)</MudLink>
+                }
+                else
+                {
+                    @context.Url
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText>Нет пользователей на сайте.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
+else
+{
+    <ErrorView ErrorText="Нет доступа." />
+}
+
+@code {
+    private readonly TableGroupDefinition<OnlineUserService.Visit> _groupByUser = new()
+    {
+        Selector = visit => visit.UserId,
+        IsInitiallyExpanded = true
+    };
+
+    protected override void OnInitialized()
+    {
+        if (!_currentUser.IsAdmin()) throw new InvalidOperationException("Нет доступа.");
+        _onlineUsers.Changed += UsersChanged;
+        _webData.WebDataEvent += AccessChanged;
+    }
+
+    private void UsersChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private Task AccessChanged(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message)
+    {
+        return RoleAccessPolicy.Events.Contains(type) ? InvokeAsync(StateHasChanged) : Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        _onlineUsers.Changed -= UsersChanged;
+        _webData.WebDataEvent -= AccessChanged;
+    }
+}

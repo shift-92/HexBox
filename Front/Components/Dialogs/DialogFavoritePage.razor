@@ -1,0 +1,47 @@
+@using Common.Models.User
+
+<MudDialog ActionsClass="px-6 pb-4">
+    <TitleContent><TitleDialog MudDialog="Dialog" CloseRequested="Dialog.Cancel" /></TitleContent>
+    <DialogContent>
+        <div class="ut4-fields">
+            <MudTextField T="string" Label="Название" @bind-Value="_name" Immediate AutoFocus Required
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Adornment="Adornment.Start"
+                          AdornmentIcon="@FavoriteIcons.Resolve(_icon)" AdornmentColor="Color.Primary" />
+            <MudAutocomplete T="string" Label="Иконка" @bind-Value="_icon" SearchFunc="SearchIcons" Dense
+                             Variant="Variant.Outlined" Margin="Margin.Dense" Strict="false" ResetValueOnEmptyText MaxItems="40">
+                <ItemTemplate>
+                    <span class="d-flex align-center gap-2"><MudIcon Icon="@FavoriteIcons.Resolve(context)" />@context</span>
+                </ItemTemplate>
+                <MoreItemsTemplate><MudText Class="px-4 py-2">Уточните название иконки для поиска</MudText></MoreItemsTemplate>
+            </MudAutocomplete>
+        </div>
+        <MudTextField T="string" Label="Адрес страницы" Value="@Page.Url" ReadOnly Lines="2" MaxLines="4"
+                      Sizing="InputSizing.Auto" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-3" />
+    </DialogContent>
+    <DialogActions>
+        <div class="ut4-form flex-grow-1">
+            <footer>
+                <button type="button" @onclick="Dialog.Cancel">Отмена</button>
+                <button type="button" @onclick="Save" disabled="@(string.IsNullOrWhiteSpace(_name) || _icon is null)">Сохранить</button>
+            </footer>
+        </div>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter, EditorRequired] public FavoritePage Page { get; set; } = default!;
+    private string _name = string.Empty;
+    private string? _icon;
+
+    protected override void OnInitialized() => (_name, _icon) = (Page.Name, Page.Icon);
+
+    private static Task<IEnumerable<string>> SearchIcons(string? search, CancellationToken ct) =>
+        Task.FromResult(FavoriteIcons.Names.Where(name => name.Contains(search ?? "", StringComparison.OrdinalIgnoreCase)));
+
+    private void Save()
+    {
+        if (!string.IsNullOrWhiteSpace(_name) && _icon is not null)
+            Dialog.Close(DialogResult.Ok(Page with { Name = _name.Trim(), Icon = _icon }));
+    }
+}

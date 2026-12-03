@@ -40,13 +40,14 @@
 @inject CommandDispatcher Dispatcher
 
 <PageTitle>@_data.DisplayName</PageTitle>
-<NavMenuBreadcrumb Name="@_data.DisplayName" />
+<NavMenuBreadcrumb ObjectType="@_data.Registration.ObjectType" Name="@_data.DisplayName" />
 @if (_data.HasAccess)
 {
     <UniversalTable @key="_data" @ref="_rootTable" ModelType="typeof(TModel)" Data="_data" LayoutStore="LayoutStore" SearchSectionId="@MainLayout.CatalogSearchSection"
                     CollectionAvailable="column => CanOpenCollection(_data, column)" CollectionRequested="cell => RequestCollection(_data, cell)"
                     AddRequested="AddAction(_data)" EditRequested="EditAction(_data)" CopyRequested="CopyAction(_data)" DeleteRequested="DeleteAction(_data)"
-                    ViewToolbar="ViewToolbar" RowControls="RootRowControls" ReadOnlyCellClicked="OpenHardwareField" CanEditInDialog="cell => CanEditHardwareField(cell) || CanEditCollection(_data, cell)"
+                    DeleteSelectedRequested="DeleteSelectedAction(_data)"
+                    ViewToolbar="ViewToolbar" RowControls="RootRowControls" RowControlsTooltip="RowControlsTooltip" ReadOnlyCellClicked="OpenHardwareField" CanEditInDialog="cell => CanEditHardwareField(cell) || CanEditCollection(_data, cell)"
                     ViewMenuItems="_viewMenu" ExportRequested="Excel.ExportTableAsync" Height="calc(100vh - var(--mud-appbar-height) - 88px)" ReadOnly="@(!(_data.CanEditRows || CanAdd(_data) || _data.CanDeleteRows))" AllowBulkEdit="@Registry.Get(typeof(TModel)).CatalogBulkEdit" />
     <TableWorkspace Controller="_workspace" CatalogDependencyAction="DependencyAction">
         <TableTemplate Context="table">
@@ -56,7 +57,8 @@
                                 QueryScope="@table.QueryScope" ReadOnly="@(!(view.Data.CanEditRows || view.Data.CanCreateRows || view.Data.CanDeleteRows))" AllowBulkEdit="@Registry.Get(table.ModelType).CatalogBulkEdit"
                                 CollectionAvailable="column => CanOpenCollection(view.Data, column)" CollectionRequested="cell => RequestCollection(view.Data, cell)" CanEditInDialog="cell => CanEditCollection(view.Data, cell)"
                                 ViewMenuItems="@(view.Data.Registration.EditCatalogFieldSettings ? _metadataMenu : [])"
-                                AddRequested="AddAction(view.Data, table)" EditRequested="EditAction(view.Data)" CopyRequested="CopyAction(view.Data, table)" DeleteRequested="DeleteAction(view.Data)" />
+                                AddRequested="AddAction(view.Data, table)" EditRequested="EditAction(view.Data)" CopyRequested="CopyAction(view.Data, table)" DeleteRequested="DeleteAction(view.Data)"
+                                DeleteSelectedRequested="DeleteSelectedAction(view.Data)" />
             }
         </TableTemplate>
         <CollectionEditorTemplate Context="window">
@@ -80,7 +82,15 @@
                         {
                             <tr @key="column.Id">
                                 <th scope="row" class="text-left">@column.Title</th>
-                                <td>@PropertyText(card.Item, column)</td>
+                                <td>
+                                    @if (column.CellTemplate is { } render)
+                                    {
+                                        var cell = new CellContext(card.Item, new(card.Item.GetObjectType(), card.Item.Id), column, column.Read(card.Item), CellDifference.None);
+                                        @(DirectorySelection.MemberType(column.Collection) == typeof(DirectoryUser)
+                                            ? UserTablePresentation.Group(cell, _data, expanded: true) : render(cell))
+                                    }
+                                    else { @PropertyText(card.Item, column) }
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -97,6 +107,7 @@ else
 @code {
     [Parameter] public RenderFragment? ViewToolbar { get; set; }
     [Parameter] public RenderFragment<TModel>? RowControls { get; set; }
+    [Parameter] public RenderFragment? RowControlsTooltip { get; set; }
     [Parameter] public Func<TModel, bool>? RowFilter { get; set; }
     [Parameter] public bool ReadOnly { get; set; }
     private RenderFragment<object>? RootRowControls => RowControls is { } controls ? row => controls((TModel)row) :
@@ -161,6 +172,14 @@ else
         ? EventCallback.Factory.Create<object>(this, row =>
         {
             if (data.DeletionTarget(row) is { } target) _workspace.OpenDeletion(target.Row, target: target, source: data);
+        }) : default;
+    private EventCallback<IReadOnlyList<TableKey>> DeleteSelectedAction(ICatalogTableData data) => data.CanDeleteRows
+        ? EventCallback.Factory.Create<IReadOnlyList<TableKey>>(this, keys =>
+        {
+            var targets = keys.Select(key => data.DeletionTarget(key) ??
+                throw new InvalidOperationException("Одна из выбранных записей недоступна для удаления.")).ToArray();
+            if (targets.Length == 1) _workspace.OpenDeletion(targets[0].Row, target: targets[0], source: data);
+            else if (targets.Length > 1) _workspace.OpenCatalogBulkDeletion(targets, data);
         }) : default;
     private void OpenCreate(ICatalogTableData data, TableWindowRequest? table, object? source)
     {
@@ -463,11 +482,20 @@ else
 
     private EventCallback DependencyAction(WorkspaceWindow window, Common.Models.CatalogDependencyGroup group)
     {
-        if (window.DeleteData is not ICatalogTableData data || window.Entity is not { } root || group.ForeignKey is null) return default;
+        if (window.DeleteData is not ICatalogTableData data || window.Entity is not { } root ||
+            group.ForeignKey is not { } field || group.ObjectType is null || !WebData.GetData().TryGetValue(group.ObjectType, out var child)) return default;
         var column = data.CollectionColumns.FirstOrDefault(c => c.Collection is { } relation && relation.ForeignKey == group.ForeignKey &&
-            string.Equals(WebData.GetCache(relation.ElementType).Name, group.ObjectType, StringComparison.OrdinalIgnoreCase) &&
-            CanOpenCollection(data, c, fromDeletion: true));
-        return column is null ? default : EventCallback.Factory.Create(this, () => RequestCollection(data, column, root.Id, window));
+            string.Equals(WebData.GetCache(relation.ElementType).Name, group.ObjectType, StringComparison.OrdinalIgnoreCase));
+        if (column is not null) return CanOpenCollection(data, column, fromDeletion: true)
+            ? EventCallback.Factory.Create(this, () => RequestCollection(data, column, root.Id, window)) : default;
+
+        if (!_collectionSources.ContainsKey(child.Type) || !data.CanReadReferenceType(child.Type) || !data.CanReadField(child.Type, field)) return default;
+        return EventCallback.Factory.Create(this, () =>
+        {
+            if (!CollectionSourceActive(data, root.Id, window) || !data.CanDelete(root)) return;
+            var belongsToRoot = CollectionRelations.FixedFilter(child.Type, field, root.Id);
+            _workspace.OpenLinkedTable(child.Type, field, root.Id, group.Title, () => child.Rows.Where(row => belongsToRoot(row)));
+        });
     }
 
     private Task RequestCollection(ICatalogTableData data, CellContext cell) => RequestCollection(data, cell.Column, cell.Entity.Id);
@@ -581,7 +609,7 @@ else
                             source.RefreshRows();
                             parent = source;
                         }
-                        var parentId = open.Table?.ParentId ?? (open.Kind == WorkspaceWindowKind.CollectionEditor ? open.Entity?.Id : null);
+                        var parentId = open.Table?.ParentId ?? (open.Kind is WorkspaceWindowKind.CollectionEditor or WorkspaceWindowKind.CatalogDependencies ? open.Entity?.Id : null);
                         if (parentId is Guid id && !parent.Rows(parent.Registration.Type).OfType<Common.Interfaces.Models.IModel>().Any(row => row.Id == id))
                         {
                             while (_workspace.Windows.Contains(open) && _workspace.Close(_workspace.Windows.Last().Id)) { }

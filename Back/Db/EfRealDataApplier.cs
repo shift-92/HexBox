@@ -35,6 +35,10 @@ public sealed class EfRealDataApplier(ModelRegistry registry)
             // Удаление сессии имеет приоритет.
             if (finalRow.IsDeleted)
             {
+                if (entity is ItSystemTeam link && originalRow is not null &&
+                    (link.ItSystemId != originalRow.Properties[nameof(link.ItSystemId)].GetGuid() ||
+                     link.TeamId != originalRow.Properties[nameof(link.TeamId)].GetGuid()))
+                    throw new RealDataConflictException("Назначение команды изменилось после создания проекта.");
                 if (entity is not null) db.Remove(entity);
                 // Если кто-то уже удалил строку — желаемый результат достигнут.
                 continue;

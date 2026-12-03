@@ -1,0 +1,100 @@
+@using Common.Models.Sys
+@using Front.UniversalTables.Components
+@using Front.UniversalTables.Configuration
+@using Front.UniversalTables.Models
+@inject BackService Back
+@inject CurrentUserService _currentUser
+@inject IDialogService Dialogs
+@implements IDisposable
+
+<PagedTable TItem="ApiLog" QueryScope="@(WorkerName is null ? "" : $"WorkerLog.{WorkerName}")" Label="Журнал API" Height="@Height" MinContentWidth="850px"
+            Columns="_columns" RowKey="row => row.Id" LoadPage="LoadPageAsync" LoadChoices="LoadChoicesAsync" TimeZoneMinutes="_currentUser.TimeZone" />
+
+@code {
+    [Parameter] public string? WorkerName { get; set; }
+    [Parameter] public string Height { get; set; } = "calc(100dvh - 185px)";
+
+    private IDialogReference? _dialog;
+    private bool _opening;
+    private bool _disposed;
+    private readonly ApiTablePager<ApiLog> _pager = new();
+    private PagedTableColumn<ApiLog>[] _columns = [];
+
+    protected override void OnInitialized()
+    {
+        _columns =
+        [
+            new("Дата", "17%", row => @<span>@row.DateTimeUtc.AddMinutes(_currentUser.TimeZone).ToString("dd.MM.yyyy HH:mm:ss")</span>, nameof(ApiLog.DateTimeUtc), PagedFilterKind.Date),
+            new("Метод", "8%", row => @<span>@row.Method</span>, nameof(ApiLog.Method), PagedFilterKind.Text),
+            new("Путь", "33%", row => @<button type="button" class="ut-ellipsis mud-link mud-link-underline-hover" title="@row.Path" @onclick="() => OpenEntryAsync(row.Id)">@row.Path</button>, nameof(ApiLog.Path), PagedFilterKind.Text),
+            new("Статус HTTP", "9%", row => @<span>@row.Status</span>, nameof(ApiLog.Status), PagedFilterKind.Number),
+            new("Время, мс", "10%", row => @<span>@row.Duration</span>, nameof(ApiLog.Duration), PagedFilterKind.Number),
+            new("Сервис", "11%", row => @<span class="ut-ellipsis" title="@row.Service">@row.Service</span>, nameof(ApiLog.Service), PagedFilterKind.Text),
+            new("Пользователь", "12%", row => @<UserView Login="@row.User" />, nameof(ApiLog.User), PagedFilterKind.Text)
+        ];
+    }
+
+    private void ApplyScope(QueryParameters query)
+    {
+        if (WorkerName is not null) FilterWorkerRequests(query, WorkerName);
+    }
+
+    private Task<List<PagedValueCount>> LoadChoicesAsync(QueryParameters query, CancellationToken ct)
+    {
+        ApplyScope(query);
+        return ApiTablePager<ApiLog>.LoadChoicesAsync(Back, ApiLog.OBJECT_TYPE, query, ct);
+    }
+
+    private Task<GridData<ApiLog>> LoadPageAsync(GridState<ApiLog> state, QueryParameters query, CancellationToken ct)
+    {
+        ApplyScope(query);
+        query.Select = $"new(Id, {string.Join(", ", _columns.Select(column => column.Field))})";
+        query.Order = $"{nameof(ApiLog.DateTimeUtc)} desc, {nameof(ApiLog.SequenceId)} desc";
+        return _pager.LoadAsync(Back, ApiLog.OBJECT_TYPE, query, state, ct);
+    }
+
+    private static void FilterWorkerRequests(QueryParameters query, string name)
+    {
+        var paths = new List<string> { $"/api/System/UpdateWorkerState/{name}" };
+        paths.AddRange(name.ToUpperInvariant() switch
+        {
+            "CLEARLOGWORKER" => ["/api/System/ClearApiLog"],
+            "GROUPUPDATEWORKER" => ["/api/Group/UpdateOut"],
+            "ITSYSTEMUPDATEWORKER" => ["/api/ItSystem/UpdateOut"],
+            "NETUPDATEWORKER" => ["/api/VRF/UpdateOut", "/api/Subnet/UpdateOut"],
+            "TEAMUPDATEWORKER" => ["/api/Team/UpdateOut"],
+            "USERUPDATEWORKER" => ["/api/User/UpdateOut"],
+            _ => Array.Empty<string>()
+        });
+        var values = query.WhereValues?.ToList() ?? [];
+        var pathScope = string.Join(" or ", paths.Select((_, index) => $"Path == @{values.Count + index}"));
+        values.AddRange(paths);
+        var scope = $"User == \"worker\" and ({pathScope})";
+        query.Where = query.Where is null ? scope : $"({query.Where}) and ({scope})";
+        query.WhereValues = values.ToArray();
+    }
+
+    public async Task OpenEntryAsync(Guid id)
+    {
+        if (_opening || _disposed || !_currentUser.IsAdmin()) return;
+        _opening = true;
+        try
+        {
+            var parameters = new DialogParameters<DialogApiLog> { { x => x.Id, id } };
+            _dialog = await Dialogs.ShowAsync<DialogApiLog>("Запись журнала API", parameters, Helper.DialogOptions);
+            if (_disposed || !_currentUser.IsAdmin()) _dialog.Close();
+            await _dialog.Result;
+        }
+        finally
+        {
+            _dialog = null;
+            _opening = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _dialog?.Close();
+    }
+}

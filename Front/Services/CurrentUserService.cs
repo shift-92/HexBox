@@ -1,13 +1,18 @@
 ﻿using Common.Models.Role;
 using RoleModel = Common.Models.Role.Role;
 using Front.Models;
+using Microsoft.AspNetCore.Components.Server.Circuits;
 using MudBlazor;
 using System.Security.Claims;
 
 namespace Front.Services;
 
-public class CurrentUserService(ILogger<CurrentUserService> logger, IConfiguration configuration)
+public class CurrentUserService(ILogger<CurrentUserService> logger, IConfiguration configuration, OnlineUserService onlineUsers) : CircuitHandler
 {
+    private bool _connected;
+    public bool IsConnected => _connected;
+    private OnlineUserService.Visit? _lastVisit;
+
     /// <summary>
     /// Список разрешенных сайтов
     /// </summary>
@@ -32,6 +37,9 @@ public class CurrentUserService(ILogger<CurrentUserService> logger, IConfigurati
     public string? Ip { get; set; }
 
     public int TimeZone { get; set; }
+
+    public string FormatTicketTime(DateTimeOffset time) => time.ToOffset(TimeSpan.FromMinutes(TimeZone))
+        .ToString("dd.MM.yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
     public string Url { get; set; } = string.Empty;
 
@@ -90,7 +98,27 @@ public class CurrentUserService(ILogger<CurrentUserService> logger, IConfigurati
 
     public async Task SetMenu(WebDataService webData) => MenuItems = TypeMenu.GetMenuItems(webData.Meta, this);
 
-    public void SetUrl(string url) => Url = url;
+    public void SetUrl(string url)
+    {
+        Url = url;
+        if (UserId == Guid.Empty) return;
+        _lastVisit = new(UserId, DateTimeOffset.UtcNow, url);
+        if (_connected) onlineUsers.Update(SessionId, _lastVisit);
+    }
+
+    public override Task OnConnectionUpAsync(Circuit circuit, CancellationToken cancellationToken)
+    {
+        _connected = true;
+        if (_lastVisit is not null) onlineUsers.Update(SessionId, _lastVisit);
+        return Task.CompletedTask;
+    }
+
+    public override Task OnConnectionDownAsync(Circuit circuit, CancellationToken cancellationToken)
+    {
+        _connected = false;
+        onlineUsers.Update(SessionId, null);
+        return Task.CompletedTask;
+    }
 
     public bool IsAdmin() => Roles().Any(x => x.Id.Equals(EnumRole.Administrator.ToGuid()));
 

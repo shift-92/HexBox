@@ -1,0 +1,15 @@
+@namespace Front.UniversalTables.Components
+
+<label>Дата с
+    <input class="ut-input" type="date" max="@(Value.Through?.ToString("yyyy-MM-dd"))" @bind:get="Value.From" @bind:set="SetFrom" />
+</label>
+<label>Дата по
+    <input class="ut-input" type="date" min="@(Value.From?.ToString("yyyy-MM-dd"))" @bind:get="Value.Through" @bind:set="SetThrough" />
+</label>
+
+@code {
+    [Parameter] public TableDateRange Value { get; set; }
+    [Parameter] public EventCallback<TableDateRange> ValueChanged { get; set; }
+    private Task SetFrom(DateOnly? date) => ValueChanged.InvokeAsync(Value with { From = date });
+    private Task SetThrough(DateOnly? date) => ValueChanged.InvokeAsync(Value with { Through = date });
+}

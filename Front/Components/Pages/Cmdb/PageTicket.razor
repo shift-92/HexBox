@@ -1,0 +1,142 @@
+@page "/type/ticket"
+@attribute [Authorize]
+@using Common.Models.Ticket
+@using Front.UniversalTables.Components
+@using Front.UniversalTables.Configuration
+@using Front.UniversalTables.Models
+@using TicketModel = Common.Models.Ticket.Ticket
+@using ItSystemModel = Common.Models.ItSystem.ItSystem
+@using DirectoryUser = Common.Models.User.User
+@inject BackService Back
+@inject WebDataService WebData
+@inject CurrentUserService CurrentUser
+@inject IConfiguration Configuration
+@implements IDisposable
+
+<PageTitle>Реестр заявок</PageTitle>
+<NavMenuBreadcrumb ObjectType="@TicketModel.OBJECT_TYPE" Name="Реестр заявок" />
+@if (RendererInfo.IsInteractive && _columns.Length > 0)
+{
+    <PagedTable @key="_accessRevision" TItem="TicketRow" Label="Реестр заявок" Height="calc(100dvh - 135px)" MinContentWidth="1200px"
+                Columns="_columns" RowKey="row => row.Id == Guid.Empty ? (object)row : row.Id" LoadPage="LoadPageAsync" LoadChoices="LoadChoicesAsync"
+                TimeZoneMinutes="CurrentUser.TimeZone" DataRevision="_ticketRevision" />
+}
+else if (RendererInfo.IsInteractive)
+{
+    <p>Нет доступных полей реестра заявок.</p>
+}
+
+@code {
+    private sealed class TicketRow : TicketModel
+    {
+        public DateTime? CreatedUtc { get; set; }
+        public DateTime? UpdatedUtc { get; set; }
+        public Guid? ExecutorId { get; set; }
+    }
+
+    private const string StatusDates = "Statuses.Select(DateTime?(DateTimeUtc))";
+    private const string UpdatedQuery = StatusDates + ".Concat(root.Actions.Select(DateTime?(DateTimeUtc))).Max()";
+    private static readonly string ExecutorQuery = $"Statuses.Where(UserId != null && int(Status) in ({(int)EnumTicketStatus.InWork}, {(int)EnumTicketStatus.Completed}, {(int)EnumTicketStatus.NotCompleted}))"
+        + ".OrderByDescending(DateTimeUtc).ThenByDescending(SequenceId).Select(UserId).FirstOrDefault()";
+
+    private ApiTablePager<TicketRow> _pager = new();
+    private PagedTableColumn<TicketRow>[] _columns = [];
+    private int _accessRevision;
+    private long _ticketRevision;
+    private bool _canLink;
+    private string? _jiraUrl;
+
+    private bool CanRead(string field, string type = TicketModel.OBJECT_TYPE) => CurrentUser.IsAccess(
+        WebData.Meta.MetaData.GetValueOrDefault(type)?.Fields.FirstOrDefault(f => f.Name == field), EnumLevelAccess.Read);
+
+    protected override void OnInitialized()
+    {
+        _jiraUrl = Configuration["Jira:Url"]?.TrimEnd('/');
+        SetColumns();
+        WebData.WebDataEvent += AccessChanged;
+        WebData.TicketEvent += TicketChanged;
+    }
+
+    private void SetColumns()
+    {
+        _canLink = CanRead(nameof(TicketModel.Id)) && CanRead(nameof(TicketModel.MainObjectKey)) && CanRead(nameof(TicketModel.MainObjectType));
+        List<PagedTableColumn<TicketRow>> columns =
+        [
+            new("Тип заявки", "14%", row => TextCell(CatalogLabel(TicketType.OBJECT_TYPE, row.TypeId.ToString())), nameof(TicketModel.TypeId), PagedFilterKind.Guid, key => CatalogLabel(TicketType.OBJECT_TYPE, key)),
+            new("Автор", "13%", row => UserCell(row.UserId), nameof(TicketModel.UserId), PagedFilterKind.Guid, key => CatalogLabel(DirectoryUser.OBJECT_TYPE, key)),
+            new("ИТ-система", "18%", SystemCell, nameof(TicketModel.MainObjectKey), PagedFilterKind.Guid, key => CatalogLabel(ItSystemModel.OBJECT_TYPE, key)),
+            new("Заявка в Jira", "10%", JiraCell, nameof(TicketModel.OuterKey), PagedFilterKind.Text),
+            new("Статус", "10%", row => TextCell(Helper.GetStatus(row.Status)), nameof(TicketModel.Status), PagedFilterKind.Enum,
+                key => Enum.TryParse<EnumTicketStatus>(key, out var status) ? Helper.GetStatus(status) : key)
+        ];
+        columns.RemoveAll(column => !CanRead(column.Field));
+
+        if ((columns.Count > 0 || CanRead(nameof(TicketModel.Id))) && CanRead(nameof(TicketStatus.DateTimeUtc), TicketStatus.OBJECT_TYPE))
+        {
+            columns.Add(new("Дата создания", "11%", row => DateCell(row.CreatedUtc), nameof(TicketRow.CreatedUtc), PagedFilterKind.Date, QueryExpression: StatusDates + ".Min()"));
+            if (CanRead(nameof(TicketAction.DateTimeUtc), TicketAction.OBJECT_TYPE))
+                columns.Add(new("Дата последнего изменения", "12%", row => DateCell(row.UpdatedUtc), nameof(TicketRow.UpdatedUtc), PagedFilterKind.Date, QueryExpression: UpdatedQuery));
+            if (CanRead(nameof(TicketStatus.UserId), TicketStatus.OBJECT_TYPE) && CanRead(nameof(TicketStatus.Status), TicketStatus.OBJECT_TYPE)
+                && CanRead(nameof(TicketStatus.SequenceId), TicketStatus.OBJECT_TYPE))
+                columns.Add(new("Исполнитель", "12%", row => UserCell(row.ExecutorId), nameof(TicketRow.ExecutorId), PagedFilterKind.Guid, key => CatalogLabel(DirectoryUser.OBJECT_TYPE, key), ExecutorQuery));
+        }
+        _columns = [.. columns];
+    }
+
+    private string CatalogLabel(string type, string key) =>
+        WebData.ReadableRowLabel(WebData.GetItem(type, key), CurrentUser) ?? key;
+
+    private static RenderFragment UserCell(Guid? id) => id.HasValue
+        ? @<UserView UserId="id" /> : TextCell("—");
+
+    private static RenderFragment TextCell(string text) => @<span class="ut-ellipsis" title="@text">@text</span>;
+
+    private RenderFragment DateCell(DateTime? date) => TextCell(date?.AddMinutes(CurrentUser.TimeZone).ToString(Helper.FORMAT_MINUTE) ?? "—");
+
+    private RenderFragment SystemCell(TicketRow row)
+    {
+        var label = CatalogLabel(ItSystemModel.OBJECT_TYPE, row.MainObjectKey.ToString());
+        return _canLink && row.MainObjectType == ItSystemModel.OBJECT_TYPE
+            ? @<a class="ut-ellipsis mud-link mud-link-underline-hover" title="@label" href="@($"/types/ItSystem/{row.MainObjectKey}?ticket={row.Id}")">@label</a>
+            : TextCell(label);
+    }
+
+    private RenderFragment JiraCell(TicketRow row)
+    {
+        if (string.IsNullOrWhiteSpace(row.OuterKey)) return TextCell("—");
+        if (string.IsNullOrWhiteSpace(_jiraUrl)) return TextCell(row.OuterKey);
+        return @<a class="ut-ellipsis mud-link mud-link-underline-hover" href="@($"{_jiraUrl}/browse/{Uri.EscapeDataString(row.OuterKey)}")" target="_blank" rel="noopener noreferrer">@row.OuterKey</a>;
+    }
+
+    private Task<List<PagedValueCount>> LoadChoicesAsync(QueryParameters query, CancellationToken ct) =>
+        ApiTablePager<TicketRow>.LoadChoicesAsync(Back, TicketModel.OBJECT_TYPE, query, ct);
+
+    private Task<GridData<TicketRow>> LoadPageAsync(GridState<TicketRow> state, QueryParameters query, CancellationToken ct)
+    {
+        var fields = _columns.Select(column => column.QueryExpression is { } expression ? $"{expression} as {column.Field}" : column.Field);
+        if (CanRead(nameof(TicketModel.Id))) fields = fields.Append(nameof(TicketModel.Id));
+        if (_canLink) fields = fields.Append(nameof(TicketModel.MainObjectType));
+        query.Select = $"new({string.Join(", ", fields)})";
+        if (CanRead(nameof(TicketModel.SequenceId))) query.Order = $"{nameof(TicketModel.SequenceId)} desc";
+        return _pager.LoadAsync(Back, TicketModel.OBJECT_TYPE, query, state, ct);
+    }
+
+    private Task AccessChanged(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message)
+    {
+        if (!RoleAccessPolicy.Events.Contains(type)) return Task.CompletedTask;
+        return InvokeAsync(() => { SetColumns(); _accessRevision++; StateHasChanged(); });
+    }
+
+    private Task TicketChanged(Guid ticketId, Guid objectId, EnumTicketStatus status) => InvokeAsync(() =>
+    {
+        _ticketRevision++;
+        _pager = new();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        WebData.TicketEvent -= TicketChanged;
+        WebData.WebDataEvent -= AccessChanged;
+    }
+}

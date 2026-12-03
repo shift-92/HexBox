@@ -3,78 +3,119 @@
 @inject IDeletionService Deletions
 @inject CommandDispatcher Dispatcher
 @inject ISnackbar Snackbar
-<BlockingOperation Busy="@(_busy || _loading)">
+<BlockingOperation Busy="@_busy">
 <section class="ut4-delete">
-    <header><h3>@(Restore ? "Восстановление" : "Удаление")</h3></header>
-    @if(SelectedRoots is not null) { <p>Выбрано записей: @SelectedRoots.Count</p> }
-    @if(_loading) { <p>Проверяем зависимости…</p> }
-    else if(_preview is not null)
-    {
-        @if(!_preview.Allowed && _preview.CatalogDependencies is null) { <div class="ut4-error">@(_preview.Reason ?? "Операция запрещена.")</div> }
-        @foreach(var group in _preview.Dependencies)
+    <div class="ut-delete-body">
+        @if (_loading)
         {
-            <button type="button" class="ut4-dependency" disabled="@_busy" @onclick="()=>DependencyRequested.InvokeAsync(group)">
-                <span>@group.Title</span><strong>@group.Count</strong>
-            </button>
+            <p class="ut-delete-note" role="status">Проверяем зависимости…</p>
         }
-        @if (CatalogTarget is { } target)
+        else if (_preview is { } preview)
         {
-            <dl>
-                <dt>Запись</dt><dd>@target.RowLabel</dd>
-                @if (target.Parents.Count > 0) { <dt>Родитель</dt><dd>@target.ParentLabel</dd> }
-            </dl>
-            @if (_preview.CatalogDependencies is { } dependencies)
+            @if (!DependenciesOnly && !preview.Allowed)
             {
-                @if (_preview.Allowed) { <p>Зависимых записей нет.</p> }
-                else
+                <div class="ut-delete-warning" role="status">
+                    <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" />
+                    <span>@(preview.Reason ?? "Сначала удалите или отвяжите зависимые записи.")</span>
+                </div>
+            }
+            @if (DependenciesOnly && CatalogTarget is { } owner)
+            {
+                <div class="ut-delete-owner">
+                    <MudIcon Icon="@Icons.Material.Filled.Link" />
+                    <div><strong>@owner.RowLabel</strong>
+                        @if (owner.Parents.Count > 0) { <small>Родитель · @owner.ParentLabel</small> }
+                    </div>
+                </div>
+                @if (preview.CatalogDependencies is { } dependencies)
                 {
-                    <h4>Зависимые записи</h4>
                     @foreach (var group in dependencies.Groups)
                     {
                         var open = CatalogDependencyAction?.Invoke(group) ?? default;
-                        <div class="ut4-dependency-group">
+                        <section class="ut-delete-group">
+                            <header><h4>@group.Title <span class="ut-delete-count">@group.Count</span></h4>
+                                @if (open.HasDelegate)
+                                {
+                                    <button type="button" class="ut-delete-link" aria-label="@($"Открыть таблицу — {group.Title}")" @onclick="open">
+                                        Открыть таблицу <MudIcon Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" />
+                                    </button>
+                                }
+                            </header>
                             @if (group.Labels.Length > 0)
                             {
-                                <details open="@(group.Count <= 10)">
-                                    <summary>@group.Title (@group.Count)</summary>
-                                    <ul>@foreach (var label in group.Labels) { <li>@label</li> }</ul>
-                                </details>
+                                <ul class="ut-delete-list">@foreach (var label in group.Labels) { <li>@label</li> }</ul>
                             }
-                            else { <span>@group.Title (@group.Count)</span> }
-                            @if (open.HasDelegate)
-                            {
-                                <button type="button" class="ut4-dependency-open" aria-label="@($"Открыть — {group.Title}")" disabled="@_busy" @onclick="open">Открыть</button>
-                            }
-                        </div>
+                            else { <p class="ut-delete-note">Названия записей недоступны.</p> }
+                        </section>
                     }
-                    @if (dependencies.HasHiddenDependencies) { <p>Есть зависимости, сведения о которых недоступны.</p> }
-                    @if (target.ConfirmationMessage is null) { <p>Для удаления сначала перенесите или удалите зависимые записи.</p> }
+                    @if (dependencies.HasHiddenDependencies) { <p class="ut-delete-note">Есть зависимости, сведения о которых недоступны.</p> }
+                    @if (preview.Allowed) { <p class="ut-delete-note">Зависимых записей нет.</p> }
                 }
             }
-            @if (target.ConfirmationMessage is { } message) { <p>@message</p> }
-        }
-        else { <p>Объектов в плане: @_preview.Affected.Count</p> }
-        @if(SelectedRoots is not null && _preview.Allowed)
-        {
-            @if(_preview.Effects.Count==0) { <p>Зависимых записей нет.</p> }
-            @foreach(var group in _preview.Effects.GroupBy(e=>e.ClearedLinks.Count==0))
+            else
             {
-                <details><summary>@(group.Key ? "Каскадное удаление" : "Сброс ссылок") (@group.Count())</summary>
-                    <ul>@foreach(var effect in group)
-                    {
-                        <li>@effect.Title: @effect.Entity.Id @string.Join(", ",effect.ClearedLinks)</li>
-                    }</ul>
-                </details>
+                IReadOnlyList<CatalogDeleteTarget> catalogRows = CatalogTargets ?? (CatalogTarget is { } single ? [single] : []);
+                <section class="ut-delete-group">
+                    <header><h4>@(Restore ? "К восстановлению" : "К удалению") <span class="ut-delete-count">@(catalogRows.Count + preview.SelectedObjects.Count)</span></h4></header>
+                    <ul class="ut-delete-list">
+                        @foreach (var row in catalogRows)
+                        {
+                            <li @key="row.Row">
+                                <div><strong>@row.RowLabel</strong>
+                                    @if (row.Parents.Count > 0) { <small>Родитель · @row.ParentLabel</small> }
+                                </div>
+                                @if (preview.BlockedCatalogRows?.Contains(row.Row.Id) == true || (CatalogTarget is not null && preview.CatalogDependencies is not null && !preview.Allowed))
+                                {
+                                    <button type="button" class="ut-delete-link" aria-label="@($"Открыть зависимости — {row.RowLabel}")" @onclick="() => OpenCatalogDependencies.InvokeAsync(row)">
+                                        Зависимости <MudIcon Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" />
+                                    </button>
+                                }
+                            </li>
+                        }
+                        @foreach (var item in preview.SelectedObjects)
+                        {
+                            <li><div><strong>@item.Name</strong><small>@item.TypeTitle</small></div></li>
+                        }
+                    </ul>
+                </section>
+                @foreach (var effects in preview.Effects.GroupBy(effect => effect.ClearedLinks.Count == 0))
+                {
+                    <section class="ut-delete-group">
+                        <header><h4>@(effects.Key ? (Restore ? "Также будут восстановлены" : "Также будут удалены") : "Будут очищены ссылки") <span class="ut-delete-count">@effects.Count()</span></h4></header>
+                        <ul class="ut-delete-list">
+                            @foreach (var effect in effects)
+                            {
+                                <li><div><strong>@effect.Object.Name</strong>
+                                    <small>@effect.Object.TypeTitle @if (!effects.Key) { <span> · @string.Join(", ", effect.ClearedLinks)</span> }</small>
+                                </div></li>
+                            }
+                        </ul>
+                    </section>
+                }
+                @if (preview.Dependencies.Count > 0)
+                {
+                    <nav class="ut-delete-links" aria-label="Связанные записи">
+                        @foreach (var group in preview.Dependencies)
+                        {
+                            <button type="button" class="ut-delete-link" @onclick="() => DependencyRequested.InvokeAsync(group)">
+                                @group.Title (@group.Count) <MudIcon Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" />
+                            </button>
+                        }
+                    </nav>
+                }
+                @if (catalogRows.FirstOrDefault()?.ConfirmationMessage is { } message) { <p class="ut-delete-note">@message</p> }
+                @if (preview.Allowed && !Restore && preview.Effects.Count == 0)
+                {
+                    <p class="ut-delete-note">@(Data.Context.IsCatalog ? "Зависимых записей нет." : "Других объектов удаление не затронет.")</p>
+                }
+                @if (Restore) { <p class="ut-delete-note">Восстановится группа этого удаления. Более поздние изменения ссылок сохранятся.</p> }
             }
         }
-        @if(Restore) { <p>Восстановление выполняется по актуальной группе удаления, без автоматической отмены чужих изменений FK.</p> }
-        else if(Data.Context.Mode==TableMode.Ticket) { <p>Политики Cascade, Restrict и SetNull определяются движком истории.</p> }
-    }
-    @if(_error is not null) { <div class="ut4-error" role="alert">@_error</div> }
+        @if (_error is not null) { <div class="ut4-error" role="alert">@_error</div> }
+    </div>
     <footer>
-        @if(_busy) { <span>Ожидание подтверждения…</span> }
-        <button type="button" disabled="@_busy" @onclick="()=>Cancelled.InvokeAsync()">Отмена</button>
-        @if (CatalogTarget is not null && !_uncertain && !_loading && _preview?.Allowed != true)
+        @if (_busy) { <span role="status">Ожидание подтверждения…</span> }
+        @if (Data.Context.IsCatalog && !_uncertain && !_loading && (DependenciesOnly || _preview?.Allowed != true || _error is not null))
         {
             <button type="button" disabled="@_busy" @onclick="RefreshPreviewAsync">Обновить</button>
         }
@@ -82,7 +123,13 @@
         {
             <button type="button" disabled="@_busy" @onclick="CheckDeletionAsync">Сверить с сервером</button>
         }
-        <button type="button" disabled="@(_loading || _busy || _uncertain || _preview?.Allowed!=true)" @onclick="ConfirmAsync">Подтвердить</button>
+        <button type="button" disabled="@_busy" @onclick="() => Cancelled.InvokeAsync()">@(DependenciesOnly ? "Закрыть" : "Отмена")</button>
+        @if (!DependenciesOnly)
+        {
+            <button type="button" class="ut-delete-confirm @(Restore ? "restore" : null)" disabled="@(_loading || _busy || _uncertain || _preview?.Allowed != true)" @onclick="ConfirmAsync">
+                @(Restore ? "Восстановить" : "Удалить")
+            </button>
+        }
     </footer>
 </section>
 </BlockingOperation>
@@ -92,6 +139,9 @@
     [Parameter,EditorRequired] public ITableDataSource Data {get;set;}=default!;
     [Parameter] public bool Restore {get;set;}
     [Parameter] public CatalogDeleteTarget? CatalogTarget {get;set;}
+    [Parameter] public IReadOnlyList<CatalogDeleteTarget>? CatalogTargets { get; set; }
+    [Parameter] public bool DependenciesOnly { get; set; }
+    [Parameter] public EventCallback<CatalogDeleteTarget> OpenCatalogDependencies { get; set; }
     [Parameter] public bool Active { get; set; } = true;
     [Parameter] public EventCallback<DependencyGroup> DependencyRequested {get;set;}
     [Parameter] public Func<Common.Models.CatalogDependencyGroup, EventCallback>? CatalogDependencyAction { get; set; }
@@ -109,7 +159,7 @@
     {
         var returned = Active && !_wasActive;
         _wasActive = Active;
-        return returned && CatalogTarget is not null && !_busy && !_uncertain ? RefreshPreviewAsync() : Task.CompletedTask;
+        return returned && Data.Context.IsCatalog && !_busy && !_uncertain ? RefreshPreviewAsync() : Task.CompletedTask;
     }
     protected override Task OnInitializedAsync()
     {
@@ -118,7 +168,7 @@
     }
     private void Invalidated(DataInvalidation change) => _ = InvokeAsync(async () =>
     {
-        if (_disposed || !Active || _busy || _uncertain || SelectedRoots is not null) return;
+        if (_disposed || !Active || _busy || _uncertain || SelectedRoots is not null || CatalogTargets is not null) return;
         await RefreshPreviewAsync();
         if (!_disposed) StateHasChanged();
     });
@@ -133,7 +183,7 @@
             var preview = await Preview();
             if (!_disposed && revision == _previewRevision)
             {
-                if (!preview.Allowed && (_preview?.Allowed != false || _preview.Reason != preview.Reason))
+                if (!DependenciesOnly && !preview.Allowed && (_preview?.Allowed != false || _preview.Reason != preview.Reason))
                     Data.EventLog?.AddError(preview.Reason ?? "Операция запрещена.");
                 _preview = preview;
             }
@@ -153,8 +203,11 @@
     {
         if (Data.Context.IsCatalog)
         {
-            if (CatalogTarget?.Row == Root && !Restore && SelectedRoots is null && Data is Front.Services.ICatalogTableData catalog)
-                return catalog.PreviewDeleteAsync(Root, _lifetime.Token);
+            if (!Restore && SelectedRoots is null && Data is Front.Services.ICatalogTableData catalog)
+            {
+                if (CatalogTargets is { Count: > 0 } targets) return catalog.PreviewDeleteManyAsync(targets, _lifetime.Token);
+                if (CatalogTarget?.Row == Root) return catalog.PreviewDeleteAsync(Root, _lifetime.Token);
+            }
             return Task.FromResult(new DeletePreview(false, "Удаление недоступно.", [], []));
         }
         return SelectedRoots is not null ? Deletions.PreviewDeleteManyAsync(SelectedRoots,_lifetime.Token) : Restore
@@ -162,7 +215,7 @@
     }
     private async Task ConfirmAsync()
     {
-        if(_loading || _busy || _uncertain || _preview?.Allowed!=true) return;
+        if(DependenciesOnly || _loading || _busy || _uncertain || _preview?.Allowed!=true) return;
         _busy=true; _error=null;
         DispatchResult? result=null;
         try
@@ -170,7 +223,9 @@
             await BusyChanged.InvokeAsync(true);
             // Обновление предварительного просмотра не является окончательным: транспортный уровень/сервер должны выполнять перепланирование атомарно в момент отправки.
             var shownVersion=_preview.Version;
-            _preview=await Preview();
+            if (CatalogTargets is null) _preview=await Preview();
+            else if (CatalogTargets.Any(target => !Data.CanDelete(target.Row)))
+                throw new InvalidOperationException("Одна из выбранных записей недоступна для удаления.");
             if(!_preview.Allowed)
             {
                 Data.EventLog?.AddError(_preview.Reason ?? "Операция запрещена.");
@@ -182,12 +237,15 @@
                 Data.EventLog?.AddError(_error);
                 return;
             }
-            var kind=SelectedRoots is not null ? ChangeKind.DeleteMany : Restore ? ChangeKind.Restore : ChangeKind.Delete;
+            var kind=SelectedRoots is not null || CatalogTargets is not null ? ChangeKind.DeleteMany : Restore ? ChangeKind.Restore : ChangeKind.Delete;
             var request=new EditRequest(kind,Root,null,[],[],new Dictionary<string,System.Text.Json.JsonElement>())
-                {SelectedRoots=SelectedRoots,PreviewVersion=_preview.Version,ExpectedParents=CatalogTarget?.Parents};
+            {
+                SelectedRoots=SelectedRoots, PreviewVersion=_preview.Version, ExpectedParents=CatalogTarget?.Parents,
+                BulkRows = CatalogTargets?.Select(target => new BulkRowChange(target.Row, []) { ExpectedParents = target.Parents }).ToArray()
+            };
             var command=CommandEnvelope.Create(Data.Context,request);
             if(Dispatcher.IsBlocked(command.Scope)) throw new InvalidOperationException("Есть неподтверждённая операция.");
-            if (CatalogTarget is not null) _catalogCommand=command;
+            if (Data.Context.IsCatalog) _catalogCommand=command;
             result=await Dispatcher.SendAsync(command,TimeSpan.FromSeconds(30),_lifetime.Token);
             _uncertain=result.Status==DispatchStatus.Unknown;
             if(result.Status is DispatchStatus.Unknown or DispatchStatus.Rejected) _error=result.Message ?? "Операция не подтверждена.";

@@ -18,8 +18,40 @@ public class UserController(IDbContextFactory<DataContext> dataContextFactory, I
     [HttpGet, Route("[action]/{userId}")]
     public async Task<IActionResult> GetUserSetting(Guid userId, [FromQuery] string type)
     {
+        if (IsFavoriteSetting(type) && !Equals(HttpContext.Items[ClaimsTransformer.TrustedServiceUserKey], userId)) return Forbid();
         using var context = _dataContextFactory.CreateDbContext();
         return Ok(await context.Set<UserSetting>().Where(x => x.UserId.Equals(userId) && x.Type.Equals(type)).Select(x => x.Value).FirstOrDefaultAsync());
+    }
+
+    /// <summary>
+    /// Сохранить избранное текущего пользователя, если список не изменился в другой вкладке.
+    /// </summary>
+    [HttpPut, Route("[action]")]
+    public async Task<IActionResult> SaveFavoritePages([FromBody] FavoritePagesUpdate update, CancellationToken ct)
+    {
+        if (HttpContext.Items[ClaimsTransformer.TrustedServiceUserKey] is not Guid userId || userId == Guid.Empty) return Forbid();
+        if (update?.Pages is null || update.Previous is null || update.Pages.Any(p =>
+            p is null || p.Id == Guid.Empty || !FavoritePage.IsLocalUrl(p.Url) ||
+            string.IsNullOrWhiteSpace(p.Name) || string.IsNullOrWhiteSpace(p.Icon)) ||
+            update.Pages.DistinctBy(p => p.Id).Count() != update.Pages.Length ||
+            update.Pages.DistinctBy(p => p.Url).Count() != update.Pages.Length)
+            return BadRequest("Некорректный список избранного.");
+
+        var previous = System.Text.Json.JsonSerializer.Serialize(update.Previous);
+        var value = System.Text.Json.JsonSerializer.Serialize(update.Pages);
+        await using var db = await _dataContextFactory.CreateDbContextAsync(ct);
+        var saved = await db.Database.ExecuteSqlInterpolatedAsync($"""
+            MERGE [user].[user_settings] WITH (HOLDLOCK) AS target
+            USING (SELECT {userId} AS user_id, {FavoritePage.SettingType} AS type) AS source
+            ON target.user_id = source.user_id AND target.type = source.type
+            WHEN MATCHED AND target.value COLLATE Latin1_General_100_BIN2 = {previous}
+                THEN UPDATE SET value = {value}
+            WHEN NOT MATCHED AND {update.Previous.Length} = 0
+                THEN INSERT (user_id, type, value) VALUES (source.user_id, source.type, {value});
+            """, ct);
+        if (saved == 0) return Conflict("Избранное изменилось в другой вкладке.");
+        await _hub.SendAsync("UserSettingHub", [userId, FavoritePage.SettingType]);
+        return Ok();
     }
 
     /// <summary>
@@ -28,6 +60,7 @@ public class UserController(IDbContextFactory<DataContext> dataContextFactory, I
     [HttpPost, Route("[action]")]
     public async Task<IActionResult> AddOrUpdateUserSetting([FromBody] UserSetting setting, [FromQuery] bool onlyIfMissing = false)
     {
+        if (IsFavoriteSetting(setting.Type)) return BadRequest("Для избранного используйте SaveFavoritePages.");
         using var context = _dataContextFactory.CreateDbContext();
         if (onlyIfMissing)
         {
@@ -61,11 +94,15 @@ public class UserController(IDbContextFactory<DataContext> dataContextFactory, I
     [HttpPost, Route("[action]")]
     public async Task<IActionResult> DeleteUserSetting([FromBody] UserSetting setting)
     {
+        if (IsFavoriteSetting(setting.Type)) return BadRequest("Для избранного используйте SaveFavoritePages.");
         using var context = _dataContextFactory.CreateDbContext();
         await context.Set<UserSetting>().Where(x => x.UserId.Equals(setting.UserId) && x.Type.Equals(setting.Type)).ExecuteDeleteAsync();
         await _hub.SendAsync("UserSettingHub", [setting.UserId, setting.Type]);
         return Ok();
     }
+
+    private static bool IsFavoriteSetting(string? type) =>
+        string.Equals(type?.TrimEnd(), FavoritePage.SettingType, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Обновить пользователей

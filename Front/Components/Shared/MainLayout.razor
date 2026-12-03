@@ -1,7 +1,7 @@
 ﻿@inherits LayoutComponentBase
 @using Microsoft.AspNetCore.Components.Sections
 @using Common.Models.Sys
-@implements IDisposable
+@implements IAsyncDisposable
 
 <MudThemeProvider @ref="_themeProvider"
                   Theme="_layoutService.Theme"
@@ -55,7 +55,12 @@
             }
         </style>
         <MudAppBar Elevation="0" Dense Class="cmdb-appbar-mascot cmdb-appbar">
+            <MudSpacer />
             <SectionOutlet SectionId="@CatalogSearchSection" />
+            <MudTooltip Text="@FavoriteButtonLabel">
+                <MudIconButton Icon="@(_menu.SavedPage is null ? Icons.Material.Filled.StarBorder : Icons.Material.Filled.Star)"
+                               aria-label="@FavoriteButtonLabel" OnClick="EditFavorite" />
+            </MudTooltip>
         </MudAppBar>
         @if (!_layoutService.CurrentNavMenu)
         {
@@ -284,12 +289,11 @@
             </div>
 
             <MudDivider Class="my-2" />
-                        <div class="d-flex flex-column gap-1 justify-start align-center" style="height: calc(100vh - 190px - 52px - 16px); overflow-y: auto; overflow-x: hidden;">
-                @foreach (var item in _currentUser.MenuItems)
+            <div class="d-flex flex-column gap-1 justify-start align-center" style="height: calc(100vh - 190px - 52px - 16px); overflow-y: auto; overflow-x: hidden;">
+                @foreach (var item in _menu.Menu)
                 {
-                    var uri = new Uri(_currentUser.Url);
-                    var color = item.Childs.Any(x => x.Href.Equals(uri.LocalPath, StringComparison.OrdinalIgnoreCase)) ? Color.Primary : Color.Default;
-                    var isOne = item.Childs.Count == 1;
+                    var color = item.Childs.Any(_menu.IsActive) ? Color.Primary : Color.Default;
+                    var isOne = item != _menu.Group && item.Childs.Count == 1;
                     @if (_layoutService.CurrentNavMenu)
                     {
                         if (isOne)
@@ -344,7 +348,7 @@
                     {
                         @foreach (var child in item.Childs)
                         {
-                            var childColor = child.Href.Equals(uri.LocalPath, StringComparison.OrdinalIgnoreCase) ? Color.Primary : Color.Default;
+                            var childColor = _menu.IsActive(child) ? Color.Primary : Color.Default;
                             @if (_layoutService.CurrentNavMenu)
                             {
                                 <MudButton DropShadow="false" Size="Size.Small" Variant="Variant.Filled" Color="childColor" Class="ml-4 d-flex justify-start" Style="min-height: 22px; min-width: 270px;" Href="@child.Href" Disabled="@child.Disabled">
@@ -367,6 +371,15 @@
                                     </TooltipContent>
                                 </MudTooltip>
                             }
+                        }
+                        @if (item == _menu.Group)
+                        {
+                            <MudButton DropShadow="false" Size="Size.Small" Variant="Variant.Filled" Class="flex-shrink-0"
+                                       StartIcon="@Icons.Material.Filled.Settings" OnClick="ManageFavorites"
+                                       aria-label="Управление избранным" title="Управление избранным"
+                                       Style="@(_layoutService.CurrentNavMenu ? "min-width: 270px; justify-content: flex-start;" : "min-width: 32px; padding-inline: 8px;")">
+                                @if (_layoutService.CurrentNavMenu) { <span>Управление избранным</span> }
+                            </MudButton>
                         }
                     }
                 }
@@ -419,7 +432,7 @@
             <div class="pa-4">
                 <ErrorBoundary @ref="_boundary">
                     <ChildContent>
-                        @Body
+                        <CascadingValue Value="_menu">@Body</CascadingValue>
                     </ChildContent>
                     <ErrorContent Context="ex">
                         @if (ex is AggregateException aggEx)
@@ -504,7 +517,6 @@ else
             await _themeProvider.WatchSystemDarkModeAsync(_layoutService.OnSystemModeChangedAsync);
 
             while (WorkerService.Start == default) await Task.Delay(100);
-            _navigation.LocationChanged += HandleLocationChanged;
             _webData.WebDataEvent += UpdateMenu;
             if (AuthenticationStateTask != null)
             {
@@ -517,10 +529,17 @@ else
                 );
                 _currentUser.SetUrl(_navigation.Uri);
             }
-            var uri = new Uri(_currentUser.Url).GetLeftPart(UriPartial.Path);
-            _typeMenu = _currentUser.MenuItems.FirstOrDefault(x => x.Childs.Any(x => uri.EndsWith(x.Href, StringComparison.OrdinalIgnoreCase)))?.Name ?? string.Empty;
+            _navigation.LocationChanged += HandleLocationChanged;
+            RefreshNavigation(selectGroup: true);
             _isRender = true;
             StateHasChanged();
+            if (_currentUser.UserId != Guid.Empty)
+            {
+                _events.LayoutInvalidated += FavoritesInvalidated;
+                _fragmentReceiver = DotNetObjectReference.Create(this);
+                _fragmentListener = await _js.InvokeAsync<IJSObjectReference>("watchFavoriteFragment", _fragmentReceiver);
+                await LoadFavorites();
+            }
         }
         catch (JSDisconnectedException) { }
     }
@@ -530,27 +549,39 @@ else
         if (RoleAccessPolicy.Events.Contains(type))
         {
             await _currentUser.SetMenu(_webData);
-            await InvokeAsync(StateHasChanged);
+            await InvokeAsync(() => { RefreshNavigation(); StateHasChanged(); });
         }
     }
 
     private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
     {
+        _location = e.Location;
         _currentUser.SetUrl(e.Location);
-        var uri = new Uri(_currentUser.Url);
-        _typeMenu = _currentUser.MenuItems.FirstOrDefault(x => x.Childs.Any(x => x.Href.Equals(uri.LocalPath, StringComparison.OrdinalIgnoreCase)))?.Name ?? string.Empty;
+        RefreshNavigation(selectGroup: true);
         StateHasChanged();
     }
 
     private void OnStateHasChanged(object? sender, EventArgs e) => StateHasChanged();
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         _layoutService.StateHasChanged -= OnStateHasChanged;
         _navigation.LocationChanged -= HandleLocationChanged;
+        _events.LayoutInvalidated -= FavoritesInvalidated;
         _webData.WebDataEvent -= UpdateMenu;
         _currentUser.Cts.Cancel();
         _currentUser.Cts.Dispose();
+        if (_fragmentListener is not null)
+        {
+            try
+            {
+                await _fragmentListener.InvokeVoidAsync("dispose");
+                await _fragmentListener.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+        _fragmentReceiver?.Dispose();
         GC.SuppressFinalize(this);
     }
 

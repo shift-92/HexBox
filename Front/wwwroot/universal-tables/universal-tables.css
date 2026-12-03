@@ -20,7 +20,7 @@
 .ut-header-filters{height:19px;background:var(--mud-palette-background);color:var(--mud-palette-text-primary)}
 .ut-header-filters>div{flex-shrink:0;box-sizing:border-box;border-right:1px solid var(--mud-palette-table-lines);border-bottom:1px solid var(--mud-palette-primary)}
 .ut-header-filters button{display:block;height:19px;width:100%;text-align:left;border:0;background:transparent;color:inherit;padding:0 4px}
-.ut-header-filters button.active{color:var(--mud-palette-primary)}
+.ut-header-filters button.active,.ut-header-filters button.ut-filter-active{background:var(--mud-palette-error);color:var(--mud-palette-error-text)}
 .ut-header-filters button svg{width:16px;height:16px;vertical-align:middle}
 .ut-row{height:30px;min-height:30px;max-height:30px;box-sizing:border-box}
 .ut-cell{display:flex;align-items:center;flex-shrink:0;box-sizing:border-box;height:30px;overflow:hidden;padding:0 7px;border-right:1px solid #80808040;border-bottom:1px solid #80808030;white-space:nowrap}
@@ -30,6 +30,7 @@
 .ut-reference-clear{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:24px;height:24px;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .ut-reference-option{padding:6px;cursor:pointer}
 .ut-reference-option:hover,.ut-reference-option[aria-selected="true"]{background:#80808040}
+.ut-cell:has(.user-view){padding-inline:2px}
 .ut-cell.ut-collection-link{cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .ut-cell-readonly{background-color:var(--mud-palette-primary-hover)}
 .ut-row:hover{background:#80808015}
@@ -39,9 +40,17 @@
 .ut-row.added{color:#63cf98;background:#35b87820;box-shadow:inset 3px 0 #35b878}
 .ut-row.added>.ut-cell.changed,.ut-row.deleted>.ut-cell.changed{background-image:none;box-shadow:none}
 .ut-empty{padding:20px}
-.ut-footer{display:flex;align-items:center;gap:12px;height:30px;flex-shrink:0;padding:0 5px;background:#078dbb;color:white}
-.ut-footer>span{flex-shrink:0;padding:2px 8px;border-radius:12px;background:#ffffff20}
-.ut-footer>button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-radius:12px;background:#ffffff18}
+.ut-footer{display:flex;align-items:center;gap:12px;height:30px;flex-shrink:0;padding:0 5px;background:var(--mud-palette-primary);color:var(--mud-palette-primary-text)}
+.ut-footer>span{flex-shrink:0;padding:2px 8px;border-radius:12px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.ut-footer>button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;border-radius:12px;background:color-mix(in srgb,currentColor 9%,transparent)}
+.ut-pager{justify-content:flex-end;flex-wrap:wrap;height:auto;min-height:30px;gap:4px 12px}
+.ut-pager label,.ut-page-buttons{display:flex;align-items:center;gap:4px}
+.ut-paged-filter:not(.ut-filter-maximized){inset:auto;position-area:bottom span-right;justify-self:start;align-self:start;position-try-fallbacks:flip-inline,flip-block,flip-inline flip-block;max-height:min(420px,95dvh)}
+.ut-paged-filter>label{display:grid;gap:2px}
+.ut-pager select{font:inherit;color:var(--mud-palette-text-primary);background:var(--mud-palette-surface);border-radius:3px}
+.ut-page-buttons button{display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:3px;background:transparent}
+.ut-page-buttons button:hover:enabled{background:color-mix(in srgb,currentColor 12%,transparent)}
+.ut-page-buttons svg{width:20px;height:20px}
 .ut-log,.ut-tooltip,.ut-column-settings{position:absolute;z-index:5;background:var(--mud-palette-surface,#303038);border:1px solid #80808080;border-radius:4px;padding:10px;box-shadow:0 5px 20px #0006;overflow:auto}
 .ut-log{display:flex;flex-direction:column-reverse;bottom:34px;right:5px;width:min(600px,calc(100% - 10px));max-height:250px}
 .ut-log-entries{flex:none}
@@ -82,6 +91,8 @@
 .ut-editor .mud-input-control{margin-top:0}.ut-editor .mud-input-slot{padding-top:3px!important;padding-bottom:3px!important}
 .ut-error{color:var(--mud-palette-error,#ef6464);padding:5px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .ut-loading-overlay{position:absolute;inset:0;z-index:1400;display:grid;place-items:center;overflow:hidden;background:#0005}
+/* The full hexagon pattern spans 222 by 205 units. Leave room around its edges. */
+.ut-loading-overlay{container-type:size;--load-unit:min(1px,0.4cqw,0.45cqh)}
 .ut>.ut-loading-overlay{z-index:6}
 .ut-cell-loading{position:relative;display:grid;place-items:center;height:30px;overflow:hidden}
 .ut-buttons{display:flex;gap:6px;padding:4px;flex-wrap:wrap}
@@ -102,7 +113,6 @@
 .ut-filter-group{min-width:0;margin:8px 0;padding:10px;border:1px solid #80808080;border-radius:4px}
 .ut-complex-rule{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
 .ut-complex-rule>span{flex:1;min-width:120px;overflow-wrap:anywhere}
-.ut-row-controls button.ut-filter-active{background:var(--mud-palette-primary);color:var(--mud-palette-primary-text)}
 .ut-heading-label{display:block;padding:0 8px;line-height:30px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}
 .ut-header-filters .ut-heading-actions{display:flex}
 .ut-header-filters .ut-heading-actions button{display:flex;align-items:center;justify-content:flex-start;width:50%;min-width:0;padding:0;overflow:hidden;white-space:nowrap}

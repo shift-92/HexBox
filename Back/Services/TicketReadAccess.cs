@@ -3,6 +3,7 @@ using Common.Ticket.Metadata;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
+using TicketModel = Common.Models.Ticket.Ticket;
 
 namespace Back.Services;
 
@@ -11,6 +12,7 @@ internal sealed class TicketReadAccess
     private readonly Dictionary<string, HashSet<string>> _fields;
     public Dictionary<string, string[]> ReadableFields { get; }
     public string Version { get; }
+    public bool CanReadOuterKey { get; }
 
     internal static IQueryable<ItSystem> VisibleSystems(DataContext db, List<Role> roles, Guid userId)
     {
@@ -25,7 +27,7 @@ internal sealed class TicketReadAccess
         r.Id == EnumRole.Architect.ToGuid() || r.Id == EnumRole.InformationSecurity.ToGuid() ||
         r.Id == EnumRole.NetworkInfrastructure.ToGuid() || r.Id == EnumRole.ServerInfrastructure.ToGuid());
 
-    public TicketReadAccess(ModelRegistry registry, IReadOnlyList<Role> roles)
+    public TicketReadAccess(ModelRegistry registry, List<Role> roles)
     {
         var admin = roles.Any(r => r.Id == EnumRole.Administrator.ToGuid());
         var grants = roles.SelectMany(r => r.Accesses).Where(a => a.Level.HasFlag(EnumLevelAccess.TicketRead)).ToArray();
@@ -39,7 +41,9 @@ internal sealed class TicketReadAccess
             && !m.References.Any(r => r.Property == p.Name && !types.Contains(r.TargetType)))
             .Select(p => p.Name).Order(StringComparer.Ordinal).ToArray());
         _fields = ReadableFields.ToDictionary(x => x.Key, x => x.Value.ToHashSet());
-        Version = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(ReadableFields)));
+        CanReadOuterKey = UserRoleAccess.Allows(typeof(TicketModel), roles, EnumLevelAccess.Read) &&
+            UserRoleAccess.Allows(typeof(TicketModel).GetProperty(nameof(TicketModel.OuterKey))!, roles, EnumLevelAccess.Read);
+        Version = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { ReadableFields, CanReadOuterKey })));
     }
 
     public bool CanRead(string type, string? field = null) =>

@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <Content Include="icon.ico" />
+    <Compile Include="..\Diagnostics\ApplicationConsole.cs" Link="Diagnostics\ApplicationConsole.cs" />
   </ItemGroup>
 
   <ItemGroup>

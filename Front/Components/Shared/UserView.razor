@@ -1,74 +1,98 @@
 ﻿@using DirectoryUser = Common.Models.User.User
+@using Front.UniversalTables.Services
 @inject WebDataService Cache
 @inject CurrentUserService CurrentUser
-<MudTooltip Color="Color.Inherit" RootStyle="@(OnlyPhoto ? "" : "width: 100%;")" Placement="@Placement">
-    <ChildContent>
-        @if (OnlyPhoto)
-        {
-            <div @oncontextmenu="@(OpenContextMenu)" @oncontextmenu:preventDefault @oncontextmenu:stopPropagation>
-                <MudAvatar Style="@($"width: {PhotoSize}; height: {PhotoSize};")">
-                    @if (CanRead(nameof(User.Photo)))
-                    {
-                        <MudImage Src="@($"api/photo/{User.Id}")" />
-                    }
-                </MudAvatar>
-            </div>
-        }
-        else
-        {
-            <div class="d-flex gap-1 align-center" style="width: 100%;" @oncontextmenu="@(OpenContextMenu)" @oncontextmenu:preventDefault @oncontextmenu:stopPropagation>
-                @if (CanRead(nameof(User.Deleted)) && User.Deleted)
-                {
-                    <MudIcon Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Delete" />
-                }
-                else if (CanRead(nameof(User.Disable)) && User.Disable)
-                {
-                    <MudIcon Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.DisabledByDefault" />
-                }
-                <MudAvatar Style="@($"width: {PhotoSize}; height: {PhotoSize};")">
-                    @if (CanRead(nameof(User.Photo)))
-                    {
-                        <MudImage Src="@($"api/photo/{User.Id}")" />
-                    }
-                </MudAvatar>
-                <MudText Style="@($"font-size: {FontSize}; width: 100%; overflow: hidden; text-overflow: ellipsis;")">
-                    <MudHighlighter Style="@($"font-size: {FontSize}; background-color: transparent; font-weight: bold; padding: 0;")"
-                                    Text="@($"{DisplayName} {AdditionText}")"
-                                    HighlightedTexts="@HighlightedTexts" />
-                </MudText>
-            </div>
-        }
-    </ChildContent>
-    <TooltipContent>
-        <div class="cmdb-tooltip">
-            @if (CanRead(nameof(User.Deleted)) && User.Deleted)
-            {
-                <MudText Style="@($"font-size: {FontSize};")" Color="Color.Error">Учетная запись удалена</MudText>
-            }
-            else if (CanRead(nameof(User.Disable)) && User.Disable)
-            {
-                <MudText Style="@($"font-size: {FontSize};")" Color="Color.Error">Учетная запись отключена</MudText>
-            }
-            <MudText Style="@($"font-size: {FontSize};")"><b>@DisplayName</b></MudText>
-            <MudText Style="@($"font-size: {FontSize};")">
-                @(CanRead(nameof(User.Login)) ? User.Login : null)
-                @if (CanRead(nameof(User.Mail)) && !string.IsNullOrWhiteSpace(User.Mail))
-                {
-                    <text>(@User.Mail)</text>
-                }
-            </MudText>
-            <MudText Style="@($"font-size: {FontSize};")">@(CanRead(nameof(User.Title)) ? User.Title : null)</MudText>
-            <MudText Style="@($"font-size: {FontSize};")">@(CanRead(nameof(User.DepartmentFullName)) ? User.DepartmentFullName : null)</MudText>
-        </div>
-    </TooltipContent>
-</MudTooltip>
 
-<MudMenu PositionAtCursor @ref="_contextMenu" Modal="false" Dense Class="zindex-2000">
-    @_contentMenu
-</MudMenu>
+@if (_person is null && !OnlyPhoto)
+{
+    <span class="user-name">@_name</span>
+}
+else if (WithDetails)
+{
+    <div>@Identity @Details</div>
+}
+else if (Passive || _person is null)
+{
+    @Identity
+}
+else
+{
+    <MudTooltip Color="Color.Inherit" RootStyle="min-width:0;max-width:100%" Placement="@Placement">
+        <ChildContent>
+            <span class="user-trigger" @oncontextmenu="OpenContextMenu" @oncontextmenu:preventDefault @oncontextmenu:stopPropagation>
+                @Identity
+            </span>
+        </ChildContent>
+        <TooltipContent>
+            <div class="cmdb-tooltip">
+                <strong>@_name</strong>
+                @Details
+            </div>
+        </TooltipContent>
+    </MudTooltip>
+    <MudMenu PositionAtCursor @ref="_contextMenu" Modal="false" Dense Class="zindex-2000">
+        @_contentMenu
+    </MudMenu>
+}
 
 @code {
-    [Parameter] public DirectoryUser User { get; set; } = new();
+    internal static RenderFragment For(DirectoryUser user, ITableDataSource data, bool onlyPhoto = false, bool surnameOnly = false, bool withDetails = false) =>
+        @<UserView User="user" Data="data" OnlyPhoto="onlyPhoto" SurnameOnly="surnameOnly" WithDetails="withDetails" Passive />;
+    internal static RenderFragment ForId(Guid id, ITableDataSource? data = null) =>
+        @<UserView UserId="id" Data="data" Passive />;
+
+    internal static RenderFragment Value(Guid? id, string? text) => id.HasValue
+        ? @<UserView UserId="id" FallbackText="@text" />
+        : builder => builder.AddContent(0, text ?? "-");
+
+    internal static RenderFragment ForManager(string? dn, ITableDataSource data) => string.IsNullOrWhiteSpace(dn)
+        ? _ => { } : @<UserView DistinguishedName="@dn" Data="data" Passive />;
+
+    private RenderFragment Details => @<div>
+        @if (_deleted || _disabled)
+        {
+            <div>@(_deleted ? "Учетная запись удалена" : "Учетная запись отключена")</div>
+        }
+        @foreach (var detail in _details) { <div>@detail</div> }
+    </div>;
+
+    private RenderFragment Identity => @<span class="user-view" style="@($"--user-photo:{PhotoSize};font-size:{FontSize}")" aria-label="@(OnlyPhoto ? _name : null)" role="@(OnlyPhoto ? "img" : null)">
+        <span class="user-photo">
+            @if (_photo)
+            {
+                <img src="@($"api/photo/{_person!.Id}")" alt="" draggable="false" loading="lazy" />
+            }
+            else
+            {
+                <MudIcon Icon="@Icons.Material.Filled.Person" Style="width:75%;height:75%" />
+            }
+            @if (_deleted || _disabled)
+            {
+                <span class="user-status" title="@(_deleted ? "Учетная запись удалена" : "Учетная запись отключена")">×</span>
+            }
+        </span>
+        @if (!OnlyPhoto)
+        {
+            <span class="user-name">
+                @if (HighlightedTexts.Any())
+                {
+                    <MudHighlighter Text="@Label" HighlightedTexts="HighlightedTexts" />
+                }
+                else { @Label }
+            </span>
+        }
+    </span>;
+
+    [Parameter] public DirectoryUser? User { get; set; }
+    [Parameter] public Guid? UserId { get; set; }
+    [Parameter] public string? DistinguishedName { get; set; }
+    [Parameter] public string? Login { get; set; }
+    [Parameter] public string? FallbackText { get; set; }
+    [Parameter] public ITableDataSource? Data { get; set; }
+    [Parameter] public bool SurnameOnly { get; set; }
+    [Parameter] public bool WithDetails { get; set; }
+    [Parameter] public bool ShowLogin { get; set; }
+    [Parameter] public bool Passive { get; set; }
     [Parameter] public bool OnlyPhoto { get; set; }
     [Parameter] public string FontSize { get; set; } = "12px";
     [Parameter] public string PhotoSize { get; set; } = "24px";
@@ -77,11 +101,43 @@
     [Parameter] public Placement Placement { get; set; } = Placement.Bottom;
     [Inject] private IDialogService _dialogService { get; set; } = default!;
 
-    private bool CanRead(string field) => Cache.CanReadField(User, field, CurrentUser);
-    private string DisplayName => User.ReadableName(CanRead) is { Length: > 0 } name ? name : User.Id.ToString();
+    private DirectoryUser? _person;
+    private string _name = string.Empty;
+    private string Label => string.IsNullOrEmpty(AdditionText) ? _name : $"{_name} {AdditionText}";
+    private bool _photo, _deleted, _disabled;
+
+    protected override void OnParametersSet()
+    {
+        _person = User ?? (UserId is Guid id ? Cache.User.FindById(id) :
+            !string.IsNullOrEmpty(Login) ? Cache.User.FindByLogin(Login) :
+            !string.IsNullOrEmpty(DistinguishedName) ? Cache.User.FindByDistinguishedName(DistinguishedName) : null);
+        bool CanRead(string field) => _person is not null && Cache.CanReadField(_person, field, CurrentUser)
+            && (Data?.CanReadCollectionField(typeof(DirectoryUser), field) ?? true);
+        if (_person is not null && (!CatalogFieldAccess.CanReadModel(CurrentUser, Cache.Meta.MetaData.GetValueOrDefault(DirectoryUser.OBJECT_TYPE)) ||
+            !Cache.GetCache(typeof(DirectoryUser)).CanReadRow(_person, CurrentUser) ||
+            Data?.CanReadReferenceType(typeof(DirectoryUser)) == false ||
+            Data?.CanReadCollectionItem(_person) == false)) _person = null;
+        _name = _person?.ReadableName(CanRead) is { Length: > 0 } name ? name
+            : FallbackText ?? Login ?? DistinguishedName ?? (UserId ?? User?.Id)?.ToString() ?? "—";
+        if (SurnameOnly && CanRead(nameof(DirectoryUser.LastName))) _name = _person!.LastName;
+        if (ShowLogin && CanRead(nameof(DirectoryUser.Login)) && !string.IsNullOrEmpty(_person!.Login) && _person.Login != _name)
+            _name += $" ({_person.Login})";
+        _photo = CanRead(nameof(DirectoryUser.Photo));
+        _deleted = CanRead(nameof(DirectoryUser.Deleted)) && _person!.Deleted;
+        _disabled = CanRead(nameof(DirectoryUser.Disable)) && _person!.Disable;
+        _details = (Passive && !WithDetails) || _person is null ? [] : new[]
+        {
+            CanRead(nameof(DirectoryUser.Login)) ? _person.Login : null,
+            CanRead(nameof(DirectoryUser.Mail)) ? _person.Mail : null,
+            CanRead(nameof(DirectoryUser.Title)) ? _person.Title : null,
+            CanRead(nameof(DirectoryUser.DepartmentFullName)) ? _person.DepartmentFullName : null
+        }.Where(value => !string.IsNullOrWhiteSpace(value)).ToArray();
+    }
+
+    private string?[] _details = [];
 
     private MudMenu _contextMenu = null!;
-    public RenderFragment? _contentMenu;
+    private RenderFragment? _contentMenu;
     private async Task OpenContextMenu(MouseEventArgs args)
     {
         Dictionary<string, WebModelMenu.MenuItem> items = [];
@@ -95,7 +151,7 @@
             {
                 var parameters = new DialogParameters<DialogUserProperty>
                 {
-                    { x => x.User, User },
+                    { x => x.User, _person! },
                 };
                 var dialog = await _dialogService.ShowAsync<DialogUserProperty>("Свойства пользователя", parameters, Helper.DialogOptions);
                 await dialog.Result;

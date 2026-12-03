@@ -20,6 +20,7 @@ try
         builder.Logging.AddProvider(logger);
         builder.Logging.AddFilter("System", LogLevel.Warning).AddFilter("Microsoft", LogLevel.Warning);
     }
+    HexBox.Diagnostics.ApplicationConsole.Register(builder.Logging);
     builder.Host.UseWindowsService();
     builder.Services.AddHttpClient("cmdb").ConfigurePrimaryHttpMessageHandler(x => Handler.GetHandler(builder.Configuration));
 

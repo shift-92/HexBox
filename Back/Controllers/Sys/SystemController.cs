@@ -33,7 +33,7 @@ public class SystemController(ILogger<SystemController> logger, IDbContextFactor
     public IActionResult HandleError()
     {
         var feature = HttpContext.Features.Get<IExceptionHandlerFeature>();
-        logger.LogError("{id}{ex}", HttpContext.TraceIdentifier, feature?.Error);
+        logger.LogError(feature?.Error, "Ошибка при обработке {Method} {Path}. RequestId={id}", Request.Method, feature?.Path, HttpContext.TraceIdentifier);
         if (feature?.Error is ValidationException validation) return BadRequest(new { validation.Message, validation.Errors });
         if (!string.IsNullOrEmpty(feature?.Error.Message) && Regexes.IsCyrillic().IsMatch(feature.Error.Message)) return BadRequest(feature.Error.Message);
         return BadRequest(new { message = "Произошла ошибка." });
@@ -106,7 +106,9 @@ public class SystemController(ILogger<SystemController> logger, IDbContextFactor
     public async Task<IActionResult> GetWorkerStates()
     {
         using var context = dataContextFactory.CreateDbContext();
-        return Ok(await context.Set<WorkerState>().ToArrayAsync());
+        var workers = await context.Set<WorkerState>().AsNoTracking().ToArrayAsync();
+        foreach (var worker in workers) worker.DateTimeUtc = DateTime.SpecifyKind(worker.DateTimeUtc, DateTimeKind.Utc);
+        return Ok(workers);
     }
     /// <summary>
     /// Удалить воркер

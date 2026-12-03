@@ -14,7 +14,7 @@ public sealed class PassportSchemaFiles(IConfiguration configuration, IDbContext
         if (change.Image is not { } bytes) return null;
         var type = PassportSchemaImage.MediaType(bytes);
         if (type is null || bytes.Length > PassportSchemaImage.MaxBytes)
-            throw new ChangeValidationException("Выберите изображение PNG или JPEG размером до 5 МиБ.");
+            throw new ChangeValidationException("Выберите изображение PNG или JPEG размером до 5 МБ.");
         return $"{change.ActionId:N}-{Convert.ToHexString(SHA256.HashData(bytes))}.{(type == "image/png" ? "png" : "jpg")}";
     }
 

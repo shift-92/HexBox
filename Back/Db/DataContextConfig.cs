@@ -56,30 +56,37 @@ public static class DataContextConfig
         });
         modelBuilder.Entity<ApiLog>(entity =>
         {
-            entity.ToTable("api_log", schema);
-            entity.HasIndex(e => e.DateTimeUtc, "api_log_datetime_utc");
-            entity.HasIndex(e => e.Method, "api_log_method");
-            entity.HasIndex(e => e.IpService, "api_log_ip_service");
-            entity.HasIndex(e => e.Service, "api_log_service");
-            entity.HasIndex(e => e.Ip, "api_log_ip");
-            entity.HasIndex(e => e.User, "api_log_user");
-            entity.HasIndex(e => e.Status, "api_log_status");
-            entity.HasIndex(e => e.Path, "api_log_path");
+            var name = "api_log";
+            var order = 0;
+            entity.ToTable(name, schema);
+            entity.HasKey(e => e.Id).IsClustered(false);
+            entity.HasIndex(e => e.SequenceId, $"{name}_{ISequence.SEQUENCE}").IsUnique().IsClustered();
+            entity.HasIndex(e => e.TraceId, $"{name}_trace_id").IsUnique();
+            entity.HasIndex(e => e.DateTimeUtc, $"{name}_datetime_utc");
+            entity.HasIndex(e => e.Method, $"{name}_method");
+            entity.HasIndex(e => e.IpService, $"{name}_ip_service");
+            entity.HasIndex(e => e.Service, $"{name}_service");
+            entity.HasIndex(e => e.Ip, $"{name}_ip");
+            entity.HasIndex(e => e.User, $"{name}_user");
+            entity.HasIndex(e => e.Status, $"{name}_status");
+            entity.HasIndex(e => e.Path, $"{name}_path");
 
-            entity.Property(e => e.Id).HasMaxLength(22).HasColumnName("id");
-            entity.Property(e => e.DateTimeUtc).HasColumnType("datetime").HasColumnName("datetime_utc");
-            entity.Property(e => e.Method).HasMaxLength(10).HasColumnName("method");
-            entity.Property(e => e.Path).HasMaxLength(100).HasColumnName("path");
-            entity.Property(e => e.IpService).HasMaxLength(50).HasColumnName("ip_service");
-            entity.Property(e => e.Service).HasMaxLength(50).HasColumnName("service");
-            entity.Property(e => e.Ip).HasMaxLength(50).HasColumnName("ip");
-            entity.Property(e => e.User).HasMaxLength(50).HasColumnName("user");
-            entity.Property(e => e.Status).HasColumnName("status");
-            entity.Property(e => e.Duration).HasPrecision(18, 2).HasColumnName("duration");
-            entity.Property(e => e.Query).HasColumnName("query");
-            entity.Property(e => e.Request).HasColumnName("request");
-            entity.Property(e => e.Response).HasColumnName("response");
-            entity.Property(e => e.Exception).HasColumnName("exception");
+            entity.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("NEWID()").HasColumnOrder(order++);
+            entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
+            entity.Property(e => e.TraceId).HasMaxLength(22).HasColumnName("trace_id").HasColumnOrder(order++);
+            entity.Property(e => e.DateTimeUtc).HasColumnType("datetime").HasColumnName("datetime_utc").HasColumnOrder(order++);
+            entity.Property(e => e.Method).HasMaxLength(10).HasColumnName("method").HasColumnOrder(order++);
+            entity.Property(e => e.Path).HasMaxLength(100).HasColumnName("path").HasColumnOrder(order++);
+            entity.Property(e => e.IpService).HasMaxLength(50).HasColumnName("ip_service").HasColumnOrder(order++);
+            entity.Property(e => e.Service).HasMaxLength(50).HasColumnName("service").HasColumnOrder(order++);
+            entity.Property(e => e.Ip).HasMaxLength(50).HasColumnName("ip").HasColumnOrder(order++);
+            entity.Property(e => e.User).HasMaxLength(50).HasColumnName("user").HasColumnOrder(order++);
+            entity.Property(e => e.Status).HasColumnName("status").HasColumnOrder(order++);
+            entity.Property(e => e.Duration).HasPrecision(18, 2).HasColumnName("duration").HasColumnOrder(order++);
+            entity.Property(e => e.Query).HasColumnName("query").HasColumnOrder(order++);
+            entity.Property(e => e.Request).HasColumnName("request").HasColumnOrder(order++);
+            entity.Property(e => e.Response).HasColumnName("response").HasColumnOrder(order++);
+            entity.Property(e => e.Exception).HasColumnName("exception").HasColumnOrder(order++);
         });
         modelBuilder.Entity<DefaultSetting>(entity =>
         {
@@ -294,7 +301,7 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++);
             entity.Property(e => e.Type).HasMaxLength(50).HasColumnName("type").HasColumnOrder(order++);
-            entity.Property(e => e.Value).HasMaxLength(2000).HasColumnName("value").HasColumnOrder(order++);
+            entity.Property(e => e.Value).HasColumnName("value").HasColumnOrder(order++);
 
             entity.HasOne(d => d.User).WithMany(p => p.Settings).HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_user_settings_users");
         });
@@ -1267,7 +1274,6 @@ public static class DataContextConfig
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.FunctionId).HasColumnName("function_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.BackupTypeId).HasColumnName("backup_type_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property(e => e.BackupPolicyId).HasColumnName("backup_policy_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ClusterId).HasColumnName("cluster_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
             entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
@@ -1281,7 +1287,6 @@ public static class DataContextConfig
             entity.HasOne(d => d.Os).WithMany(p => p.Vms).HasForeignKey(d => d.OsId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_vms_os");
             entity.HasOne(d => d.Function).WithMany(p => p.Vms).HasForeignKey(d => d.FunctionId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_vms_functions");
             entity.HasOne(d => d.BackupType).WithMany(p => p.Vms).HasForeignKey(d => d.BackupTypeId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_vms_backup_types");
-            entity.HasOne(d => d.BackupPolicy).WithMany(p => p.Vms).HasForeignKey(d => d.BackupPolicyId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_vms_backup_policies");
             entity.HasOne(d => d.ItSystem).WithMany(p => p.Vms).HasForeignKey(d => d.ItSystemId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_vms_it_systems");
             entity.HasOne(d => d.Cluster).WithMany(p => p.Vms).HasForeignKey(d => d.ClusterId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_vms_clusters");
         });
@@ -1592,31 +1597,6 @@ public static class DataContextConfig
     public static void Backup(ModelBuilder modelBuilder)
     {
         var schema = "backup";
-        modelBuilder.Entity<BackupPolicy>(entity =>
-        {
-            entity.HasAnnotation(CatalogCreate, true);
-            entity.HasAnnotation(CatalogDeleteParents, Array.Empty<string>());
-            var name = "policies";
-            var order = 0;
-            entity.ToTable(name, schema, x => x.IsTemporal(t =>
-            {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
-                t.UseHistoryTable("history_" + name, schema);
-            }));
-            entity.HasKey(e => e.Id).IsClustered(false);
-            entity.HasIndex(e => e.SequenceId, $"{name}_{ISequence.SEQUENCE}").IsUnique().IsClustered();
-            entity.HasIndex(e => e.Name, $"{name}_name").IsUnique();
-
-            entity.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("NEWID()").HasColumnOrder(order++);
-            entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
-            entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property(e => e.Type).HasColumnName("type").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
-            entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
-            entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
-        });
         modelBuilder.Entity<BackupType>(entity =>
         {
             entity.HasAnnotation(CatalogCreate, true);

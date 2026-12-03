@@ -266,6 +266,14 @@ public sealed class CmdbHttpLoggingInterceptor : IHttpLoggingInterceptor
 
     public ValueTask OnResponseAsync(HttpLoggingInterceptorContext logContext)
     {
+        var action = logContext.HttpContext.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>();
+        if (logContext.HttpContext.Response.StatusCode == 200 && action?.ActionName == nameof(Controllers.Sys.DiagnosticsController.Journal)
+            && action.ControllerTypeInfo.AsType() == typeof(Controllers.Sys.DiagnosticsController))
+        {
+            logContext.LoggingFields = HttpLoggingFields.None;
+            logContext.Parameters.Clear();
+            return default;
+        }
         if (logContext.HttpContext.Response.StatusCode == 200) logContext.TryDisable(HttpLoggingFields.ResponseBody);
         return default;
     }

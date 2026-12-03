@@ -113,7 +113,20 @@
                             <div @key="key" class="@($"ut-row {changeClass} {(_selection.Contains(key) ? "selected" : "")}")" data-row="@key.Id">
                                 <div class="ut-row-controls">
                                     <button type="button" aria-label="Выделить строку" aria-pressed="@_selection.Contains(key)" disabled="@(_field is not null)" @onclick="e=>SelectRowAsync(key,e)">→</button>
-                                    @(RowControls?.Invoke(row))
+                                    @if (RowControlsTooltip is not null && RowControls is not null)
+                                    {
+                                        <span class="d-inline-flex" @onmouseenter="() => _hoveredControl = key" @onmouseleave="() => _hoveredControl = null">
+                                            @RowControls(row)
+                                            @if (_hoveredControl == key && _field is null)
+                                            {
+                                                <span class="ut-tooltip" role="tooltip" popover="manual">@RowControlsTooltip</span>
+                                            }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @(RowControls?.Invoke(row))
+                                    }
                                     @if (!ReadOnly && HasRowActions)
                                     {
                                         <button type="button" aria-label="Операции над строкой" disabled="@(_field is not null || _bulkBusy)" @onclick="e=>OpenRowMenu(key,e)">⋯</button>
@@ -203,6 +216,7 @@
     [Parameter] public RenderFragment? Toolbar {get;set;}
     [Parameter] public RenderFragment? ViewToolbar { get; set; }
     [Parameter] public RenderFragment<object>? RowControls { get; set; }
+    [Parameter] public RenderFragment? RowControlsTooltip { get; set; }
     [Parameter] public bool ReadOnly {get;set;}
     [Parameter] public EventCallback<TableExport> ExportRequested { get; set; }
     private bool _exporting;
@@ -341,6 +355,7 @@
     private bool _disposed,_unknown,_focusEditor;
     private bool _deferCellRefresh;
     private CellContext? _hover,_editing;
+    private TableKey? _hoveredControl;
     private string? _hoverHeading;
     private TableColumn? _hoveredColumn;
     private ITableFieldSettings? _fieldSettings;

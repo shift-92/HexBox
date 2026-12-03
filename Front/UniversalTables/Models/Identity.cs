@@ -17,6 +17,10 @@ public sealed record CellDifference(bool Changed, object? Before, object? After)
 public sealed record RowState(bool IsDeleted, bool IsAdded);
 public sealed record TableNotice(DateTimeOffset Time, string Message, bool IsError, Guid? ActionId = null)
 {
+    internal (Guid Id, string Label, string Description)? Author { get; init; }
+    internal static TableNotice ByUser(DateTimeOffset time, Guid id, string label, string description, Guid? actionId) =>
+        new(time, $"{label} · {description}", false, actionId) { Author = id == Guid.Empty ? null : (id, label, description) };
+
     internal int? AffectedRows { get; init; }
 }
 public sealed record ReferenceOption(Guid Id, string Label, bool Selectable = true)
@@ -29,10 +33,13 @@ public sealed record ReferenceOption(Guid Id, string Label, bool Selectable = tr
     internal string? DirectoryPath { get; init; }
 }
 public sealed record DependencyGroup(string Title, string ChildObjectType, string ForeignKey, Guid ParentId, int Count);
-public sealed record DependencyEffect(string Title, TableKey Entity, IReadOnlyList<string> ClearedLinks);
+public sealed record DeletionObject(string TypeTitle, string Name);
+public sealed record DependencyEffect(DeletionObject Object, IReadOnlyList<string> ClearedLinks);
 public sealed record DeletePreview(bool Allowed, string? Reason, IReadOnlyList<DependencyGroup> Dependencies, IReadOnlyList<TableKey> Affected, string? Version = null)
 {
+    public IReadOnlyList<DeletionObject> SelectedObjects { get; init; } = [];
     public IReadOnlyList<DependencyEffect> Effects { get; init; } = [];
     public Common.Models.CatalogDeleteDependencies? CatalogDependencies { get; init; }
+    public IReadOnlySet<Guid>? BlockedCatalogRows { get; init; }
 }
 public sealed record DataInvalidation(IReadOnlySet<string> ObjectTypes, long Version);

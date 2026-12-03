@@ -45,6 +45,10 @@ public class BackService(IHttpClientFactory httpClientFactory, CurrentUserServic
 
     public async Task<string> Delete(string path, object id, CancellationToken ct = default) => await Return(HttpMethod.Delete, $"{path}/Delete/{id}", ct);
 
+    public async Task<HashSet<Guid>> GetBulkDeleteDependencies(string objectType, Guid[] ids, CancellationToken ct) =>
+        JsonSerializer.Deserialize<HashSet<Guid>>(await Return(HttpMethod.Post, $"{objectType}/CatalogDeleteDependencies", JsonSerializer.Serialize(ids), ct))
+        ?? throw new InvalidOperationException("Не удалось получить зависимости.");
+
     public async Task<string> Action(string path, string action, object? id = null, CancellationToken ct = default, Guid? actionId = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{_url}/api/{path}/Action{(id != null ? $"/{id}" : "")}");
@@ -123,6 +127,9 @@ public class BackService(IHttpClientFactory httpClientFactory, CurrentUserServic
     /// </summary>
     public async Task<string> GetUserSetting(Guid userId, string type, CancellationToken ct = default) => await Return(HttpMethod.Get, $"User/GetUserSetting/{userId}?type={type}", ct);
 
+    public Task SaveFavoritePages(Common.Models.User.FavoritePagesUpdate update, CancellationToken ct) =>
+        Return(HttpMethod.Put, "User/SaveFavoritePages", JsonSerializer.Serialize(update), ct);
+
     /// <summary>
     /// Добавить или обновить настройки пользователя
     /// </summary>
@@ -147,16 +154,27 @@ public class BackService(IHttpClientFactory httpClientFactory, CurrentUserServic
 
     #region System
 
+    public async Task<Common.Models.Sys.ApiLogSummary[]> ReadJournal(long after, CancellationToken ct) =>
+        JsonSerializer.Deserialize<Common.Models.Sys.ApiLogSummary[]>(await Return(HttpMethod.Get, $"Diagnostics/Journal?after={after}", ct), JsonSerializerOptions.Web)
+        ?? throw new InvalidOperationException("Пустой ответ журнала.");
+
     /// <summary>
-    /// Получить логи
+    /// Получить содержимое одной записи журнала
     /// </summary>
-    public async Task<string> GetApiLog(IDictionary<string, object?> queries, CancellationToken ct = default)
-        => await Return(HttpMethod.Get, $"System/GetApiLog?{string.Join("&", queries.Where(x => x.Value != null).Select(x => $"{x.Key}={x.Value}"))}", ct);
+    public async Task<Common.Models.Sys.ApiLog> GetApiLogEntry(Guid id, CancellationToken ct)
+    {
+        var query = new QueryParameters { Size = 1, Where = $"Id == Guid(\"{id}\")",
+            Select = "new(TraceId, DateTimeUtc, Method, Path, Query, IpService, Service, Ip, User, Request, Response, Status, Duration, Exception)" };
+        var result = (await Get(Common.Models.Sys.ApiLog.OBJECT_TYPE, query, ct)).JsonDeserialize<Result<Common.Models.Sys.ApiLog>>();
+        return result?.Content.SingleOrDefault() ?? throw new InvalidOperationException("Запись журнала не найдена.");
+    }
 
     /// <summary>
     /// Получить статусы воркеров
     /// </summary>
-    public async Task<string> GetWorkerStates(CancellationToken ct = default) => await Return(HttpMethod.Get, "System/GetWorkerStates", ct);
+    public async Task<Common.Models.Sys.WorkerState[]> GetWorkerStates(CancellationToken ct = default) =>
+        JsonSerializer.Deserialize<Common.Models.Sys.WorkerState[]>(await Return(HttpMethod.Get, "System/GetWorkerStates", ct), JsonSerializerOptions.Web)
+        ?? throw new InvalidOperationException("Пустой ответ при загрузке статусов воркеров.");
 
     /// <summary>
     /// Обновить описание воркера

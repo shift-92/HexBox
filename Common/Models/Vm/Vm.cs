@@ -130,13 +130,6 @@ public class Vm : IModel, INameDescription, IAuditable, ISequence
     [ExternalReference]
     public Guid? BackupTypeId { get; set; }
 
-    [Select(nameof(BackupPolicyId))]
-    [Display(Name = "Задание резервного копирования")]
-    [Access(OBJECT_ACCESS + "19" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History | EnumLevelAccess.TicketRead | EnumLevelAccess.TicketWrite | EnumLevelAccess.TicketRequired | EnumLevelAccess.TicketWriteCoordination)]
-    [MainObject(nameof(BackupPolicy))]
-    [ExternalReference]
-    public Guid? BackupPolicyId { get; set; }
-
     [Select(nameof(ClusterId))]
     [Display(Name = "Кластер")]
     [Access(OBJECT_ACCESS + "20" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History | EnumLevelAccess.TicketRead | EnumLevelAccess.TicketWrite | EnumLevelAccess.TicketRequired | EnumLevelAccess.TicketWriteCoordination)]
@@ -184,8 +177,6 @@ public class Vm : IModel, INameDescription, IAuditable, ISequence
     public virtual VmFunction? Function { get; set; }
 
     public virtual BackupType? BackupType { get; set; }
-
-    public virtual BackupPolicy? BackupPolicy { get; set; }
 
     public virtual Cluster? Cluster { get; set; }
     [PredictField(nameof(VmOwner.VmId))]

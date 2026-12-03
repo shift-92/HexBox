@@ -23,19 +23,7 @@
     </TitleContent>
     <DialogContent>
         <div class="d-flex gap-2 align-center">
-            <MudAvatar Variant="Variant.Outlined" Size="Size.Large" Elevation="2" Color="@((CanRead(User, nameof(DirectoryUser.Deleted)) && User.Deleted) || (CanRead(User, nameof(DirectoryUser.Disable)) && User.Disable) ? Color.Error : Color.Primary)" Rounded Class="border-2">
-                @if (CanRead(User, nameof(DirectoryUser.Photo)))
-                {
-                    <MudImage Src="@($"api/photo/{User.Id}")" />
-                }
-            </MudAvatar>
-            <div>
-                @GetValue(User.ReadableName(field => CanRead(User, field)))
-                <br />
-                @GetValue(CanRead(User, nameof(DirectoryUser.Login)) ? User.Login : null)
-                <br />
-                @GetValue(CanRead(User, nameof(DirectoryUser.Mail)) ? User.Mail : null)
-            </div>
+            @PersonSummary(User, true)
             <MudSpacer />
             <div class="d-flex gap-1 flex-column">
                 <MudButton OnClick="() => _type = 0" Color="@(_type == 0 ? Color.Primary : Color.Default)" Class="user pa-0" Size="Size.Small">Информация</MudButton>
@@ -78,21 +66,7 @@
                                 <tr>
                                     <td class="user">Руководитель</td>
                                     <td class="user">
-                                        <div class="d-flex gap-2 align-center">
-                                            <MudAvatar Variant="Variant.Outlined" Size="Size.Large" Elevation="0" Color="@((CanRead(manager, nameof(DirectoryUser.Deleted)) && manager.Deleted) || (CanRead(manager, nameof(DirectoryUser.Disable)) && manager.Disable) ? Color.Error : Color.Primary)" Rounded Class="border-2">
-                                                @if (CanRead(manager, nameof(DirectoryUser.Photo)))
-                                                {
-                                                    <MudImage Src="@($"api/photo/{manager.Id}")" />
-                                                }
-                                            </MudAvatar>
-                                            <div>
-                                                @GetValue(manager.ReadableName(field => CanRead(manager, field)))
-                                                <br />
-                                                @GetValue(CanRead(manager, nameof(DirectoryUser.Login)) ? manager.Login : null)
-                                                <br />
-                                                @GetValue(CanRead(manager, nameof(DirectoryUser.Mail)) ? manager.Mail : null)
-                                            </div>
-                                        </div>
+                                        @PersonSummary(manager)
                                     </td>
                                 </tr>
                             }
@@ -177,7 +151,7 @@
     [Inject] private ISnackbar _snack { get; set; } = default!;
     private bool CanRead(DirectoryUser person, string field) => _webData.CanReadField(person, field, _currentUser);
     private DirectoryUser? Manager => CanRead(User, nameof(User.Manager)) && !string.IsNullOrEmpty(User.Manager)
-        ? _webData.Users.FirstOrDefault(person => person.DistinguishedName == User.Manager) : null;
+        ? _webData.User.FindByDistinguishedName(User.Manager) : null;
     private string _height = "400px";
     private int _type;
     private string _searchRole = string.Empty;
@@ -199,6 +173,18 @@
         }
         return null;
     }
+
+    private RenderFragment PersonSummary(DirectoryUser person, bool passive = false) => @<div>
+        <UserView User="person" PhotoSize="40px" FontSize="1rem" Passive="passive" />
+        @if (person.ReadableName(field => CanRead(person, field)) is { Length: > 0 } name)
+        {
+            <MudIconButton OnClick="() => Helper.ClipboardCopy(_snack, _js, name)" Icon="@Icons.Material.Filled.CopyAll" Size="Size.Small" DropShadow="false" />
+        }
+        <br />
+        @GetValue(CanRead(person, nameof(person.Login)) ? person.Login : null)
+        <br />
+        @GetValue(CanRead(person, nameof(person.Mail)) ? person.Mail : null)
+    </div>;
 
     private RenderFragment? GetValue(string? value)
     {

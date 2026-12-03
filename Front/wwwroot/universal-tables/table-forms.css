@@ -19,10 +19,37 @@
 .ut4-child-actions{display:flex;align-items:center;justify-content:center;gap:4px;flex:0 0 110px;width:110px;height:30px;box-sizing:border-box;border-bottom:1px solid #8884}
 .ut4-child-actions button{padding:0 7px;height:23px}.ut4-child-row.deleted{color:var(--mud-palette-error,#ef5350);background:#f4433610}.ut4-child-row.deleted .ut4-child-cell{text-decoration:line-through}
 .ut4-child-edit{margin-top:12px;padding:12px;border:1px solid var(--mud-palette-divider,#8884);border-radius:4px}.ut4-child-edit header{margin-bottom:10px}
-.ut4-dependency{display:flex;justify-content:space-between;width:100%;gap:10px}
-.ut4-dependency-group{display:flex;align-items:flex-start;gap:12px;padding-inline-start:1rem;overflow-wrap:anywhere}
-.ut4-dependency-group summary{cursor:pointer}
-.ut4-dependency-group ul{margin:.25rem 0 0;padding-inline-start:2rem;list-style:disc}
-.ut4-delete .ut4-dependency-open{border:0;padding:0 .25rem;color:var(--mud-palette-primary);text-decoration:underline}
+.ut5-dialog.ut-delete-dialog { width: min(680px, 100%); }
+.ut5-layer-maximized > .ut-delete-dialog { width: 100%; }
+.ut-delete-dialog > .ut5-dialog-content { display: flex; flex-direction: column; overflow: hidden; }
+.ut-delete-dialog .ut5-dialog-content > div,
+.ut-delete-dialog .ut5-dialog-content > div > div:first-child,
+.ut-delete-dialog .ut4-delete { display: flex; flex-direction: column; min-height: 0; }
+.ut-delete-body { display: grid; gap: 14px; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+.ut4-delete footer { flex: none; flex-wrap: wrap; }
+.ut4-delete footer > span { margin-inline-end: auto; font-size: .85rem; }
+.ut-delete-group { border: 1px solid var(--mud-palette-divider); border-radius: 8px; overflow: clip; }
+.ut-delete-group header, .ut-delete-list li, .ut-delete-owner {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 9px 14px;
+}
+.ut-delete-group header { background: var(--mud-palette-background-gray); flex-wrap: wrap; }
+.ut-delete-group h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: .875rem; font-weight: 600; }
+.ut-delete-count { font-size: .75rem; font-variant-numeric: tabular-nums; color: var(--mud-palette-text-secondary); }
+.ut-delete-list { list-style: none; margin: 0; padding: 0; }
+.ut-delete-list li { border-top: 1px solid var(--mud-palette-divider); flex-wrap: wrap; }
+.ut-delete-list strong, .ut-delete-owner strong { font-weight: 600; }
+.ut-delete-list small, .ut-delete-owner small { display: block; color: var(--mud-palette-text-secondary); font-size: .8rem; }
+.ut-delete-owner { justify-content: flex-start; padding-inline: 0; }
+.ut-delete-owner > svg { color: var(--mud-palette-primary); }
+.ut-delete-warning { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-inline-start: 3px solid var(--mud-palette-warning); background: var(--mud-palette-warning-hover); }
+.ut-delete-warning > svg { flex: none; color: var(--mud-palette-warning-darken); }
+.ut-delete-note { margin: 0; color: var(--mud-palette-text-secondary); font-size: .875rem; }
+.ut-delete-group > .ut-delete-note { padding: 9px 14px; }
+.ut-delete-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.ut4-delete .ut-delete-link { display: inline-flex; align-items: center; gap: 6px; border: 0; color: var(--mud-palette-primary); font-size: .85rem; }
+.ut4-delete .ut-delete-link:hover { background: var(--mud-palette-primary-hover); }
+.ut4-delete .ut-delete-confirm { background: var(--mud-palette-error); border-color: transparent; color: var(--mud-palette-error-text); font-weight: 600; }
+.ut4-delete .ut-delete-confirm.restore { background: var(--mud-palette-primary); color: var(--mud-palette-primary-text); }
+.ut4-delete button:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: -2px; }
 .ut4-recovery header,.ut4-recovery-row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:8px;border-bottom:1px solid var(--mud-palette-divider,#8884)}
 .ut4-recovery-row span{overflow-wrap:anywhere;min-width:0;font-size:12px}

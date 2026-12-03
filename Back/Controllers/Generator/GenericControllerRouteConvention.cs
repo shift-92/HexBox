@@ -12,6 +12,11 @@ public class GenericControllerRouteConvention : IControllerModelConvention
             var type = controller.ControllerType.GetGenericArguments()[0];
             var name = Data.DataNameTypes.TryGetValue(type, out var typeName) ? typeName : throw new Exception(string.Format("Не зарегистрирован тип '{0}'.", type.Name));
             controller.ControllerName = name;
+            if (Data.DataTypes[name].ReadOnlyApi)
+            {
+                foreach (var action in controller.Actions.Where(a => a.ActionName is not ("Get" or "Meta")).ToArray())
+                    controller.Actions.Remove(action);
+            }
             foreach (var selector in controller.Selectors) selector.AttributeRouteModel = new AttributeRouteModel(new RouteAttribute($"api/{name.ToLower()}"));
         }
     }
