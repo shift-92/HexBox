@@ -21,7 +21,7 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
     private readonly ConnectionHub _hub = hub;
     private readonly string _ticketUrl = configuration.GetSection("TicketUrl").Value ?? throw new InvalidOperationException("Не найден TicketUrl.");
     private readonly string _url = configuration.GetSection("Jira:Url").Value ?? throw new InvalidOperationException("Не найден Jira:Url.");
-    private readonly string _token = "";// configuration.GetSection("Jira:Token").Value ?? throw new InvalidOperationException("Не найден Jira:Token.");
+    private readonly string _token = configuration.GetSection("Jira:Token").Value ?? throw new InvalidOperationException("Не найден Jira:Token.");
     private const int MaxOperations = 10_000;
 
     public override async Task<IActionResult> Add([FromBody] Common.Models.Ticket.Ticket item) => Conflict(Errors.NOT_SUPPORT);
@@ -150,6 +150,32 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
         var required = await RequiredFieldsAsync(db, row, ct);
         var visible = VisibleRequirements(required, access);
         return Ok(new TicketInfoDto(row.Id, row.MainObjectKey, row.LastSequence, row.Status, [.. row.Statuses.Select(x => new TicketStatusDto(x.DateTimeUtc, x.Status, x.RoleId, x.UserId, x.Comment, x.SequenceId))], original, current, access.ReadableFields, access.Version, visible, OuterKey: access.CanReadOuterKey ? row.OuterKey : null));
+    }
+
+    [Authorize(Roles = DefaultService.ACCESS, AuthenticationSchemes = Configure.AUTHENTICATE_SCHEME_SERVICE)]
+    [HttpPost("rule-history/{ruleType}")]
+    public async Task<ActionResult<RuleTicketDto[]>> RuleHistory(string ruleType, [FromBody] Guid[] ids, CancellationToken ct)
+    {
+        if (ruleType is not (RuleServerNet.OBJECT_TYPE or RuleExternalNet.OBJECT_TYPE or RuleUserNetAccess.OBJECT_TYPE) ||
+            ids is null || ids.Length > 1000) return BadRequest("Некорректный запрос истории сетевых правил.");
+        if (ids.Length == 0) return Ok(Array.Empty<RuleTicketDto>());
+        var userId = HttpContext.GetUserId();
+        if (userId == Guid.Empty) return Forbid();
+        await using var db = await _dataContextFactory.CreateDbContextAsync(ct);
+        var roles = await UserRoles(db, userId).Include(role => role.Accesses).AsNoTracking().ToListAsync(ct);
+        var access = new TicketReadAccess(registry, roles);
+        if (!access.CanRead(ruleType) && !CanReadCatalogType(registry.Get(ruleType).ClrType, roles))
+            return Ok(Array.Empty<RuleTicketDto>());
+        var systems = TicketReadAccess.VisibleSystems(db, roles, userId).Select(system => system.Id);
+        var links = db.Set<RuleTicketLink>().Where(link => link.RuleType == ruleType && ids.Contains(link.RuleId) &&
+            link.Ticket.Status == EnumTicketStatus.Completed && link.Ticket.MainObjectType == SystemModel.OBJECT_TYPE &&
+            systems.Contains(link.Ticket.MainObjectKey));
+        var result = await links.Select(link => new RuleTicketDto(link.RuleId, link.TicketId, link.Ticket.MainObjectKey,
+            access.CanReadOuterKey ? link.Ticket.OuterKey : null, link.Created,
+            link.Ticket.Statuses.Where(status => status.Status == EnumTicketStatus.Completed).Max(status => (DateTime?)status.DateTimeUtc)))
+            .ToArrayAsync(ct);
+        return result.Select(link => link.CompletedUtc is DateTime date
+            ? link with { CompletedUtc = DateTime.SpecifyKind(date, DateTimeKind.Utc) } : link).ToArray();
     }
 
     private Task<Dictionary<string, string[]>> RequiredFieldsAsync(DataContext db, Common.Models.Ticket.Ticket ticket, CancellationToken ct) =>
@@ -647,6 +673,8 @@ public class TicketController(ILogger<TicketController> logger, IDbContextFactor
 
                     await Save(parameter, true, pendingNotifications);
                     await ValidateAppliedRuleSystemsAsync(context, ticket.MainObjectKey, difference, HttpContext.RequestAborted);
+                    context.AddRange(RuleTicketLink.FromChanges(ticketId, final, difference));
+                    await context.SaveChangesAsync(HttpContext.RequestAborted);
                     await jiraTask(context); // закрыть заявку
                     return null;
                 }

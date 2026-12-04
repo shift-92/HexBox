@@ -41,6 +41,20 @@ public class VmAdmin : IModel, IAuditable, ISequence
     [StringLength(100, ErrorMessage = Errors.STRING_LENGTH_FIELD)]
     public string? Logins { get; set; }
 
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
+
     [Select(nameof(UserBy))]
     [Display(Name = "Автор")]
     [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
@@ -68,7 +82,7 @@ public class VmAdmin : IModel, IAuditable, ISequence
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
 
-    public override string ToString() => Id.ToString();
+    public override string ToString() => ModelDescription.UserAssignment(Vm?.Name, VmId, User, UserId);
 
-    public string ToDescription() => ToString();
+    public string ToDescription() => ModelDescription.UserAssignment(Vm?.Name, VmId, User, UserId, includeFullName: true, detail: Logins);
 }

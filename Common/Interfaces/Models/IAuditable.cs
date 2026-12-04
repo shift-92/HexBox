@@ -2,6 +2,8 @@
 
 public interface IAuditable
 {
+    public DateTime PeriodStart { get; }
+    public DateTime PeriodEnd { get; }
     public Guid UserBy { get; set; }
     public Guid? ServiceBy { get; set; }
 

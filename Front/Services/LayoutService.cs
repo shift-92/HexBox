@@ -11,14 +11,26 @@ public class LayoutService
     private const string NAV_MENU = "NavMenu";
 
     private readonly LocalStorageService _localStorage;
+    private readonly BackService _back;
+    private readonly CurrentUserService _currentUser;
+    private readonly ISnackbar _snackbar;
+    private readonly ILogger<LayoutService> _logger;
+    private readonly SemaphoreSlim _themeSaveLock = new(1, 1);
+    private bool _modeChanged;
+    private bool _paletteChanged;
 
     public string CurrentPaletteScheme { get; private set; } = "#858791";
 
     public bool OpenPaletteScheme { get; set; }
 
-    public LayoutService(LocalStorageService localStorage)
+    public LayoutService(LocalStorageService localStorage, BackService back, CurrentUserService currentUser,
+        ISnackbar snackbar, ILogger<LayoutService> logger)
     {
         _localStorage = localStorage;
+        _back = back;
+        _currentUser = currentUser;
+        _snackbar = snackbar;
+        _logger = logger;
         if (_paletteSchemes.TryGetValue(CurrentPaletteScheme, out var action)) action(Theme);
         else _paletteSchemes.First().Value(Theme);
     }
@@ -44,9 +56,63 @@ public class LayoutService
     /// </summary>
     public async Task ApplyStartAsync()
     {
+        _modeChanged = _paletteChanged = false;
         await ApplyDarkLightModeAsync();
         await ApplyPaletteSchemeAsync();
         await ApplyNavMenuAsync();
+    }
+
+    public async Task ApplySavedThemeAsync()
+    {
+        var ct = _currentUser.Cts.Token;
+        var modeTask = _back.GetUserSetting(_currentUser.UserId, DARK_LIGHT_THEME, ct);
+        var paletteTask = _back.GetUserSetting(_currentUser.UserId, PALETTE_SCHEME, ct);
+        try
+        {
+            await Task.WhenAll(modeTask, paletteTask);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Не удалось загрузить настройки темы пользователя.");
+            _snackbar.Add("Не удалось загрузить настройки темы из профиля.", Severity.Warning);
+        }
+
+        // Пока загружался профиль, пользователь уже мог выбрать новую тему или палитру.
+        if (ct.IsCancellationRequested) return;
+        var savedMode = modeTask.IsCompletedSuccessfully ? await modeTask : null;
+        if (!_modeChanged && int.TryParse(savedMode, out var mode) &&
+            Enum.IsDefined(typeof(DarkLightMode), mode) && CurrentDarkLightMode != (DarkLightMode)mode)
+            await ApplyModeAsync((DarkLightMode)mode);
+
+        var palette = paletteTask.IsCompletedSuccessfully ? await paletteTask : null;
+        if (!ct.IsCancellationRequested && !_paletteChanged && palette != null &&
+            _paletteSchemes.ContainsKey(palette) && CurrentPaletteScheme != palette)
+            await ApplyPaletteAsync(palette);
+
+        if (!ct.IsCancellationRequested) OnStateHasChanged();
+    }
+
+    private async Task SaveThemeSettingAsync(string type, string value)
+    {
+        var userId = _currentUser.UserId;
+        if (userId == Guid.Empty) return;
+        var ct = _currentUser.Cts.Token;
+        try
+        {
+            await _themeSaveLock.WaitAsync(ct);
+            try
+            {
+                await _back.AddOrUpdateUserSetting(new { userId, type, value }.JsonSerialize(), ct);
+            }
+            finally { _themeSaveLock.Release(); }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Не удалось сохранить настройку темы {SettingType}.", type);
+            _snackbar.Add("Не удалось сохранить настройку темы в профиле.", Severity.Warning);
+        }
     }
 
     /// <summary>
@@ -71,10 +137,15 @@ public class LayoutService
     private async Task ApplyDarkLightModeAsync()
     {
         var darkLightTheme = (await _localStorage.GetLocalStorage(DARK_LIGHT_THEME)).JsonDeserialize(1);
-        CurrentDarkLightMode = Enum.IsDefined(typeof(DarkLightMode), darkLightTheme) ? (DarkLightMode)darkLightTheme : DarkLightMode.System;
-        await _localStorage.SetLocalStorage(DARK_LIGHT_THEME, CurrentDarkLightMode.JsonSerialize());
+        await ApplyModeAsync(Enum.IsDefined(typeof(DarkLightMode), darkLightTheme) ? (DarkLightMode)darkLightTheme : DarkLightMode.System);
+    }
+
+    private Task ApplyModeAsync(DarkLightMode mode)
+    {
+        CurrentDarkLightMode = mode;
         UpdateDarkModeState();
         ObserveSystemDarkModeChange = CurrentDarkLightMode == DarkLightMode.System;
+        return _localStorage.SetLocalStorage(DARK_LIGHT_THEME, mode.JsonSerialize());
     }
 
     /// <summary>
@@ -93,11 +164,11 @@ public class LayoutService
     /// </summary>
     public async Task ChangeDarkLightModeAsync(DarkLightMode mode, bool systemMode)
     {
-        CurrentDarkLightMode = mode;
-        ObserveSystemDarkModeChange = CurrentDarkLightMode == DarkLightMode.System;
-        UpdateDarkModeState(systemMode);
-        await _localStorage.SetLocalStorage(DARK_LIGHT_THEME, CurrentDarkLightMode.JsonSerialize());
+        _modeChanged = true;
+        _systemDarkMode = systemMode;
+        var local = ApplyModeAsync(mode);
         OnStateHasChanged();
+        await Task.WhenAll(local, SaveThemeSettingAsync(DARK_LIGHT_THEME, mode.JsonSerialize()));
     }
 
     public string DarkLightModeButtonIcon(DarkLightMode mode) => mode switch
@@ -127,33 +198,25 @@ public class LayoutService
     private async Task ApplyPaletteSchemeAsync()
     {
         var palette = await _localStorage.GetLocalStorage(PALETTE_SCHEME) ?? string.Empty;
-        if (_paletteSchemes.TryGetValue(palette, out var action))
-        {
-            CurrentPaletteScheme = palette;
-            action(Theme);
-            await _localStorage.ChangeFavicon($"favicon_{CurrentPaletteScheme.Replace("#", "")}.svg");
-        }
-        else
-        {
-            CurrentPaletteScheme = _paletteSchemes.First().Key;
-            _paletteSchemes[CurrentPaletteScheme](Theme);
-            await _localStorage.SetLocalStorage(PALETTE_SCHEME, CurrentPaletteScheme);
-            await _localStorage.ChangeFavicon($"favicon_{CurrentPaletteScheme.Replace("#", "")}.svg");
-        }
+        await ApplyPaletteAsync(_paletteSchemes.ContainsKey(palette) ? palette : _paletteSchemes.First().Key);
     }
 
     public string[] GetPaletteSchemeNames() => [.. _paletteSchemes.Keys];
 
-    public async Task SetPaletteScheme(string schemeName)
+    private Task ApplyPaletteAsync(string schemeName)
     {
-        if (_paletteSchemes.TryGetValue(schemeName, out var palette))
-        {
-            palette(Theme);
-            CurrentPaletteScheme = schemeName;
-            await _localStorage.SetLocalStorage(PALETTE_SCHEME, CurrentPaletteScheme);
-            await _localStorage.ChangeFavicon($"favicon_{CurrentPaletteScheme.Replace("#", "")}.svg");
-            OpenPaletteScheme = false;
-        }
+        _paletteSchemes[schemeName](Theme);
+        CurrentPaletteScheme = schemeName;
+        return Task.WhenAll(_localStorage.SetLocalStorage(PALETTE_SCHEME, schemeName),
+            _localStorage.ChangeFavicon($"favicon_{schemeName.Replace("#", "")}.svg"));
+    }
+
+    public Task SetPaletteScheme(string schemeName)
+    {
+        if (!_paletteSchemes.ContainsKey(schemeName)) return Task.CompletedTask;
+        _paletteChanged = true;
+        OpenPaletteScheme = false;
+        return Task.WhenAll(ApplyPaletteAsync(schemeName), SaveThemeSettingAsync(PALETTE_SCHEME, schemeName));
     }
 
     /// <summary>

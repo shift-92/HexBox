@@ -1,5 +1,6 @@
 using Common.Models.Role;
 using Common.Models.Team;
+using Common.Models.History;
 
 namespace Front.Services;
 
@@ -16,6 +17,13 @@ internal static class RoleAccessPolicy
             !data.Meta.MetaData.TryGetValue(RoleAccess.OBJECT_TYPE, out var meta)) return false;
         bool Field(string name) => user.IsAccess(meta.Fields.FirstOrDefault(field => field.Name == name), EnumLevelAccess.Read);
         return Field(nameof(RoleAccess.RoleId)) && Field(nameof(RoleAccess.Access)) && Field(nameof(RoleAccess.Level));
+    }
+
+    internal static bool CanReadHistory(MetaDataService meta, CurrentUserService user, AccessHistorySection section)
+    {
+        if (!meta.MetaData.TryGetValue(section.Type, out var model) || !user.IsAccess(model, EnumLevelAccess.History)) return false;
+        return section.Fields.All(name => model.Fields.FirstOrDefault(field => field.Name == name) is { } field &&
+            user.IsAccess(field, EnumLevelAccess.Read) && user.IsAccess(field, EnumLevelAccess.History));
     }
 
     internal static bool CanChange(WebDataService data, CurrentUserService user, Guid roleId, EnumLevelAccess operation)

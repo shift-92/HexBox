@@ -66,7 +66,7 @@ try
     builder.Services.AddHttpLoggingInterceptor<CmdbHttpLoggingInterceptor>();
     builder.Services.AddSingleton<DefaultService>();
     builder.Services.AddSingleton<TokenService>();
-    //builder.Services.AddSingleton<KafkaProducerService>();
+    builder.Services.AddSingleton<KafkaProducerService>();
     builder.Services.AddSingleton<ConnectionHub>();
     builder.Services.AddHostedService(services => services.GetRequiredService<ConnectionHub>());
     builder.Services.AddSingleton<PassportSchemaFiles>();

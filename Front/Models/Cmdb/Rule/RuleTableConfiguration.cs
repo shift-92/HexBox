@@ -48,6 +48,7 @@ internal static class RuleTableConfiguration
             Ports(columns.Add(x => x.PortType).Width(135), columns.Add(x => x.StartPort).Width(140), columns.Add(x => x.EndPort).Width(140));
             columns.Add(x => x.Description).Title("Описание").Width(400).Editable(inCatalog: true);
             columns.Add(x => x.AccessPermission).Title("Срок доступа").Width(140).Editable(inCatalog: true);
+            Front.Components.Shared.RuleTicketHistoryLoader.Configure(columns, RuleServerNet.OBJECT_TYPE);
         }, catalogDefault: true, catalogCreate: true, catalogBulkEdit: true, editCatalogFieldSettings: true, catalogMinWidth: 32,
             catalogDelete: new(nameof(RuleServerNet.Id), nameof(RuleServerNet.SourceId), nameof(RuleServerNet.ObjectSourceId), nameof(RuleServerNet.TargetId), nameof(RuleServerNet.ObjectTargetId))
             { ConfirmationMessage = "Перед удалением записи снимите сетевое правило на оборудовании." });
@@ -67,6 +68,7 @@ internal static class RuleTableConfiguration
             if (columns.Data?.Context.Mode == TableMode.Ticket)
                 source.Predict<object>((_, candidate) => CanChooseEndpoint(columns.Data, candidate, RuleExternalNet.OBJECT_TYPE));
             columns.Add(x => x.Port).Title("Порт источника").Width(170).Editable(inCatalog: true);
+            Front.Components.Shared.RuleTicketHistoryLoader.Configure(columns, RuleExternalNet.OBJECT_TYPE);
         }, catalogDefault: true, catalogCreate: true, catalogBulkEdit: true, editCatalogFieldSettings: true, catalogMinWidth: 32,
             catalogDelete: new(nameof(RuleExternalNet.Name), nameof(RuleExternalNet.IpId))
             { ConfirmationMessage = "Перед удалением записи снимите правило на оборудовании и отдельно удалите адреса получателя из CMDB." });
@@ -116,6 +118,7 @@ internal static class RuleTableConfiguration
             Ports(columns.Add(x => x.PortType), columns.Add(x => x.StartPort), columns.Add(x => x.EndPort));
             columns.Add(x => x.Description).Title("Описание").Editable(inCatalog: true);
             columns.Add(x => x.AccessPermission).Title("Срок доступа").Editable(inCatalog: true);
+            Front.Components.Shared.RuleTicketHistoryLoader.Configure(columns, RuleUserNetAccess.OBJECT_TYPE);
         }, catalogDefault: true, catalogCreate: true, catalogBulkEdit: true, editCatalogFieldSettings: true, catalogMinWidth: 32,
             catalogDelete: new(nameof(RuleUserNetAccess.Id), nameof(RuleUserNetAccess.UserNetId), nameof(RuleUserNetAccess.IpId))
             { ConfirmationMessage = "Перед удалением записи снимите пользовательский доступ на оборудовании." });

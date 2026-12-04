@@ -1,0 +1,29 @@
+.history-event summary {
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.history-heading {
+    margin-inline-end: 0.75rem;
+}
+
+.history-fields {
+    width: 100%;
+    margin-block: 0.5rem;
+    text-align: start;
+    border-collapse: collapse;
+}
+
+.history-fields th,
+.history-fields td {
+    padding: 0.35rem 0.75rem;
+    border-bottom: 1px solid var(--mud-palette-table-lines);
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.history-value {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

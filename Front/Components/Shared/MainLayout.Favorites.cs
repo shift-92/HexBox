@@ -47,6 +47,14 @@ public partial class MainLayout
             _typeMenu = _menu.Menu.FirstOrDefault(item => item.Childs.Any(_menu.IsActive))?.Name ?? string.Empty;
     }
 
+    private async Task InitializeFavoritesAsync()
+    {
+        _events.LayoutInvalidated += FavoritesInvalidated;
+        _fragmentReceiver = DotNetObjectReference.Create(this);
+        _fragmentListener = await _js.InvokeAsync<IJSObjectReference>("watchFavoriteFragment", _fragmentReceiver);
+        await LoadFavorites();
+    }
+
     private void FavoritesInvalidated(TableLayoutKey? key)
     {
         if (key is null || key.Value == new TableLayoutKey(FavoritePage.SettingType, _currentUser.UserId))

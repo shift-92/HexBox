@@ -15,7 +15,7 @@
     }
     <div class="ut4-form-body">
         <div class="ut4-fields">
-            @foreach(var field in Session.Draft.Fields)
+            @foreach(var field in Session.Draft.Fields.Where(field => field.Column.Id != Session.HiddenColumn))
             {
                 <div class="ut4-field @(Session.Draft.IsMissingForStage(field, Data) ? "ut-required-missing" : null)" @key="field.Column.Id">
                     <label>
@@ -31,6 +31,7 @@
                     </div>
                 </div>
             }
+            @AdditionalFields
         </div>
         @foreach(var collection in Session.Draft.Collections)
         {
@@ -60,6 +61,7 @@
     [Parameter] public string Title {get;set;}="Редактирование";
     [Parameter] public bool ShowActions { get; set; } = true;
     [Parameter] public bool ShowDifferences { get; set; }
+    [Parameter] public RenderFragment? AdditionalFields { get; set; }
     [Parameter] public TimeSpan Timeout {get;set;}=TimeSpan.FromSeconds(30);
     [Parameter] public EventCallback<DispatchResult> Saved {get;set;}
     [Parameter] public EventCallback Cancelled {get;set;}

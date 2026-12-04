@@ -8,14 +8,15 @@ internal static class DirectoryUserLabels
     {
         public string Name => user.ReadableName(_ => true);
 
-        public string ReadableName(Func<string, bool> read)
-        {
-            var name = string.Join(" ", new[]
-            {
+        public string ReadableFullName(Func<string, bool> read) =>
+            DirectoryUser.FormatFullName(
                 read(nameof(user.LastName)) ? user.LastName : null,
                 read(nameof(user.FirstName)) ? user.FirstName : null,
-                read(nameof(user.MiddleName)) ? user.MiddleName : null
-            }.Where(part => !string.IsNullOrWhiteSpace(part)));
+                read(nameof(user.MiddleName)) ? user.MiddleName : null);
+
+        public string ReadableName(Func<string, bool> read)
+        {
+            var name = user.ReadableFullName(read);
             return name.Length > 0 || !read(nameof(user.Login)) ? name : user.Login;
         }
 

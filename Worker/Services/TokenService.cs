@@ -22,20 +22,12 @@ public class TokenService(IHttpClientFactory httpClientFactory, IConfiguration c
 
     private async Task<Result> GetKeyCloakResult()
     {
-        var secret = configuration["Token:ClientSecret"];
-        if (string.IsNullOrWhiteSpace(secret))
-        {
-            var encrypted = configuration["Cmdb:Token"];
-            if (string.IsNullOrWhiteSpace(encrypted))
-                throw new InvalidOperationException("Для Worker требуется Token:ClientSecret или Cmdb:Token.");
-            secret = EncryptionService.Decrypt(encrypted, "access", "cmdb");
-        }
         using var httpClient = httpClientFactory.CreateClient("cmdb");
         using var form = new FormUrlEncodedContent(new Dictionary<string, string?>
         {
             ["grant_type"] = "client_credentials",
             ["client_id"] = configuration["Token:ClientId"],
-            ["client_secret"] = secret
+            ["client_secret"] = EncryptionService.Decrypt(configuration["Cmdb:Token"] ?? throw new Exception("Не найден Token."), "access", "cmdb")
         });
         using var response = await httpClient.PostAsync($"{configuration["Token:Issuer"]}/protocol/openid-connect/token", form);
         response.EnsureSuccessStatusCode();

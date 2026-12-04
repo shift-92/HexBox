@@ -34,7 +34,7 @@
     {
         if (MudDialog == null) return;
         _fullSize = !_fullSize;
-        Height = _fullSize ? "calc(100vh - var(--mud-appbar-height) - 64px - 64px - 12px)" : HEIGHT;
+        Height = _fullSize ? "calc(100vh - 140px)" : HEIGHT;
         HeightChanged.InvokeAsync(Height);
         var updatedOptions = MudDialog.Options with { FullScreen = _fullSize };
         MudDialog?.SetOptionsAsync(updatedOptions);

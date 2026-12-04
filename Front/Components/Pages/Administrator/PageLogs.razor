@@ -10,7 +10,7 @@
 @if (RendererInfo.IsInteractive && _currentUser.IsAdmin())
 {
     <NavMenuBreadcrumb Name="Логирование" />
-    <MudTabs ActivePanelIndex="ActiveTab" ActivePanelIndexChanged="ChangeTab" KeepPanelsAlive="true">
+    <MudTabs Class="cmdb-fill-tabs" ActivePanelIndex="ActiveTab" ActivePanelIndexChanged="ChangeTab" KeepPanelsAlive="true">
         <MudTabPanel Text="Журнал API">
             <ApiLogTable @ref="_journal" />
         </MudTabPanel>

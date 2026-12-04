@@ -1,0 +1,65 @@
+.import-page {
+    display: grid;
+    gap: 16px;
+    max-width: 1080px;
+    margin: 8px auto;
+}
+
+.import-panel {
+    min-width: 0;
+    border: 1px solid var(--mud-palette-divider);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+}
+
+.import-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 20px;
+    padding: 14px 20px;
+    overflow-wrap: anywhere;
+}
+
+.import-row h2 {
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+
+.import-row p, .import-empty {
+    color: var(--mud-palette-text-secondary);
+    font-size: .875rem;
+}
+
+.import-catalog, .import-empty {
+    border-top: 1px solid var(--mud-palette-divider);
+}
+
+.import-catalog {
+    padding-block: 9px;
+}
+
+.import-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.import-search {
+    width: min(100%, 22rem);
+}
+
+.import-filter {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--mud-palette-surface);
+    border-radius: inherit;
+}
+
+.import-empty {
+    padding: 24px 20px;
+    text-align: center;
+}

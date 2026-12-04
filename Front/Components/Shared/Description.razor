@@ -10,5 +10,5 @@
 @code {
     [Parameter] public string? Value { get; set; }
     private string[] _values = [];
-    protected override void OnInitialized() => _values = Value?.Split(" / ") ?? [];
+    protected override void OnParametersSet() => _values = Value?.Split(" / ") ?? [];
 }

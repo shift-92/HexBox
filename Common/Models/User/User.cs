@@ -9,7 +9,7 @@ public class User : IModel, ISequence
     public const string OBJECT_TYPE = USER;
 
     public const string OBJECT_NAME = USER_NAME;
-    public const string TITLE = "Пользователи";
+    public const string CATALOG_TITLE = "Пользователи";
 
     private const string OBJECT_ACCESS = USER_ACCESS;
 
@@ -20,12 +20,12 @@ public class User : IModel, ISequence
     public Guid Id { get; set; }
 
     [Display(Name = "Дата изменения")]
-    [Access(OBJECT_ACCESS + "2" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write)]
+    [Access(OBJECT_ACCESS + "2" + DOT, EnumLevelAccess.Read)]
     [Select(nameof(WhenChanged))]
     public DateTime WhenChanged { get; set; } = new DateTime(1990, 1, 1);
 
     [Display(Name = "Логин")]
-    [Access(OBJECT_ACCESS + "3" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Access(OBJECT_ACCESS + "3" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [StringLength(50, ErrorMessage = Errors.STRING_LENGTH_FIELD)]
     [NotEmpty]
     [Select(nameof(Login))]
@@ -97,18 +97,18 @@ public class User : IModel, ISequence
     public byte[] Photo { get; set; } = [];
 
     [Display(Name = "Расположение")]
-    [Access(OBJECT_ACCESS + "15" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Access(OBJECT_ACCESS + "15" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [StringLength(250, ErrorMessage = Errors.STRING_LENGTH_FIELD)]
     [Select(nameof(DistinguishedName))]
     public string DistinguishedName { get; set; } = string.Empty;
 
     [Display(Name = "Отключен")]
-    [Access(OBJECT_ACCESS + "16" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Access(OBJECT_ACCESS + "16" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [Select(nameof(Disable))]
     public bool Disable { get; set; } = true;
 
     [Display(Name = "Удален")]
-    [Access(OBJECT_ACCESS + "17" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Access(OBJECT_ACCESS + "17" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [Select(nameof(Deleted))]
     public bool Deleted { get; set; }
 
@@ -124,6 +124,9 @@ public class User : IModel, ISequence
     public virtual ICollection<UserSetting> Settings { get; set; } = [];
 
     [HistoryIgnore]
+    [PredictField(nameof(TeamOwner.UserId))]
+    public virtual ICollection<TeamOwner> TeamOwners { get; set; } = [];
+
     [PredictField(nameof(TeamUser.UserId))]
     public virtual ICollection<TeamUser> TeamUsers { get; set; } = [];
 
@@ -162,9 +165,14 @@ public class User : IModel, ISequence
     public virtual ICollection<FeedBack> FeedBacks { get; set; } = [];
 
     public string GetObjectType() => OBJECT_TYPE;
-    public string GetTitle() => TITLE;
+    public string GetTitle() => CATALOG_TITLE;
 
     public string GetObjectName() => OBJECT_NAME;
-    public override string ToString() => Id.ToString();
-    public string ToDescription() => ToString();
+    public override string ToString() => string.IsNullOrWhiteSpace(Login) ? Id.ToString() : Login;
+    public static string FormatFullName(string? lastName, string? firstName, string? middleName) =>
+        string.Join(" ", new[] { lastName, firstName, middleName }.Where(part => !string.IsNullOrWhiteSpace(part)));
+
+    public string GetFullName() => FormatFullName(LastName, FirstName, MiddleName);
+
+    public string ToDescription() => ModelDescription.Join(GetFullName(), Login, Mail);
 }

@@ -68,10 +68,10 @@ public sealed class WorkspaceController(TableModelRegistry registry,DraftFactory
     });
     public void OpenProperties(TableKey entity, string title) =>
         Push(new() { Kind = WorkspaceWindowKind.Properties, Title = title, Entity = entity });
-    public void OpenForm(Type type,ChangeKind kind,object? source=null,IReadOnlyDictionary<string,object?>? fixedValues=null, ITableDataSource? formData=null)
+    public void OpenForm(Type type,ChangeKind kind,object? source=null,IReadOnlyDictionary<string,object?>? fixedValues=null, ITableDataSource? formData=null, string? hiddenColumn=null)
     {
         var model=registry.Get(type);
-        var session=factory.Create(type,formData ?? data,kind,source,fixedValues);
+        var session=factory.Create(type,formData ?? data,kind,source,fixedValues) with { HiddenColumn = hiddenColumn };
         var title=(kind switch {ChangeKind.Add=>"Добавление",ChangeKind.Copy=>"Копирование",_=>"Редактирование"})+": "+model.Title;
         Push(new(){Kind=WorkspaceWindowKind.Form,Title=title,Form=session,FormData=formData});
     }

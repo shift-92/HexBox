@@ -23,6 +23,7 @@
     [Parameter] public EventCallback<ReferenceOption?> ValueChanged {get;set;}
     [Parameter,EditorRequired] public Func<IEnumerable<ReferenceOption>> Items {get;set;}=default!;
     [Parameter] public bool Disabled {get;set;}
+    [Parameter] public bool InitiallyOpen {get;set;}
     [Parameter] public bool Clearable {get;set;}
     private bool ShowClearButton => Clearable && !Disabled;
     [Parameter] public string Title {get;set;}="";
@@ -39,6 +40,11 @@
     private CancellationTokenSource? _search;
     private ElementReference _root;
     private IJSObjectReference? _module,_tooltipController;
+    protected override void OnInitialized()
+    {
+        if (InitiallyOpen) Open();
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if(!firstRender) return;
@@ -71,7 +77,7 @@
             .OrderBy(x=>x.Label,StringComparer.Create(culture,true)).Take(50).ToArray();
         _active=-1;
     }
-    private void Open() { if(Disabled) return; _query=""; _open=true; Search(); }
+    private void Open() { if(Disabled || _open) return; _query=""; _open=true; Search(); }
     private void Close() { _search?.Cancel(); _open=false; _query=""; _text=Value?.Label ?? ""; }
     private Task BlurAsync() { Close(); return Blurred.InvokeAsync(); }
     private async Task InputAsync(ChangeEventArgs e)

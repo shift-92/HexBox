@@ -180,12 +180,56 @@ try
                     itemLabel: link => columns.Data is { } data && data.CanReadField(typeof(DirectoryGroup), nameof(DirectoryGroup.Name)) &&
                         link.Group is { } group && data.CanReadCollectionItem(group)
                         ? group.Name : link.GroupId.ToString(), catalogFilterKey: link => link.GroupId).CatalogLayout(33, 160);
+            if (columns.IsCatalog)
+            {
+                string ChildName(ItSystemDependency link) => link.Child is { } child && columns.Data?.CanReadCollectionItem(child) == true
+                    ? child.Name : link.ChildId.ToString();
+                columns.AddCollection(x => x.ServerDependencies, ItSystemDependency.TITLE, itemLabel: ChildName,
+                    format: links => string.Join(", ", links.Select(ChildName)),
+                    canRead: [CollectionField(typeof(ItSystemDependency), nameof(ItSystemDependency.ChildId)), CollectionField(typeof(ItSystemModel), nameof(ItSystemModel.Name))],
+                    catalogFilterKey: link => link.ChildId).CatalogLayout(34, 210);
+            }
             columns.AddCollection(x => x.Teams, ItSystemTeam.TITLE,
                 format: teams => string.Join(", ", teams.Select(link => link.Team?.Name)),
                 canRead: [CollectionField(typeof(ItSystemTeam), nameof(ItSystemTeam.TeamId)), CollectionField(typeof(TeamModel), nameof(TeamModel.Name))], catalogFilterKey: link => link.TeamId).CatalogLayout(8, 100);
             columns.AddCollection(x => x.Vms, VmModel.TITLE, itemLabel: vm =>
                 columns.Data?.CanReadField(typeof(VmModel), nameof(VmModel.Name)) == true ? vm.Name : vm.Id.ToString()).CatalogLayout(9, 120);
         }, catalogDefault: true, catalogCreate: true, catalogDelete: new(nameof(ItSystemModel.Name)), editCatalogFieldSettings: true, catalogMinWidth: 32);
+        registry.Add<ItSystemDependency>(ItSystemDependency.OBJECT_TYPE, ItSystemDependency.TITLE, (services, columns) =>
+        {
+            columns.Add(x => x.ParentId).Title("Родительская ИТ-система").Width(300)
+                .Editable(false, onCatalogCreate: true).CatalogLabel(nameof(ItSystemModel.Name));
+            var child = columns.Add(x => x.ChildId).Title("Дочерняя ИТ-система").Width(300)
+                .Editable(false, onCatalogCreate: true).CatalogLabel(nameof(ItSystemModel.Name));
+            if (columns.Data is { IsCatalogCreation: true } data &&
+                data.CanReadField(typeof(ItSystemDependency), nameof(ItSystemDependency.ParentId)) &&
+                data.CanReadField(typeof(ItSystemDependency), nameof(ItSystemDependency.ChildId)))
+            {
+                var links = services.GetRequiredService<WebDataService>().GetList<ItSystemDependency>(services.GetRequiredService<CurrentUserService>());
+                var parents = links.ToLookup(link => link.ChildId, link => link.ParentId);
+                var children = links.ToLookup(link => link.ParentId, link => link.ChildId);
+                Guid? previousParent = null;
+                HashSet<Guid> excluded = [];
+                child.Predict<ItSystemModel>((draft, candidate) =>
+                {
+                    if (draft.GetValue(nameof(ItSystemDependency.ParentId)) is not Guid parentId) return false;
+                    if (parentId != previousParent)
+                    {
+                        excluded.Clear();
+                        var pending = new Stack<Guid>();
+                        pending.Push(parentId);
+                        while (pending.TryPop(out var id))
+                            if (excluded.Add(id))
+                                foreach (var parent in parents[id]) pending.Push(parent);
+                        excluded.UnionWith(children[parentId]);
+                        previousParent = parentId;
+                    }
+                    return !excluded.Contains(candidate.Id);
+                });
+            }
+        }, catalogCreate: true, catalogDelete: new(nameof(ItSystemDependency.ChildId), nameof(ItSystemDependency.ParentId), nameof(ItSystemDependency.ChildId)),
+            editCatalogFieldSettings: true, catalogDefault: true);
+
         void AddAssignment<T, TTarget>(System.Linq.Expressions.Expression<Func<T, Guid>> system,
             System.Linq.Expressions.Expression<Func<T, Guid>> target, string title, int systemWidth,
             Func<TTarget, Func<string, bool>, string?> label)
@@ -214,7 +258,7 @@ try
             }, catalogDefault: true, catalogCreate: true, catalogDelete: new(targetField, systemField, targetField), editCatalogFieldSettings: true, catalogMinWidth: 32);
             registry.Add<PassportAssignment<T>>(model.GetObjectType(), model.GetObjectName(), (_, columns) =>
             {
-                var name = columns.Add(x => x.Name).Title(title).Width(320);
+                var name = columns.Add(x => x.Name).Title(title).Width(320).Tooltip(row => row.ToDescription().DescriptionToRender());
                 if (typeof(TTarget) == typeof(DirectoryUser))
                     name.Definition.CellTemplate = cell => ((PassportAssignment<T>)cell.Row).UserId is Guid id
                         ? Front.Components.Shared.UserView.ForId(id) : builder => builder.AddContent(0, cell.Value);
@@ -234,8 +278,7 @@ try
         registry.Add<VmModel>(VmModel.OBJECT_TYPE, VmModel.OBJECT_NAME, (services, columns) =>
         {
             columns.Add(x => x.Name).Title("Наименование").Editable(inCatalog: true);
-            columns.Add(x => x.On).Title("Вкл / выкл").Editable(inCatalog: true).CatalogDisplay(vm => vm.On ? "да" : "нет")
-                .SearchText(vm => vm.On.ToString());
+            columns.Add(x => x.On).Title("Вкл / выкл").Editable(inCatalog: true);
             columns.Add(x => x.UsageId).Title("Тип эксплуатации").Editable(inCatalog: true).CatalogLabel(nameof(Usage.Name));
             var physical = EnumVmType.Physical.ToGuid();
             var virtualType = EnumVmType.Virtual.ToGuid();
@@ -429,11 +472,12 @@ try
         }, catalogDefault: true, catalogCreate: true, catalogDelete: new(nameof(Vrf.Name)), editCatalogFieldSettings: true, catalogMinWidth: 32);
         RuleTableConfiguration.Register(registry);
 
-        static void AddKeyColumn<T>(Columns<T> columns, IReadOnlyDictionary<Guid, string> keyNames) where T : class, IModel
+        static TableColumn AddKeyColumn<T>(Columns<T> columns, IReadOnlyDictionary<Guid, string> keyNames) where T : class, IModel
         {
             var column = columns.Add(x => x.Id).Title("Ключ").Width(100).Editable(false);
             column.Display(row => TableOptions.FormatKey(row.Id, keyNames));
             column.Definition.KeyNames = keyNames;
+            return column.Definition;
         }
 
         void AddHandbook<T>(System.Linq.Expressions.Expression<Func<T, string>> name,
@@ -479,12 +523,9 @@ try
                 .Title("Площадка").Width(90).Tooltip(cluster =>
                 {
                     if (data is null || siteAccess?.Read(cluster) is not { } site) return _ => { };
-                    string?[] details = [
-                        site.Type is { } type && data.CanReadCollectionItem(type) && data.CanReadField(typeof(Site), nameof(Site.TypeId)) &&
-                            data.CanReadField(typeof(SiteType), nameof(SiteType.Name)) ? type.Name : null,
-                        site.Name, data.CanReadField(typeof(Site), nameof(Site.Address)) ? site.Address : null,
-                        data.CanReadField(typeof(Site), nameof(Site.Description)) ? site.Description : null];
-                    return string.Join(" / ", details.Where(value => !string.IsNullOrWhiteSpace(value))).DescriptionToRender();
+                    return Common.Models.ModelDescription.Join(site.Name,
+                        data.CanReadField(typeof(Site), nameof(Site.Description)) ? site.Description : null,
+                        data.CanReadField(typeof(Site), nameof(Site.Address)) ? site.Address : null).DescriptionToRender();
                 }).Definition.ReadAccessNote = HardwareSiteAccess.AccessNote;
             columns.AddCollection(x => x.Servers, HardwareServer.TITLE, itemLabel: server =>
                 HardwareLabel(data, server, server.Hardware)).Width(110);
@@ -557,7 +598,15 @@ try
         var hardwareKeyNames = Enum.GetValues<EnumHardwareType>().ToDictionary(type => type.ToGuid(), type => type.ToString());
         registry.Add<HardwareType>(HardwareType.OBJECT_TYPE, HardwareType.OBJECT_NAME, (_, columns) =>
         {
-            AddKeyColumn(columns, hardwareKeyNames);
+            var key = AddKeyColumn(columns, hardwareKeyNames);
+            if (columns.IsCatalog && columns.Data is { } data)
+            {
+                key.CellHref = cell =>
+                {
+                    var target = HardwareTableConfiguration.CatalogForModelType(cell.Entity.Id);
+                    return data.CanReadReferenceType(target) ? $"/types/{registry.Get(target).ObjectType.ToLowerInvariant()}" : null;
+                };
+            }
             columns.Add(x => x.Name).Title("Тип оборудования").Width(180).Editable(false, inCatalog: true);
             columns.Add(x => x.Description).Title("Описание").Width(400).Editable(false, inCatalog: true);
             columns.AddCollection(x => x.Models, HardwareModel.TITLE, itemLabel: model =>
@@ -738,8 +787,10 @@ try
             var data = columns.Data;
             columns.Add(x => x.Name).Editable(false, inCatalog: true).Title("Наименование").Width(170);
             columns.Add(x => x.Description).Editable(false, inCatalog: true).Title("Описание").Width(300);
-            columns.Add(x => x.GroupId).Editable(false, inCatalog: true).Title("Группа").Width(170).CatalogLabel(nameof(TeamGroup.Name));
+            columns.Add(x => x.GroupId).Editable(false, inCatalog: true).Title("Группа").Width(170).CatalogLabel(nameof(TeamGroup.Name))
+                .Disabled(draft => draft.Kind == ChangeKind.Edit && data is CatalogTableData<TeamModel> catalog && !catalog.CanEditGroup(draft.Root.Id));
             AddMembers(columns, x => x.TeamUsers, 120);
+            AddMembers(columns, x => x.Owners, 170);
             columns.AddCollection(x => x.ItSystems, ItSystemModel.TITLE,
                 itemLabel: link => data?.CanReadField(typeof(ItSystemModel), nameof(ItSystemModel.Name)) == true ? link.ItSystem.Name : link.ItSystemId.ToString(),
                 catalogTarget: link => link.ItSystem).Width(120);
@@ -755,6 +806,11 @@ try
                 .Predict<TeamModel>((_, team) => !team.GroupId.HasValue);
             columns.Add(x => x.UserId).Editable(false, inCatalog: true).Title("Пользователь").Width(300).CatalogLabel<DirectoryUser>((user, canRead) => user.ReadableName(canRead));
         }, deletion: new(nameof(TeamUser.UserId), nameof(TeamUser.TeamId), nameof(TeamUser.UserId)));
+        AddCatalogHandbook<TeamOwner>(columns =>
+        {
+            columns.Add(x => x.TeamId).Editable(false, onCatalogCreate: true).Title("Команда").Width(170).CatalogLabel(nameof(TeamModel.Name));
+            columns.Add(x => x.UserId).Editable(false, onCatalogCreate: true).Title("Пользователь").Width(300).CatalogLabel<DirectoryUser>((user, canRead) => user.ReadableName(canRead));
+        }, deletion: new(nameof(TeamOwner.UserId), nameof(TeamOwner.TeamId), nameof(TeamOwner.UserId)));
         AddCatalogHandbook<TeamGroup>(columns =>
         {
             columns.Add(x => x.Name).Editable(false, inCatalog: true).Title("Имя").Width(170);

@@ -60,6 +60,12 @@ public class TypeMenu
                 Name = "Текущие пользователи",
                 Href = "/administrator/currentusers"
             });
+            item.Childs.Add(new TypeMenuItem
+            {
+                Icon = Icons.Material.Filled.ImportExport,
+                Name = "Импорт и экспорт",
+                Href = "/administrator/import"
+            });
             items.Add(item);
         }
 
@@ -71,6 +77,8 @@ public class TypeMenu
                 Name = "Роли",
             };
             AddCatalogItem(item, RoleModel.OBJECT_TYPE, RoleModel.TITLE);
+            if (Common.Models.History.AccessHistorySection.All.Any(section => RoleAccessPolicy.CanReadHistory(meta, currentUser, section)))
+                item.Childs.Add(new TypeMenuItem { Name = "История доступов", Icon = Icons.Material.Filled.History, Href = "/roles/history" });
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -106,15 +114,11 @@ public class TypeMenu
                 Name = "Серверы",
             };
             AddCatalogItem(item, VmModel.OBJECT_TYPE, VmModel.TITLE);
-            AddCatalogItem(item, VmSoftware.OBJECT_TYPE, VmSoftware.TITLE);
-            AddCatalogItem(item, VmAdmin.OBJECT_TYPE, VmAdmin.TITLE);
-            AddCatalogItem(item, VmAlias.OBJECT_TYPE, VmAlias.TITLE);
             AddCatalogItem(item, RuleServerNet.OBJECT_TYPE, RuleServerNet.TITLE);
             AddCatalogItem(item, RuleUserNet.OBJECT_TYPE, RuleUserNet.TITLE);
             AddCatalogItem(item, RuleUserNetAccess.OBJECT_TYPE, RuleUserNetAccess.TITLE);
             AddCatalogItem(item, RuleExternalNet.OBJECT_TYPE, RuleExternalNet.TITLE);
             AddCatalogItem(item, Cluster.OBJECT_TYPE, Cluster.TITLE);
-            AddCatalogItem(item, VmDnsName.OBJECT_TYPE, VmDnsName.TITLE);
             if (item.Childs.Count > 0) items.Add(item);
         }
 
@@ -223,7 +227,7 @@ public class TypeMenu
             item.Childs.Add(new TypeMenuItem
             {
                 Icon = Icons.Material.Filled.Description,
-                Name = "Работа с HexBox",
+                Name = "Работа с приложением",
                 Href = "/documents/guide"
             });
             item.Childs.Add(new TypeMenuItem
@@ -240,6 +244,12 @@ public class TypeMenu
             });
             item.Childs.Add(new TypeMenuItem
             {
+                Icon = Icons.Material.Filled.AdminPanelSettings,
+                Name = "Выдача и отзыв доступов",
+                Href = "/documents/access-admin"
+            });
+            item.Childs.Add(new TypeMenuItem
+            {
                 Icon = Icons.Material.Filled.Key,
                 Name = "[API] Auth",
                 Href = $"/documents/Auth".ToLower()
@@ -249,12 +259,6 @@ public class TypeMenu
                 Icon = Icons.Material.Filled.ReadMore,
                 Name = "[API] Get",
                 Href = $"/documents/Get".ToLower()
-            });
-            item.Childs.Add(new TypeMenuItem
-            {
-                Icon = Icons.Material.Filled.Hub,
-                Name = "[API] GraphQL",
-                Href = $"/documents/GraphQL".ToLower()
             });
             item.Childs.Add(new TypeMenuItem
             {
@@ -276,7 +280,7 @@ public class TypeMenu
 
         void AddCatalogItem(TypeMenuItem item, string type, string name)
         {
-            if (currentUser.IsAccess(meta.MetaData[type], EnumLevelAccess.Read) || meta.MetaData[type].Fields.Any(x => currentUser.IsAccess(x, EnumLevelAccess.Read)))
+            if (type == TeamModel.OBJECT_TYPE && currentUser.OwnedTeams().Any() || currentUser.IsAccess(meta.MetaData[type], EnumLevelAccess.Read) || meta.MetaData[type].Fields.Any(x => currentUser.IsAccess(x, EnumLevelAccess.Read)))
                 item.Childs.Add(new TypeMenuItem
                 {
                     ObjectType = type,

@@ -16,7 +16,6 @@ using Front.Services;
 using Front.Services.Ticket;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
 using MudBlazor;
 using Front.UniversalTables.Configuration;
 using Front.UniversalTables.Models;
@@ -26,7 +25,7 @@ namespace Front.Components.Pages.Cmdb;
 
 [Authorize]
 [Route("types/ItSystem/{ItSystemId:guid}")]
-public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
+public partial class PagePassportItSystem : ComponentBase, IDisposable
 {
     [Inject] WebDataService WebData { get; set; } = default!;
 
@@ -38,8 +37,6 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
 
     [Inject] ISnackbar Snack { get; set; } = default!;
 
-    [Inject] IJSRuntime Js { get; set; } = default!;
-
     [Inject] CurrentUserService CurrentUser { get; set; } = default!;
 
     [Inject] UserService UserService { get; set; } = default!;
@@ -49,6 +46,8 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
     [Inject] TicketEditor Editor { get; set; } = default!;
 
     [Inject] TableModelRegistry Registry { get; set; } = default!;
+
+    [Inject] IServiceProvider Services { get; set; } = default!;
 
     [Inject] DraftFactory Drafts { get; set; } = default!;
 
@@ -62,12 +61,16 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
     [Parameter][SupplyParameterFromQuery(Name = "ticket")] public Guid? TicketId { get; set; }
 
     [Parameter][SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    [SupplyParameterFromQuery(Name = "at")] public string? SnapshotAt { get; set; }
+    [SupplyParameterFromQuery(Name = "historyFrom")] public string? HistoryFrom { get; set; }
+    [SupplyParameterFromQuery(Name = "historyThrough")] public string? HistoryThrough { get; set; }
+    [SupplyParameterFromQuery(Name = "historyType")] public string? HistoryType { get; set; }
 
     [SupplyParameterFromQuery(Name = "list")] public string? ListQuery { get; set; }
     private string SystemListUrl => string.IsNullOrEmpty(ListQuery) ? "/types/ItSystem" : "/types/ItSystem?" + ListQuery;
 
     // Паспорт, серверы, сетевые взаимодействия, внешние взаимодействия, доступ, кластеры, журнал.
-    private static readonly int[] InnerTabCounts = [7, 6, 0, 2, 2, 4, 2];
+    private static readonly int[] InnerTabCounts = [2, 6, 0, 2, 2, 4, 2, 0];
     private readonly int[] _innerTabs = new int[InnerTabCounts.Length];
     private int _activeTab;
 
@@ -92,10 +95,6 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
 
     private string? _jiraUrl;
 
-    private ElementReference _buttonsContainer;
-
-    private IJSObjectReference? _module;
-
     private TicketSession? _ticket;
 
     private WorkspaceController? _workspace;
@@ -108,13 +107,11 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
 
     private WebDataService.TicketEventHandler? _ticketEvent;
 
-    private readonly string _tableHeight = "calc(100vh - 208px)";
-
-    private readonly string _tableParentHeight = "calc(100vh - 170px)";
-
     private Guid? _hasTicket;
     private long _activeLookup;
     private long _schemaCleanupRevision;
+    private long _historyRevision;
+    private bool CanReadHistory => CurrentUser.IsAccess(WebData.Meta.MetaData.GetValueOrDefault(ItSystemModel.OBJECT_TYPE), EnumLevelAccess.History);
     private string? _accessVersion;
 
     private bool _readOnly => _ticket?.Status switch
@@ -125,20 +122,13 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
     };
 
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override void OnAfterRender(bool firstRender)
     {
         if (firstRender)
         {
             _jiraUrl = Configuration["Jira:Url"]?.TrimEnd('/');
             _isRender = true;
             StateHasChanged();
-
-            try
-            {
-                _module = await Js.InvokeAsync<IJSObjectReference>("import", "./js/responsive-button.js");
-                await _module.InvokeVoidAsync("observe", _buttonsContainer);
-            }
-            catch (JSDisconnectedException) { }
         }
     }
 
@@ -151,11 +141,11 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
         if (_loadedRoute != route || _lastTab != Tab)
         {
             if (_loadedRoute != route) Array.Clear(_innerTabs);
-            var tabCount = TicketId.HasValue ? InnerTabCounts.Length : InnerTabCounts.Length - 1;
             var path = Tab?.Split('.', 2);
-            var validTab = TryReadTabIndex(path?[0], tabCount, out _activeTab);
+            var validTab = TryReadTabIndex(path?[0], TicketId.HasValue ? 7 : InnerTabCounts.Length, out _activeTab);
+            if (!TicketId.HasValue && _workspace != null && _loadedRoute == route && _activeTab >= 6 && !CanReadHistory) _activeTab = 0;
             var inner = validTab && path is { Length: 2 } ? path[1] : null;
-            TryReadTabIndex(inner, InnerTabCounts[_activeTab], out _innerTabs[_activeTab]);
+            TryReadTabIndex(inner, !TicketId.HasValue && _activeTab == 6 ? 0 : InnerTabCounts[_activeTab], out _innerTabs[_activeTab]);
             _lastTab = Tab;
         }
         if (_loadedRoute == route) return Task.CompletedTask;
@@ -191,8 +181,17 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
         if (!passportChanged && !assignmentsChanged && !externalChanged) return Task.CompletedTask;
         return InvokeAsync(async () =>
         {
+            if (_ticket is null && (accessChanged || PassportAssignmentTables.AssignmentTypes.Contains(type)))
+            {
+                _historyRevision++;
+                if (_activeTab >= 6)
+                {
+                    if (!CanReadHistory) { _activeTab = 0; WriteTab(); }
+                    StateHasChanged();
+                }
+            }
             if (accessChanged && _ticket is not null) await RefreshTicketAsync(_request.Token);
-            if (passportChanged || externalChanged || accessChanged) _liveData?.PublishInvalidation(new(passportTypes.Append(type).ToHashSet(), 0));
+            if (passportChanged || externalChanged || assignmentsChanged) _liveData?.PublishInvalidation(new(passportTypes.Append(type).ToHashSet(), 0));
             if (_ticket is { } ticket && (externalChanged || passportChanged || accessChanged))
             {
                 ticket.RefreshChangeLabels();
@@ -254,8 +253,6 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
                 var active = await Editor.CreateAsync(ItSystemId, false, ct);
                 ct.ThrowIfCancellationRequested();
                 _hasTicket = active;
-                _liveData = LiveTableData.Create(WebData, CurrentUser, ItSystemId, Registry);
-                _workspace = new(Registry, Drafts, _liveData);
                 _lookupComplete = true;
             }
             else
@@ -265,8 +262,10 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
                 _ticket = opened;
                 _accessVersion = opened.AccessVersion;
                 _ticket.Data.Invalidated += SessionUpdated;
-                _workspace = new(Registry, Drafts, _ticket.Data);
             }
+            _liveData = LiveTableData.Create(WebData, CurrentUser, ItSystemId, Registry);
+            _workspace = new(Registry, Drafts, _ticket?.Data ?? _liveData);
+            if (TicketId is null && _activeTab >= 6 && !CanReadHistory) _activeTab = 0;
             _assignments = new(Registry, CurrentUser.UserId, _ticket?.EventLog);
             RefreshAssignments();
             ready = true;
@@ -376,6 +375,8 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
 
     private void RefreshAssignments() => _assignments!.Refresh(WebData, CurrentUser, ItSystemId);
 
+    private bool CanReadTicketTeams => _ticket?.Data.CanReadField(typeof(ItSystemTeam), nameof(ItSystemTeam.TeamId)) == true;
+
     private bool CanRemoveTeam => !_readOnly && _ticket is { } ticket &&
         ticket.Data.CanReadField(typeof(ItSystemTeam), nameof(ItSystemTeam.TeamId)) &&
         CurrentUser.IsAccess(WebData.Meta.MetaData.GetValueOrDefault(ItSystemTeam.OBJECT_TYPE), EnumLevelAccess.TicketWrite);
@@ -396,11 +397,11 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
             fixedValues: new Dictionary<string, object?> { [nameof(ItSystemTeam.ItSystemId)] = ItSystemId });
     }
 
-    private static void Operate(WorkspaceController workspace, RowOperationRequest request, IReadOnlyDictionary<string, object?>? fixedValues = null)
+    private static void Operate(WorkspaceController workspace, RowOperationRequest request, IReadOnlyDictionary<string, object?>? fixedValues = null, string? hiddenColumn = null)
     {
         if (request.Operation == RowOperation.Delete) workspace.OpenDeletion(request.Entity);
-        else if (request.Operation == RowOperation.Copy) workspace.OpenForm(request.Row.GetType(), ChangeKind.Copy, request.Row, fixedValues);
-        else workspace.OpenForm(request.Row.GetType(), ChangeKind.Edit, request.Row);
+        else if (request.Operation == RowOperation.Copy) workspace.OpenForm(request.Row.GetType(), ChangeKind.Copy, request.Row, fixedValues, hiddenColumn: hiddenColumn);
+        else workspace.OpenForm(request.Row.GetType(), ChangeKind.Edit, request.Row, hiddenColumn: hiddenColumn);
     }
 
     private bool CanAddInTicket<T>(string parentField, string targetField)
@@ -448,6 +449,7 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
 
     private Task TicketEvent(Guid ticketId, EnumTicketStatus status, CancellationToken ct)
     {
+        if (_ticket is null && status == EnumTicketStatus.Completed) _historyRevision++;
         if (TicketId is null && ticketId == _hasTicket && status is EnumTicketStatus.Project or EnumTicketStatus.Open or EnumTicketStatus.InWork)
             return Task.CompletedTask;
         return RefreshTicketAsync(ct);
@@ -500,6 +502,7 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
         {
             revoked.Data.Invalidated -= SessionUpdated;
             _workspace = null;
+            _liveData = null;
             _ticket = null;
             _hasTicket = null;
             DisposeTicketEvent();
@@ -521,22 +524,12 @@ public partial class PagePassportItSystem : ComponentBase, IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
         WebData.WebDataEvent -= LiveDataChanged;
         DisposeTicketEvent();
         _ticket?.Data.Invalidated -= SessionUpdated;
         _request.Cancel();
-        if (_module is not null)
-        {
-            try
-            {
-                await _module.InvokeVoidAsync("disconnect", _buttonsContainer);
-                await _module.DisposeAsync();
-            }
-            catch (JSDisconnectedException)
-            { }
-        }
         _request.Dispose();
         GC.SuppressFinalize(this);
     }

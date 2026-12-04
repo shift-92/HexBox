@@ -60,7 +60,7 @@
         if(field is null) return "";
         if(field.Column.Reference is { } reference && field.Value is Guid id && id != Guid.Empty)
             return Data.ResolveReference(reference.TargetType,id)?.Label ?? id.ToString();
-        return Options.Format(field.Value);
+        return Options.Format(field.Value, field.Column);
     }
     protected override void OnParametersSet()
     {

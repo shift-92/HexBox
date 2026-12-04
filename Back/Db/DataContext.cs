@@ -62,5 +62,9 @@ public class DataContext(DbContextOptions<DataContext> options, IServiceProvider
         }
     }
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) => DataContextConfig.OnModelCreating(modelBuilder);
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        var configuration = provider.GetRequiredService<IConfiguration>();
+        DataContextConfig.OnModelCreating(modelBuilder, configuration);
+    }
 }

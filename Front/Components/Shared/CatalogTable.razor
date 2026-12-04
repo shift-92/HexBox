@@ -1,31 +1,29 @@
-@using Common.Models.Ticket
-@using DirectoryGroup = Common.Models.Group.Group
-@using RoleModel = Common.Models.Role.Role
-@using IChildUser = Common.Interfaces.IChildUser
-@using Common.Models.Role
-@using Common.Models.Team
-@using TeamModel = Common.Models.Team.Team
-@using DirectoryUser = Common.Models.User.User
-@using Common.Models.ItSystem
-@using Common.Models.Vm
-@using ItSystemModel = Common.Models.ItSystem.ItSystem
-@using VmModel = Common.Models.Vm.Vm
-@using IpModel = Common.Models.Ip.Ip
-@using Common.Models.Rule
-@using Common.Models.Ip
-@using Common.Models.Shd
-@using Common.Models.Handbook
 @using Common.Models.Agreement
+@using Common.Models.Handbook
 @using Common.Models.Hardware
+@using Common.Models.Ip
+@using Common.Models.ItSystem
+@using Common.Models.Role
+@using Common.Models.Rule
+@using Common.Models.Shd
+@using Common.Models.Team
+@using Common.Models.Ticket
+@using Common.Models.Vm
+@using DirectoryGroup = Common.Models.Group.Group
+@using DirectoryUser = Common.Models.User.User
 @using Front.Models.Cmdb.Hardware
 @using Front.Models.Cmdb.Ip
-@using Front.Models.Cmdb.ItSystem
-@using Front.Models.Cmdb.Rule
 @using Front.UniversalTables.Components
 @using Front.UniversalTables.Configuration
 @using Front.UniversalTables.Drafts
 @using Front.UniversalTables.Models
 @using Front.UniversalTables.Services
+@using IChildUser = Common.Interfaces.IChildUser
+@using IpModel = Common.Models.Ip.Ip
+@using ItSystemModel = Common.Models.ItSystem.ItSystem
+@using RoleModel = Common.Models.Role.Role
+@using TeamModel = Common.Models.Team.Team
+@using VmModel = Common.Models.Vm.Vm
 @typeparam TModel where TModel : class, Common.Interfaces.Models.IModel
 @implements IDisposable
 @inject WebDataService WebData
@@ -43,12 +41,13 @@
 <NavMenuBreadcrumb ObjectType="@_data.Registration.ObjectType" Name="@_data.DisplayName" />
 @if (_data.HasAccess)
 {
-    <UniversalTable @key="_data" @ref="_rootTable" ModelType="typeof(TModel)" Data="_data" LayoutStore="LayoutStore" SearchSectionId="@MainLayout.CatalogSearchSection"
+    <UniversalTable @key="_data" @ref="_rootTable" ModelType="typeof(TModel)" Data="_data" LayoutStore="LayoutStore"
                     CollectionAvailable="column => CanOpenCollection(_data, column)" CollectionRequested="cell => RequestCollection(_data, cell)"
                     AddRequested="AddAction(_data)" EditRequested="EditAction(_data)" CopyRequested="CopyAction(_data)" DeleteRequested="DeleteAction(_data)"
                     DeleteSelectedRequested="DeleteSelectedAction(_data)"
-                    ViewToolbar="ViewToolbar" RowControls="RootRowControls" RowControlsTooltip="RowControlsTooltip" ReadOnlyCellClicked="OpenHardwareField" CanEditInDialog="cell => CanEditHardwareField(cell) || CanEditCollection(_data, cell)"
-                    ViewMenuItems="_viewMenu" ExportRequested="Excel.ExportTableAsync" Height="calc(100vh - var(--mud-appbar-height) - 88px)" ReadOnly="@(!(_data.CanEditRows || CanAdd(_data) || _data.CanDeleteRows))" AllowBulkEdit="@Registry.Get(typeof(TModel)).CatalogBulkEdit" />
+                    ViewToolbar="RootViewToolbar" RowControls="RootRowControls" RowControlsTooltip="RowControlsTooltip" ReadOnlyCellClicked="OpenHardwareField" CanEditInDialog="cell => CanEditHardwareField(cell) || CanEditCollection(_data, cell)"
+                    DeletedObjectsRequested="@(_history.IsTemporal ? EventCallback.Factory.Create(this, OpenDeletedObjects) : default)" CanViewDeletedObjects="_history.CanViewDeleted"
+                    ViewMenuItems="_viewMenu" ObjectViewMenuItems="_objectViewMenu" ExportRequested="Excel.ExportTableAsync" Height="100%" ReadOnly="@(!(_data.CanEditRows || CanAdd(_data) || _data.CanDeleteRows))" AllowBulkEdit="@Registry.Get(typeof(TModel)).CatalogBulkEdit" />
     <TableWorkspace Controller="_workspace" CatalogDependencyAction="DependencyAction">
         <TableTemplate Context="table">
             @if (CollectionViewFor(table) is { } view)
@@ -126,9 +125,23 @@ else
                            OnClick="() => OpenRoleAccesses(access.RoleId)" />
         }
     </text>;
+    private RenderFragment RootViewToolbar => @<text>
+        @ViewToolbar
+        @if (typeof(TModel) == typeof(TeamModel) && CurrentUser.OwnedTeams().Any() &&
+            CatalogFieldAccess.CanReadModel(CurrentUser, WebData.Meta.MetaData.GetValueOrDefault(TeamModel.OBJECT_TYPE)))
+        {
+            <MudCheckBox T="bool" Dense Value="_ownedTeamsOnly" ValueChanged="SetOwnedTeamsOnly" Label="Только команды в моём управлении" />
+        }
+    </text>;
+    private bool _ownedTeamsOnly;
+    private void SetOwnedTeamsOnly(bool value)
+    {
+        _ownedTeamsOnly = value;
+        ResetCatalog();
+    }
     private Func<TModel, bool>? _appliedFilter;
     private static readonly HashSet<string> AccessEvents = new(
-        [.. RoleAccessPolicy.Events, TeamModel.OBJECT_TYPE], StringComparer.OrdinalIgnoreCase);
+        [.. RoleAccessPolicy.Events, TeamModel.OBJECT_TYPE, TeamOwner.OBJECT_TYPE], StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> DataEvents = new(
         [HardwareMain.OBJECT_TYPE, HardwareModel.OBJECT_TYPE, Site.OBJECT_TYPE,
          .. (typeof(TModel) == typeof(RoleModel) ? new[] { RoleService.OBJECT_TYPE, Common.Models.Service.Service.OBJECT_TYPE } : Array.Empty<string>()),
@@ -138,6 +151,7 @@ else
     private static readonly IReadOnlySet<Guid>? ProfileTypes = HardwareTableConfiguration.ProfileModelTypes(typeof(TModel));
     private CatalogHistory<TModel> _history = default!;
     private IReadOnlyList<TableMenuItem> _viewMenu = [];
+    private IReadOnlyList<TableMenuItem> _objectViewMenu = [];
     private IReadOnlyList<TableMenuItem> _metadataMenu = [];
     private IDialogReference? _viewDialog;
     private bool _viewDialogOpen;
@@ -238,11 +252,14 @@ else
                 Visible = _ => Dispatcher.Pending.Any(p => p.Command.Context.IsCatalog),
                 Execute = _ => { _workspace.OpenRecovery(); return Task.CompletedTask; }
             },
-            HistoryItem("object-history", "История объекта", TableMenuArea.Row, 610),
             HistoryItem("value-history", "История значения", TableMenuArea.Cell, 1210),
             .. _metadataMenu,
-            PropertyItem("object-properties", "Свойства объекта", TableMenuArea.Row, 620),
             PropertyItem("value-properties", "Свойства значения", TableMenuArea.Cell, 1220)
+        ];
+        _objectViewMenu =
+        [
+            HistoryItem("object-history", "История", TableMenuArea.Row, 610),
+            PropertyItem("object-properties", "Свойства", TableMenuArea.Row, 620)
         ];
         _collectionSources = new()
         {
@@ -252,9 +269,11 @@ else
             [typeof(ItSystemExploitationPerson)] = CreateCollectionData<ItSystemExploitationPerson>,
             [typeof(ItSystemAdministrator)] = CreateCollectionData<ItSystemAdministrator>,
             [typeof(ItSystemArchitect)] = CreateCollectionData<ItSystemArchitect>,
+            [typeof(ItSystemDependency)] = CreateCollectionData<ItSystemDependency>,
             [typeof(ItSystemTeam)] = CreateCollectionData<ItSystemTeam>,
             [typeof(ItSystemModel)] = CreateCollectionData<ItSystemModel>,
             [typeof(TeamUser)] = CreateCollectionData<TeamUser>,
+            [typeof(TeamOwner)] = CreateCollectionData<TeamOwner>,
             [typeof(RoleUser)] = CreateCollectionData<RoleUser>,
             [typeof(RoleService)] = CreateCollectionData<RoleService>,
             [typeof(RoleTeam)] = CreateCollectionData<RoleTeam>,
@@ -283,6 +302,8 @@ else
             [typeof(RuleUserNet)] = CreateCollectionData<RuleUserNet>,
             [typeof(RuleUserNetAccess)] = CreateCollectionData<RuleUserNetAccess>
         };
+        _ownedTeamsOnly = typeof(TModel) == typeof(TeamModel) && CurrentUser.OwnedTeams().Any() &&
+            !CurrentUser.IsAccess(WebData.Meta.MetaData.GetValueOrDefault(TeamModel.OBJECT_TYPE), EnumLevelAccess.Write);
         ResetCatalog();
         WebData.WebDataEvent += OnWebData;
         WebData.CatalogRowsChanged += OnCatalogChange;
@@ -303,7 +324,9 @@ else
         _card = null;
         _propertyColumns.Clear();
         _appliedFilter = RowFilter;
-        _data = new(WebData, CurrentUser, Registry, Services, RowFilter) { ReadOnly = ReadOnly };
+        var ownedTeams = typeof(TModel) == typeof(TeamModel) && CurrentUser.OwnedTeams().Any() &&
+            (_ownedTeamsOnly || !CatalogFieldAccess.CanReadModel(CurrentUser, WebData.Meta.MetaData.GetValueOrDefault(TeamModel.OBJECT_TYPE)));
+        _data = new(WebData, CurrentUser, Registry, Services, RowFilter, false, null, ownedTeamsOnly: ownedTeams) { ReadOnly = ReadOnly };
         _hardwareData = ProfileTypes is null || !_data.HasAccess ? null : new(WebData, CurrentUser, Registry, Services) { ReadOnly = ReadOnly };
         if (_keepViewDialog?.Invoke() != true) _viewDialog?.Close();
         var columns = Registry.Get(typeof(TModel)).CreateColumns(Services, _data);
@@ -365,6 +388,18 @@ else
         };
     }
 
+    private Task OpenDeletedObjects()
+    {
+        var history = _history;
+        var parameters = new DialogParameters<DialogDeletedObjects<TModel>>
+        {
+            { x => x.Catalog, history },
+            { x => x.ObjectType, _data.Registration.ObjectType }
+        };
+        return ShowViewDialog($"Удалённые объекты — {_data.DisplayName}", parameters,
+            () => history == _history && history.CanViewDeleted);
+    }
+
     private Task OpenHistory(Guid id, string? field, string title)
     {
         var history = _history;
@@ -407,7 +442,8 @@ else
         var filter = table.ForeignKey is { } key ? CollectionRelations.FixedFilter(typeof(T), key, table.ParentId!.Value) : null;
         var groupManaged = typeof(T) == typeof(TeamUser) && table.ForeignKey == nameof(TeamUser.TeamId) &&
             WebData.Teams.Any(team => team.Id == table.ParentId && team.GroupId.HasValue);
-        return new CatalogTableData<T>(WebData, CurrentUser, Registry, Services, filter, forCreation: false, linkedRows: table.LinkedRows)
+        return new CatalogTableData<T>(WebData, CurrentUser, Registry, Services, filter, forCreation: false, linkedRows: table.LinkedRows,
+            memberTeam: table.ForeignKey == nameof(TeamUser.TeamId) && table.LinkedRows is null ? table.ParentId : null)
             { ReadOnly = ReadOnly || table.LinkedRows is not null || groupManaged };
     }
 
@@ -439,6 +475,7 @@ else
     {
         if (cell.Column.Collection is not { } relation || data.ReadOnly || cell.Column.CatalogTarget is not null ||
             !CanOpenCollection(data, cell.Column) || relation.ElementType == typeof(TeamUser) && cell.Row is TeamModel { GroupId: not null }) return false;
+        if (relation.ElementType == typeof(TeamUser) && cell.Row is TeamModel team && CurrentUser.OwnsTeam(team.Id)) return true;
         if (relation.ElementType == typeof(IpModel))
         {
             if (IpDialogReadOnly(data, relation.ForeignKey)) return false;

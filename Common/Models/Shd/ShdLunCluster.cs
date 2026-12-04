@@ -33,6 +33,20 @@ public class ShdLunCluster : IModel, IAuditable, ISequence
     [MainObject(nameof(Cluster))]
     public Guid ClusterId { get; set; }
 
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
+
     [Display(Name = "Автор")]
     [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [Select(nameof(UserBy))]
@@ -55,6 +69,9 @@ public class ShdLunCluster : IModel, IAuditable, ISequence
     public string GetObjectType() => OBJECT_TYPE;
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
-    public override string ToString() => Cluster is null || Lun is null ? Id.ToString() : $"{Cluster.Name}/{Lun.Name}";
-    public string ToDescription() => ToString();
+    private string? ClusterLabel => ModelDescription.NameOrId(Cluster?.Name, ClusterId);
+    private string? LunLabel => ModelDescription.NameOrId(Lun?.Name, LunId);
+    public override string ToString() => ClusterLabel is null && LunLabel is null ? Id.ToString() : ModelDescription.Join(ClusterLabel, LunLabel);
+    public string ToDescription() => string.IsNullOrWhiteSpace(Lun?.Shd?.Hardware?.Name)
+        ? ToString() : ModelDescription.Join(ClusterLabel, Lun.Shd.Hardware.Name, LunLabel);
 }

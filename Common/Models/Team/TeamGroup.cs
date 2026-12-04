@@ -50,5 +50,5 @@ public class TeamGroup : IModel, IName, ISequence
 
     public override string ToString() => Name;
 
-    public string ToDescription() => ToString();
+    public string ToDescription() => ModelDescription.Join(Name, Id.ToString());
 }

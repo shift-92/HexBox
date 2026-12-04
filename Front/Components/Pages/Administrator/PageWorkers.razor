@@ -1,15 +1,13 @@
 ﻿@page "/Administrator/Workers"
 @using Common.Models.Sys
-@using Microsoft.AspNetCore.SignalR.Client
 @attribute [Authorize]
 @inject CurrentUserService _currentUser
 @inject WebDataService _webData
 @inject BackService _back
-@inject TokenService _token
-@inject IConfiguration _configuration
+@inject EventHubService _events
 @inject IDialogService _dialog
 @inject ISnackbar _snack
-@implements IAsyncDisposable
+@implements IDisposable
 
 <PageTitle>Воркеры</PageTitle>
 
@@ -211,7 +209,7 @@ else
     </div>
 }
 @code {
-    private HubConnection? _hub;
+    private bool _disposed;
     private static readonly DialogOptions LogOptions = Helper.DialogOptions with { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true };
     private string _logWorker = string.Empty;
     private bool _showLog;
@@ -225,25 +223,15 @@ else
         {
             if (!_currentUser.IsAdmin()) throw new Exception("Нет доступа.");
             _webData.WebDataEvent += Event;
-            _hub = new HubConnectionBuilder().WithUrl($"{_configuration.GetSection("EventUrl").Value}/workerhub", config =>
+            _events.WorkerStateChanged += OnWorkerStateChanged;
+            try { await _events.EnsureWorkerHubStartedAsync(); }
+            catch (Exception ex)
             {
-                config.AccessTokenProvider = async () => await _token.GetToken();
-                config.HttpMessageHandlerFactory = x => Configure.GetHandler(_configuration);
-            }).WithAutomaticReconnect(new Configure.RetryPolicyLoop()).Build();
-            _hub.On<string, int, DateTime>("WorkerState", (name, state, date) => InvokeAsync(() =>
-            {
-                if (!_workers.TryGetValue(name, out var status))
-                {
-                    status = new WorkerState { Name = name };
-                    _workers.Add(name, status);
-                }
-                status.State = state;
-                status.DateTimeUtc = date;
-                StateHasChanged();
-            }));
-            try { await _hub.StartAsync(); }
-            catch (Exception ex) { _snack.Add($"Не удалось подключиться к обновлениям статусов. {ex.Message}", Severity.Warning); }
+                if (!_disposed) _snack.Add($"Не удалось подключиться к обновлениям статусов. {ex.Message}", Severity.Warning);
+            }
+            if (_disposed) return;
             var snapshot = await _back.GetWorkerStates();
+            if (_disposed) return;
             foreach (var worker in snapshot)
             {
                 if (_workers.TryGetValue(worker.Name, out var live) && live.DateTimeUtc >= worker.DateTimeUtc)
@@ -257,6 +245,19 @@ else
             StateHasChanged();
         }
     }
+
+    private Task OnWorkerStateChanged(string name, int state, DateTime date) => InvokeAsync(() =>
+    {
+        if (_disposed) return;
+        if (!_workers.TryGetValue(name, out var status))
+        {
+            status = new WorkerState { Name = name };
+            _workers.Add(name, status);
+        }
+        status.State = state;
+        status.DateTimeUtc = date;
+        StateHasChanged();
+    });
 
     private async Task Event(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message)
     {
@@ -390,11 +391,11 @@ else
         catch (HttpRequestException ex) { _snack.Add(ex.Message, Severity.Error); }
     }
 
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
+        _disposed = true;
+        _events.WorkerStateChanged -= OnWorkerStateChanged;
         _webData.WebDataEvent -= Event;
-        if (_hub != null) await _hub.DisposeAsync();
-        GC.SuppressFinalize(this);
     }
 
     private class Setting

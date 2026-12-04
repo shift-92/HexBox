@@ -19,4 +19,5 @@ global using Common.Models.User;
 global using Common.Models.Vm;
 global using Common.Ticket.Models;
 global using System.ComponentModel.DataAnnotations;
+global using System.Text.Json.Serialization;
 global using static Common.Models.Data;

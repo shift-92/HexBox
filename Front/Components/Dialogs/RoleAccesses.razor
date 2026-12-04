@@ -15,6 +15,11 @@
                 <MudTabPanel Text="Общие права">@AccessMatrix</MudTabPanel>
                 <MudTabPanel Text="Права для заявок">@AccessMatrix</MudTabPanel>
             </MudTabs>
+            @if (Common.Models.History.AccessHistorySection.All.Any(s => s.Fields.Contains(nameof(Common.Models.Role.RoleAccess.RoleId)) &&
+                RoleAccessPolicy.CanReadHistory(WebData.Meta, CurrentUser, s)))
+            {
+                <MudLink Href="@($"/roles/history?subject={RoleId}")">История доступов этой роли</MudLink>
+            }
             <MudDialog @bind-Visible="_copyDialog" Options="Helper.DialogOptions" Style="min-width: 60vw;">
                 <TitleContent>
                     <div class="d-flex align-center">

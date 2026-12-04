@@ -18,4 +18,5 @@ public sealed class TableMenuItem
     public Func<TableMenuContext,bool>? Enabled { get; init; }
     public Func<TableMenuContext,Task>? Execute { get; init; }
     public IReadOnlyList<TableMenuItem> Children { get; init; }=[];
+    public bool IsVisible(TableMenuContext context) => (Areas & context.Area) != 0 && (Visible?.Invoke(context) ?? true);
 }

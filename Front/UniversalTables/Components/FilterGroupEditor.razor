@@ -12,7 +12,7 @@
         var column = Columns.FirstOrDefault(c => c.Id == rule.ColumnId);
         var valueType = column is null ? null : FilterSchema.ValueType(column);
         <div class="ut-complex-rule" @key="rule">
-            <span>@(column?.Title ?? rule.ColumnId): @TableFilter.OperatorLabel(rule.Operator) @string.Join(", ", rule.Values.Select(v => TableOptions.FormatJsonValue(v, valueType, column?.KeyNames)))</span>
+            <span>@(column?.Title ?? rule.ColumnId): @TableFilter.OperatorLabel(rule.Operator) @string.Join(", ", rule.Values.Select(v => TableOptions.FormatJsonValue(v, valueType, column?.KeyNames, column?.BooleanLabels)))</span>
             <button type="button" @onclick="()=>Edit(rule)">Изменить</button>
             <button type="button" aria-label="Удалить условие" @onclick="()=>Remove(rule)">×</button>
         </div>

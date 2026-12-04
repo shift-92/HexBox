@@ -3,8 +3,6 @@ using Front.Models.Cmdb.ItSystem;
 using Common.Models.Rule;
 using Front.Models.Cmdb.Rule;
 using IpModel = Common.Models.Ip.Ip;
-using Common.Models.Hardware;
-using Common.Models.Shd;
 using Common;
 using Common.Interfaces.Models;
 using Common.Models.Sys;
@@ -135,14 +133,6 @@ public partial class WebDataService : IDisposable, ITableFieldSettings
         }
         if (PassportLabels.For(row, (item, field) => CanReadField(item, field, user), FindCatalogRow) is { } option) return option.Label;
         if (RuleLabels.For(row, (item, field) => CanReadField(item, field, user), FindCatalogRow) is { } ruleLabel) return ruleLabel;
-        if (row is IHardwareProfile profile)
-            return CanRead(nameof(IModel.Id)) ? ReadableRowLabel(profile.Hardware, user) ?? row.Id.ToString() : row.Id.ToString();
-        if (row is ShdLunCluster link)
-        {
-            var lun = CanRead(nameof(link.LunId)) ? ReadableRowLabel(link.Lun, user) : null;
-            var cluster = CanRead(nameof(link.ClusterId)) ? ReadableRowLabel(link.Cluster, user) : null;
-            return lun is null || cluster is null ? link.Id.ToString() : $"{cluster}/{lun}";
-        }
         if (user.IsAccess(meta, EnumLevelAccess.Read)) return row.ToString();
         var name = cache.ReadableName(row, CanRead);
         return string.IsNullOrWhiteSpace(name) ? row.Id.ToString() : name;
@@ -167,23 +157,10 @@ public partial class WebDataService : IDisposable, ITableFieldSettings
                 ? PassportLabels.For(row, (item, field) => CanReadField(item, field, user), FindCatalogRow) : null;
         var label = ReadableRowLabel(row, user);
         if (label is null) return null;
-        var description = row switch
-        {
-            IpModel ip => ip.AddressLabel(this, user),
-            HardwareMain hardware => HardwareDescription(hardware, label, user),
-            IHardwareProfile or ShdLunCluster or RuleNetObjectSubnet or RuleServerNet or RuleExternalNet or RuleExternalIp or RuleUserNet or RuleUserNetAccess => label,
-            _ => user.IsAccess(Meta.MetaData.GetValueOrDefault(row.GetObjectType()), EnumLevelAccess.Read) ? row.ToDescription() : label
-        };
+        var network = new NetworkDescriptions((item, field) => CanReadField(item, field, user), FindCatalogRow);
+        var description = network.TryFormat(row) ??
+            (user.IsAccess(Meta.MetaData.GetValueOrDefault(row.GetObjectType()), EnumLevelAccess.Read) ? row.ToDescription() : label);
         return new(row.Id, label) { Item = row, Description = description };
-    }
-
-    private string HardwareDescription(HardwareMain hardware, string label, CurrentUserService user)
-    {
-        bool Read(string type, string field) => user.IsAccess(Meta.MetaData.GetValueOrDefault(type)?.Fields.FirstOrDefault(f => f.Name == field), EnumLevelAccess.Read);
-        if (!Read(HardwareMain.OBJECT_TYPE, nameof(hardware.ModelId)) || hardware.Model is not { } model) return label;
-        var type = Read(HardwareModel.OBJECT_TYPE, nameof(model.TypeId)) ? ReadableRowLabel(model.Type, user) : null;
-        var vendor = Read(HardwareModel.OBJECT_TYPE, nameof(model.VendorId)) ? ReadableRowLabel(model.Vendor, user) : null;
-        return string.Join(" / ", new[] { type, vendor, ReadableRowLabel(model, user), label }.Where(part => !string.IsNullOrWhiteSpace(part)));
     }
 
     public IModel? GetItem(string type, string id) =>

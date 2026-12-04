@@ -17,7 +17,7 @@
 <NavMenuBreadcrumb ObjectType="@TicketModel.OBJECT_TYPE" Name="Реестр заявок" />
 @if (RendererInfo.IsInteractive && _columns.Length > 0)
 {
-    <PagedTable @key="_accessRevision" TItem="TicketRow" Label="Реестр заявок" Height="calc(100dvh - 135px)" MinContentWidth="1200px"
+    <PagedTable @key="_accessRevision" TItem="TicketRow" Label="Реестр заявок" Height="100%" MinContentWidth="1200px"
                 Columns="_columns" RowKey="row => row.Id == Guid.Empty ? (object)row : row.Id" LoadPage="LoadPageAsync" LoadChoices="LoadChoicesAsync"
                 TimeZoneMinutes="CurrentUser.TimeZone" DataRevision="_ticketRevision" />
 }

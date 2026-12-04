@@ -28,6 +28,8 @@ public class MetaDataService(IServiceProvider provider)
     {
         public string DisplayName { get; set; } = string.Empty;
 
+        public bool IsTemporal { get; set; }
+
         public string Access { get; set; } = string.Empty;
 
         public EnumLevelAccess AccessLevels { get; set; }

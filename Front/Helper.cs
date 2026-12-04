@@ -562,16 +562,7 @@ public static class Helper
 
     private record ReceiverBase : IHandleEvent { public Task HandleEventAsync(EventCallbackWorkItem item, object? arg) => item.InvokeAsync(arg); }
 
-    public static string GetStatus(EnumTicketStatus status) => status switch
-    {
-        EnumTicketStatus.Create => "Создано",
-        EnumTicketStatus.Project => "Проект",
-        EnumTicketStatus.Open => "Открыто",
-        EnumTicketStatus.InWork => "В работе",
-        EnumTicketStatus.Completed => "Выполнено",
-        EnumTicketStatus.NotCompleted => "Не выполнено",
-        _ => "Неизвестно"
-    };
+    public static string GetStatus(EnumTicketStatus status) => Common.Models.Ticket.TicketStatus.StatusName(status);
 
 
     public static bool TryGetFirst<T>(this IEnumerable<T> sequence, Func<T, bool> predict, out T value)

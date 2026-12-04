@@ -6,10 +6,10 @@
 @inject DraftFactory Drafts
 @inject ISnackbar Snackbar
 
-@if (_form is { } form && form.Draft.Fields.Count > 0)
+@if (_form is { } form && (form.Draft.Fields.Count > 0 || AssignmentFields is not null))
 {
     <UniversalForm Session="form" Data="Data" Title="" ShowActions="@form.Draft.Fields.Any(f => !f.ReadOnly)"
-                   ShowDifferences="true" BusyChanged="SetSaving" Cancelled="Reset" Saved="Saved" />
+                   AdditionalFields="AssignmentFields" ShowDifferences="true" BusyChanged="SetSaving" Cancelled="Reset" Saved="Saved" />
 }
 else
 {
@@ -20,6 +20,7 @@ else
     [Parameter, EditorRequired] public ITableDataSource Data { get; set; } = default!;
     [Parameter] public Guid ItSystemId { get; set; }
     [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public RenderFragment? AssignmentFields { get; set; }
 
     private FormSession? _form;
     private bool _saving;

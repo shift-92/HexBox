@@ -40,6 +40,20 @@ public class VmAlias : IModel, IName, IAuditable, ISequence
     [HistoryDeleteBehavior(ReferenceDeleteBehavior.Cascade)]
     public Guid? ClusterId { get; set; }
 
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
+
     [Select(nameof(UserBy))]
     [Display(Name = "Автор")]
     [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
@@ -69,5 +83,10 @@ public class VmAlias : IModel, IName, IAuditable, ISequence
 
     public override string ToString() => Name;
 
-    public string ToDescription() => ToString();
+    public string ToDescription()
+    {
+        if (VmId.HasValue || Vm is not null) return ModelDescription.Join(Name, "ВМ", Vm?.Name);
+        if (ClusterId.HasValue || Cluster is not null) return ModelDescription.Join(Name, "Кластер", Cluster?.Name);
+        return Name;
+    }
 }

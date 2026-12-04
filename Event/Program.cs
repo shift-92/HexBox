@@ -17,7 +17,8 @@ try
         builder.Logging.AddFilter("System", LogLevel.Warning).AddFilter("Microsoft", LogLevel.Warning);
     }
     HexBox.Diagnostics.ApplicationConsole.Register(builder.Logging);
-    builder.Services.AddSignalR();
+    const int eventMessageSize = 1024 * 1024;
+    builder.Services.AddSignalR().AddHubOptions<EventHub>(options => options.MaximumReceiveMessageSize = eventMessageSize);
     builder.Services.AddSingleton<ConsoleSources>();
     builder.AddConfigure();
     builder.Host.UseWindowsService();
@@ -25,7 +26,7 @@ try
     app.UseHttpsRedirection();
     app.UseRouting();
     app.UseAuthorization();
-    app.MapHub<EventHub>("/eventhub");
+    app.MapHub<EventHub>("/eventhub", options => options.ApplicationMaxBufferSize = eventMessageSize);
     app.MapHub<WorkerHub>("/workerhub");
     app.Run();
 }

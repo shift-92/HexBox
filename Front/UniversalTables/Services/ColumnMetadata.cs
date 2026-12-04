@@ -45,6 +45,7 @@ public static class ColumnMetadata
             }
             var path = Resolve(modelType, column.PropertyPath);
             var leaf = path[^1];
+            column.BooleanLabels = leaf.GetCustomAttribute<BooleanLabelsAttribute>();
             column.NullableText = leaf.PropertyType == typeof(string) && nullability.Create(leaf).WriteState == NullabilityState.Nullable;
             var ownerType = path.Length == 1 ? modelType : path[^2].PropertyType;
             var oneToOne = path.Length > 1 && path.Take(path.Length - 1).All(p => p.CustomAttributes.Any(a => a.AttributeType.Name == nameof(OneToOneAttribute)));

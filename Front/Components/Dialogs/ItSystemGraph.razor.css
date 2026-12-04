@@ -1,0 +1,29 @@
+.graph-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin-bottom: 12px;
+}
+.graph-search { flex: 1 1 230px; }
+.graph-direction { flex: 0 1 190px; }
+.graph-frame {
+    position: relative;
+    min-height: 180px;
+    max-height: 75dvh;
+    overflow: hidden;
+    border: 1px solid var(--mud-palette-divider);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-background);
+}
+.graph-canvas { position: absolute; inset: 0; }
+.graph-canvas:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: -2px; }
+.graph-note, .graph-viewport {
+    position: absolute;
+    bottom: 8px;
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+}
+.graph-note { left: 8px; padding: 5px 10px; font-size: .875rem; pointer-events: none; }
+.graph-viewport { right: 8px; display: flex; border: 1px solid var(--mud-palette-divider); }

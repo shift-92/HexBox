@@ -3,8 +3,11 @@
 
 @if (!string.IsNullOrEmpty(Document))
 {
-    <div style="height: calc(100vh - var(--mud-appbar-height) - 32px); overflow-y: auto;">
-        <MudMarkdown Value="@_markdownContent" Styling="_markdownStyling" HasTableOfContents />
+    <div @key="Document" class="document-page">
+        @if (_content is { IsCompletedSuccessfully: true })
+        {
+            <MudMarkdown Value="@_content.Result" Styling="_markdownStyling" HasTableOfContents />
+        }
     </div>
 }
 else
@@ -16,19 +19,31 @@ else
     [Parameter] public string Document { get; set; } = string.Empty;
     [Inject] private IHttpClientFactory HttpClientFactory { get; set; } = default!;
     [Inject] private NavigationManager Navigation { get; set; } = default!;
-    private string? _markdownContent;
-    private MudMarkdownStyling _markdownStyling = new()
+    private string? _requestedDocument;
+    private Task<string>? _content;
+    private readonly MudMarkdownStyling _markdownStyling = new()
     {
+        Table = { Dense = true },
         CodeBlock =
         {
             CopyButton = CodeBlockCopyButton.None
         }
     };
 
-    protected override async Task OnParametersSetAsync()
+    protected override Task OnParametersSetAsync()
+    {
+        if (_requestedDocument == Document)
+            return Task.CompletedTask;
+
+        _requestedDocument = Document;
+        _content = LoadDocumentAsync(Document);
+        return _content;
+    }
+
+    private async Task<string> LoadDocumentAsync(string document)
     {
         using var client = HttpClientFactory.CreateClient("cmdb");
         client.BaseAddress = new Uri(Navigation.BaseUri);
-        _markdownContent = await client.GetStringAsync($"docs/{Document}.md");
+        return await client.GetStringAsync($"docs/{document}.md");
     }
 }

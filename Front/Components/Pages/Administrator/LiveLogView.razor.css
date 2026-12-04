@@ -1,5 +1,6 @@
 .journal-scroll, .console-output {
-    max-height: calc(100dvh - 185px);
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: auto;
 }
 
@@ -29,6 +30,10 @@
     font: .85rem/1.5 Consolas, monospace;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+}
+
+.console-output:not(:has(> div)) {
+    flex: none;
 }
 
 .console-output > div { padding: .15rem .5rem; }

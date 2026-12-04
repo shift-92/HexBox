@@ -35,6 +35,20 @@ public class ItSystemTeam : IModel, IAuditable, ISequence
     [NotDefault]
     public Guid TeamId { get; set; }
 
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
+
     [HistoryIgnore]
     [Select(nameof(UserBy))]
     [Display(Name = "Автор")]
@@ -59,6 +73,7 @@ public class ItSystemTeam : IModel, IAuditable, ISequence
     public string GetObjectType() => OBJECT_TYPE;
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
-    public override string ToString() => Id.ToString();
-    public string ToDescription() => ToString();
+    public override string ToString() => ModelDescription.Join(
+        ModelDescription.NameOrId(ItSystem?.Name, ItSystemId), ModelDescription.NameOrId(Team?.Name, TeamId));
+    public string ToDescription() => ModelDescription.Join(ToString(), Team?.Description);
 }

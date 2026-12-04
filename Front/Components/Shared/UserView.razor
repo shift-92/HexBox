@@ -2,6 +2,7 @@
 @using Front.UniversalTables.Services
 @inject WebDataService Cache
 @inject CurrentUserService CurrentUser
+@inject LayoutService Layout
 
 @if (_person is null && !OnlyPhoto)
 {
@@ -60,7 +61,7 @@ else
         <span class="user-photo">
             @if (_photo)
             {
-                <img src="@($"api/photo/{_person!.Id}")" alt="" draggable="false" loading="lazy" />
+                <img src="@($"api/photo/{_person!.Id}{(Layout.IsDarkMode ? "?dark=true" : "")}")" alt="" draggable="false" loading="lazy" />
             }
             else
             {

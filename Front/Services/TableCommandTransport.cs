@@ -1,3 +1,4 @@
+using Common.Models.Team;
 using Front.Models;
 using Common.Interfaces.Models;
 using Front.Services.Ticket;
@@ -93,11 +94,10 @@ public sealed class TableCommandTransport : ICommandTransport, IDisposable
             return new(TransportStatus.Rejected, "Нет доступа к изменению настроек каталога.");
         var registration = _registry.Get(setting.Type);
         var meta = _cache.Meta.MetaData.GetValueOrDefault(edit.Root.ObjectType);
-        if (deleting && (registration.CatalogDelete is null || !_user.IsAccess(meta, EnumLevelAccess.Remove) ||
-            !CatalogFieldAccess.CanReadModel(_user, meta) || edit.Fields.Count != 0 || edit.SelectedRoots is not null || edit.SourceId.HasValue))
+        if (deleting && (registration.CatalogDelete is null || edit.Fields.Count != 0 || edit.SelectedRoots is not null || edit.SourceId.HasValue))
             return new(TransportStatus.Rejected, "Удаление записи недоступно.");
         var assigning = edit.Kind == ChangeKind.Add && registration.CatalogAssignmentFields.Count > 0;
-        if (creating && (!(registration.CatalogCreate || assigning) || !_user.IsAccess(meta, EnumLevelAccess.Add)))
+        if (creating && !(registration.CatalogCreate || assigning))
             return new(TransportStatus.Rejected, "Создание недоступно.");
         var bulk = edit.Kind is ChangeKind.BulkEdit or ChangeKind.DeleteMany;
         if (bulk && ((!deleting && !registration.CatalogBulkEdit) || edit.ExpectedParents is not null ||
@@ -123,6 +123,19 @@ public sealed class TableCommandTransport : ICommandTransport, IDisposable
         var items = new List<BulkItem>(rows.Count);
         foreach (var row in rows)
         {
+            var fields = row.Fields.Concat(edit.FixedValues.Select(p => new FieldChange(p.Key, [new PathSegment(p.Key)], p.Value))).ToArray();
+            var ownerMember = false;
+            if (setting.Type == typeof(TeamUser))
+            {
+                Guid? teamId = row.ExpectedParents?.GetValueOrDefault(nameof(TeamUser.TeamId));
+                if (creating && fields.FirstOrDefault(f => f.Path is [{ Property: nameof(TeamUser.TeamId) }])?.Value is { ValueKind: JsonValueKind.String } value &&
+                    value.TryGetGuid(out var selectedTeam)) teamId = selectedTeam;
+                ownerMember = teamId is Guid id && _user.OwnsTeam(id);
+            }
+            if (deleting && !ownerMember && (!_user.IsAccess(meta, EnumLevelAccess.Remove) || !CatalogFieldAccess.CanReadModel(_user, meta)))
+                return new(TransportStatus.Rejected, "Удаление записи недоступно.");
+            if (creating && !ownerMember && !_user.IsAccess(meta, EnumLevelAccess.Add))
+                return new(TransportStatus.Rejected, "Создание недоступно.");
             var patch = new List<object>();
             if (replacing)
             {
@@ -145,14 +158,15 @@ public sealed class TableCommandTransport : ICommandTransport, IDisposable
                 patch.Add(new { op = "remove", path = "/" });
             }
             var changed = new HashSet<string>(StringComparer.Ordinal);
-            var fixedFields = edit.FixedValues.Select(p => new FieldChange(p.Key, [new PathSegment(p.Key)], p.Value));
-            foreach (var field in row.Fields.Concat(fixedFields))
+            foreach (var field in fields)
             {
                 if (field.Path is not [{ Property: var property, ElementId: null }] || !changed.Add(property) ||
                     (!creating && field.OriginalValue.ValueKind == JsonValueKind.Undefined) || field.Value.ValueKind == JsonValueKind.Undefined ||
                     !(columns.Any(c => c.Id == field.ColumnId && c.SettingsField == property) || (replacing && field.ColumnId == property) ||
                         (assigning && field.ColumnId == property && registration.CatalogAssignmentFields.Contains(property))) ||
-                    !CatalogFieldAccess.CanWrite(_cache, _user, edit.Root.ObjectType, property, creating))
+                    !(CatalogFieldAccess.CanWrite(_cache, _user, edit.Root.ObjectType, property, creating) ||
+                      creating && ownerMember && property is nameof(TeamUser.TeamId) or nameof(TeamUser.UserId) ||
+                      edit.Kind == ChangeKind.Edit && setting.Type == typeof(Team) && property == nameof(Team.GroupId) && _user.OwnsTeam(row.Root.Id)))
                     return new(TransportStatus.Rejected, "Поле недоступно для изменения в каталоге.");
                 var path = "/" + property;
                 if (!creating) patch.Add(new { op = "test", path, value = field.OriginalValue });

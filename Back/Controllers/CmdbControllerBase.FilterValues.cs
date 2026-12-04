@@ -10,20 +10,21 @@ public partial class CmdbControllerBase<T>
     private static bool IsFilterValueType(Type type)
     {
         var scalar = Nullable.GetUnderlyingType(type) ?? type;
-        return scalar == typeof(string) || scalar == typeof(Guid) || scalar == typeof(int) || scalar == typeof(decimal) || scalar == typeof(DateTime);
+        return scalar == typeof(string) || scalar == typeof(Guid) || scalar == typeof(int) || scalar == typeof(long) ||
+            scalar == typeof(decimal) || scalar == typeof(bool) || scalar == typeof(DateTime) || scalar == typeof(DateOnly);
     }
 
-    private static IQueryable<T> FilterSelectedValues(IQueryable<T> rows, Dictionary<string, JsonElement> filters)
+    private static IQueryable FilterSelectedValues(IQueryable rows, Dictionary<string, JsonElement> filters)
     {
         foreach (var (field, values) in filters)
         {
-            var selector = DynamicExpressionParser.ParseLambda(typeof(T), null, field);
+            var selector = DynamicExpressionParser.ParseLambda(rows.ElementType, null, field);
             if (!IsFilterValueType(selector.ReturnType) || values.ValueKind != JsonValueKind.Array)
                 throw new JsonException();
             var arrayType = selector.ReturnType.MakeArrayType();
             var selected = Expression.Constant(values.Deserialize(arrayType), arrayType);
             var contains = Expression.Call(typeof(Enumerable), nameof(Enumerable.Contains), [selector.ReturnType], selected, selector.Body);
-            rows = rows.Where(Expression.Lambda<Func<T, bool>>(contains, selector.Parameters));
+            rows = rows.Where(Expression.Lambda(contains, selector.Parameters));
         }
         return rows;
     }

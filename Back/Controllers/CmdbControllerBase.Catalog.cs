@@ -169,6 +169,10 @@ public partial class CmdbControllerBase<T>
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             var roles = await UserRoleAccess.Roles(db, userId).Include(r => r.Accesses).AsNoTracking().ToListAsync(ct);
             if (typeof(T) == typeof(FieldSetting) && !roles.Any(role => role.Id == EnumRole.Administrator.ToGuid())) return Forbid();
+            var teamIds = rows.Select(ManagedTeamId).OfType<Guid>().Distinct().ToArray();
+            var ownedTeams = teamIds.Length == 0 ? [] : await db.Set<TeamOwner>()
+                .Where(o => o.UserId == userId && teamIds.Contains(o.TeamId)).Select(o => o.TeamId).ToHashSetAsync(ct);
+            bool OwnsTeam(CatalogRow row) => ManagedTeamId(row) is Guid teamId && ownedTeams.Contains(teamId);
             if (accessMatrix)
             {
                 if (!CanChangeRoleAccess(roles, root.Operation, bulk)) return Forbid();
@@ -176,13 +180,22 @@ public partial class CmdbControllerBase<T>
             else
             {
                 var access = root.Operation switch { EnumHistoryType.Delete => EnumLevelAccess.Remove, EnumHistoryType.Add => EnumLevelAccess.Add, _ => EnumLevelAccess.Write };
-                if (!UserRoleAccess.Allows(typeof(T), roles, access) || rows.SelectMany(r => r.Changes).Select(c => c.Field).Distinct().Any(field =>
-                    !UserRoleAccess.Allows(field, roles, EnumLevelAccess.Read) ||
-                    !(UserRoleAccess.Allows(field, roles, EnumLevelAccess.Write) || root.Operation == EnumHistoryType.Add && UserRoleAccess.Allows(field, roles, EnumLevelAccess.Add)))) return Forbid();
-                if (root.Operation == EnumHistoryType.Update && root.Parents.Keys.Any(field =>
-                    !UserRoleAccess.Allows(model.FindProperty(field)!.PropertyInfo!, roles, EnumLevelAccess.Read))) return Forbid();
-                if (root.Operation == EnumHistoryType.Delete && !UserRoleAccess.Allows(typeof(T), roles, EnumLevelAccess.Read) &&
-                    !typeof(T).GetProperties().Any(p => UserRoleAccess.Allows(p, roles, EnumLevelAccess.Read))) return Forbid();
+                var roleCanChange = UserRoleAccess.Allows(typeof(T), roles, access);
+                foreach (var row in rows)
+                {
+                    var owner = OwnsTeam(row);
+                    if (!roleCanChange && !owner) return Forbid();
+                    foreach (var change in row.Changes)
+                    {
+                        if (owner && (typeof(T) == typeof(TeamUser) || change.Field.Name == nameof(Team.GroupId))) continue;
+                        if (!roleCanChange || !UserRoleAccess.Allows(change.Field, roles, EnumLevelAccess.Read) ||
+                            !(UserRoleAccess.Allows(change.Field, roles, EnumLevelAccess.Write) ||
+                              row.Operation == EnumHistoryType.Add && UserRoleAccess.Allows(change.Field, roles, EnumLevelAccess.Add))) return Forbid();
+                    }
+                    if (row.Operation == EnumHistoryType.Update && row.Parents.Keys.Any(field =>
+                        !UserRoleAccess.Allows(model.FindProperty(field)!.PropertyInfo!, roles, EnumLevelAccess.Read))) return Forbid();
+                    if (row.Operation == EnumHistoryType.Delete && !owner && !CanReadCatalogType(typeof(T), roles)) return Forbid();
+                }
             }
             var receipt = await db.Set<CatalogCommand>().FromSql(
                 $"SELECT * FROM [system].[catalog_commands] WITH (UPDLOCK, HOLDLOCK) WHERE [action_id] = {actionId}")
@@ -198,7 +211,7 @@ public partial class CmdbControllerBase<T>
             }
             foreach (var change in rows)
             {
-                var error = await ApplyCatalogRow(change, parameter, roles, notifications, userId, type, ct);
+                var error = await ApplyCatalogRow(change, parameter, roles, notifications, userId, type, ct, OwnsTeam(change));
                 if (error is not null) return error;
                 db.ChangeTracker.Clear();
             }
@@ -209,6 +222,16 @@ public partial class CmdbControllerBase<T>
         });
         if (result is OkObjectResult) await hub.SendFrontHub(notifications, HttpContext, actionId);
         return result;
+    }
+
+    private static Guid? ManagedTeamId(CatalogRow row)
+    {
+        if (typeof(T) == typeof(Team) && row.Operation == EnumHistoryType.Update &&
+            row.Changes.Any(c => c.Field.Name == nameof(Team.GroupId))) return row.Id;
+        if (typeof(T) != typeof(TeamUser)) return null;
+        if (row.Operation == EnumHistoryType.Delete) return row.Parents.GetValueOrDefault(nameof(TeamUser.TeamId));
+        return row.Operation == EnumHistoryType.Add && row.Changes.All(c => c.Field.Name is nameof(TeamUser.TeamId) or nameof(TeamUser.UserId))
+            ? (Guid?)row.Changes.Find(c => c.Field.Name == nameof(TeamUser.TeamId))?.Value : null;
     }
 
     private static bool CanChangeRoleAccess(List<Role> roles, EnumHistoryType operation, bool copy)
@@ -229,7 +252,7 @@ public partial class CmdbControllerBase<T>
             notifications, userId, new T().GetObjectType(), ct);
 
     private async Task<IActionResult?> ApplyCatalogRow(CatalogRow command, Parameter parameter, List<Role> roles,
-        List<HubOperation> notifications, Guid userId, string type, CancellationToken ct)
+        List<HubOperation> notifications, Guid userId, string type, CancellationToken ct, bool teamOwner = false)
     {
         var (id, operation, changes, parents) = command;
         var creating = operation == EnumHistoryType.Add;
@@ -277,7 +300,7 @@ public partial class CmdbControllerBase<T>
                 !await CanReadCatalogReference(entry, foreignKey, teams, ct)) return Forbid();
             change.Field.SetValue(row, change.Value);
             if (foreignKey is null || change.Value is null) continue;
-            if (!CanReadCatalogType(foreignKey.PrincipalEntityType.ClrType, roles)) return Forbid();
+            if (!(teamOwner && row is TeamUser) && !CanReadCatalogType(foreignKey.PrincipalEntityType.ClrType, roles)) return Forbid();
             if (change.Value is not Guid targetId || targetId == Guid.Empty || targetId == DefaultGuid.ND)
                 return BadRequest($"Поле {change.Field.Name}: выбранный объект недоступен.");
             if (!await CanReadCatalogReference(entry, foreignKey, teams, ct))
@@ -329,7 +352,7 @@ public partial class CmdbControllerBase<T>
         return (null, null);
     }
 
-    private static bool CanReadCatalogType(Type type, List<Role> roles) =>
+    protected static bool CanReadCatalogType(Type type, List<Role> roles) =>
         UserRoleAccess.Allows(type, roles, EnumLevelAccess.Read) || type.GetProperties().Any(p => UserRoleAccess.Allows(p, roles, EnumLevelAccess.Read));
 
     private static Task<bool> CanReadCatalogReference(EntityEntry<T> entry, Microsoft.EntityFrameworkCore.Metadata.IForeignKey key,

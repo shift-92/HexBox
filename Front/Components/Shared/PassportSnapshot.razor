@@ -1,0 +1,162 @@
+@using Common.Models.History
+@using Common.Models.ItSystem
+@using System.Globalization
+@implements IDisposable
+@inject BackService Back
+@inject CurrentUserService CurrentUser
+@inject NavigationManager Navigation
+
+<div class="passport-snapshot pa-3">
+    <div class="passport-history-controls">
+        <label>Дата и время
+            <input type="datetime-local" step="1" @bind="_local" @bind:format="yyyy-MM-ddTHH:mm:ss" />
+        </label>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="ShowDate">Показать</MudButton>
+        @if (_options.Length > 0)
+        {
+            <label>Раздел паспорта
+                <select value="@_type" @onchange="SelectType">
+                    @foreach (var option in _options) { <option value="@option.Code">@option.Title</option> }
+                </select>
+            </label>
+        }
+        @if (_loading) { <MudProgressCircular Indeterminate Size="Size.Small" /> }
+    </div>
+    @if (_inputError is not null) { <MudText Color="Color.Error">@_inputError</MudText> }
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error">@_error</MudAlert>
+    }
+    else if (_page is { } page)
+    {
+        <p>Состояние на <strong>@Local(_instant).ToString("dd.MM.yyyy HH:mm:ss.FFFFFFF").TrimEnd('.')</strong> (ваше время)</p>
+        @if (!page.Exists)
+        {
+            <MudText>На выбранный момент в базе нет версии этой ИТ-системы.</MudText>
+        }
+        else if (page.Rows.Length == 0)
+        {
+            <MudText>На этот момент в разделе нет доступных записей.</MudText>
+        }
+        else if (_type == ItSystem.OBJECT_TYPE)
+        {
+            <dl>
+                @for (var i = 0; i < page.Columns.Length; i++)
+                {
+                    <dt>@(page.Columns[i])</dt><dd>@Display(page.Rows[0][i])</dd>
+                }
+            </dl>
+        }
+        else
+        {
+            <div class="snapshot-table">
+                <table>
+                    <thead><tr>@foreach (var title in page.Columns) { <th scope="col">@title</th> }</tr></thead>
+                    <tbody>
+                    @foreach (var row in page.Rows)
+                    {
+                        <tr>@foreach (var value in row) { <td>@Display(value)</td> }</tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (_starts.Count > 1 || page.Next.HasValue)
+        {
+            <div class="passport-history-controls">
+                <MudButton Disabled="@(_starts.Count <= 1)" OnClick="Previous">Назад</MudButton>
+                <span>Страница @_starts.Count</span>
+                <MudButton Disabled="@(!page.Next.HasValue)" OnClick="Next">Далее</MudButton>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid SystemId { get; set; }
+    [Parameter] public string? At { get; set; }
+    private (Guid System, string? At)? _loaded;
+    private DateTime _instant;
+    private DateTime? _local;
+    private string? _type, _inputError, _error;
+    private bool _loading;
+    private PassportHistoryType[] _options = [];
+    private PassportSnapshotPage? _page;
+    private List<long?> _starts = [null];
+    private CancellationTokenSource? _request;
+    private DateTime Local(DateTime utc) => new(Math.Clamp(utc.Ticks + CurrentUser.TimeZone * TimeSpan.TicksPerMinute, 0, DateTime.MaxValue.Ticks));
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (_loaded == (SystemId, At)) return Task.CompletedTask;
+        _loaded = (SystemId, At);
+        _inputError = null;
+        _instant = DateTime.UtcNow;
+        if (At is not null)
+        {
+            if (!DateTimeOffset.TryParse(At, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date) || date > DateTimeOffset.UtcNow)
+            {
+                _request?.Cancel();
+                _options = [];
+                _page = null;
+                _local = Local(_instant);
+                _error = "Укажите прошедшие дату и время.";
+                return Task.CompletedTask;
+            }
+            _instant = date.UtcDateTime;
+        }
+        _local = Local(_instant);
+        return Load([null]);
+    }
+
+    private Task ShowDate()
+    {
+        if (_local is null) { _inputError = "Укажите дату и время."; return Task.CompletedTask; }
+        var ticks = _local.Value.Ticks - CurrentUser.TimeZone * TimeSpan.TicksPerMinute;
+        if (ticks < 0 || ticks > DateTime.UtcNow.Ticks) { _inputError = "Укажите прошедшие дату и время."; return Task.CompletedTask; }
+        var at = new DateTime(ticks, DateTimeKind.Utc).ToString("O");
+        _inputError = null;
+        if (at == At) return Load([null]);
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("at", at));
+        return Task.CompletedTask;
+    }
+
+    private Task SelectType(ChangeEventArgs args) { _type = args.Value?.ToString(); return Load([null]); }
+    private Task Next() => _page?.Next is long next ? Load([.. _starts, next]) : Task.CompletedTask;
+    private Task Previous() => _starts.Count > 1 ? Load(_starts[..^1]) : Task.CompletedTask;
+
+    private async Task Load(List<long?> starts)
+    {
+        _request?.Cancel();
+        using var request = new CancellationTokenSource();
+        _request = request;
+        _page = null;
+        _error = null;
+        _loading = true;
+        try
+        {
+            var url = $"{ItSystem.OBJECT_TYPE}/{SystemId}/snapshot?at={Uri.EscapeDataString(_instant.ToString("O"))}";
+            if (_type is not null) url += $"&objectType={Uri.EscapeDataString(_type)}";
+            if (starts[^1] is long after) url += $"&after={after}";
+            var json = await Back.Get(url, ct: request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            var page = json.JsonDeserialize<PassportSnapshotPage>() ?? throw new InvalidOperationException();
+            _page = page;
+            _options = page.Exists ? page.Types : [];
+            _type ??= _options.FirstOrDefault()?.Code;
+            _starts = starts;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) when (!request.IsCancellationRequested)
+        {
+            _error = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound }
+                ? "Снимок этой ИТ-системы недоступен." : "Не удалось загрузить снимок. Повторите запрос.";
+            _options = [];
+            _type = null;
+        }
+        finally { if (_request == request) { _request = null; _loading = false; } }
+    }
+
+    private static string Display(string? value) => value switch { null => "Не задано", "" => "Пустая строка", _ => value };
+    public void Dispose() => _request?.Cancel();
+}

@@ -1,0 +1,7 @@
+.passport-snapshot { height: 100%; overflow: auto; }
+.passport-snapshot dl { display: grid; grid-template-columns: minmax(8rem, 32%) 1fr; margin-top: .75rem; }
+.passport-snapshot dt, .passport-snapshot dd, .snapshot-table td, .snapshot-table th { padding: .4rem .65rem; border-bottom: 1px solid var(--mud-palette-table-lines); white-space: pre-wrap; overflow-wrap: anywhere; }
+.passport-snapshot dt { font-weight: 600; }
+.snapshot-table { overflow-x: auto; }
+.snapshot-table table { border-collapse: collapse; min-width: 100%; text-align: start; }
+.snapshot-table th, .snapshot-table td { min-width: 8rem; vertical-align: top; }

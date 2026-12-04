@@ -1,7 +1,6 @@
 @namespace Front.UniversalTables.Components
 @implements IAsyncDisposable
 @using Common.Interfaces.Models
-@using Microsoft.AspNetCore.Components.Sections
 @using Front.UniversalTables.Drafts
 @using Front.UniversalTables.Query
 @inject TableModelRegistry Registry
@@ -16,20 +15,16 @@
     @if(_engine is null) { <TableLoading Label="Загрузка таблицы" /> }
     else
     {
-        <div class="ut-toolbar @(SearchSectionId is not null ? "justify-end" : null)" inert="@(TableBusy ? "inert" : null)">
-            @if (SearchSectionId is null)
-            {
-                @SearchInput
-            }
-            else
-            {
-                <SectionContent SectionId="@SearchSectionId">
-                    <MudTooltip RootClass="ut-appbar-search" Color="Color.Inherit" Placement="Placement.Bottom">
-                        <ChildContent>@SearchInput</ChildContent>
-                        <TooltipContent><div class="cmdb-tooltip">@SearchLabel</div></TooltipContent>
-                    </MudTooltip>
-                </SectionContent>
-            }
+        @foreach (var column in _columnsWithData)
+        {
+            @(column.DataLoader!(new ColumnDataContext(_columnRows, RefreshAsync)))
+        }
+        <div class="ut-toolbar" inert="@(TableBusy ? "inert" : null)">
+            <label class="ut-toolbar-search" data-ut-tooltip="@SearchLabel">
+                <input type="search" class="ut-input" aria-label="@SearchLabel" placeholder="Поиск" value="@_search"
+                       disabled="@(_field is not null || TableBusy)" @oninput="e => ChangeSearch(e.Value?.ToString())" @onkeydown:stopPropagation="true" />
+                <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+            </label>
             @ViewToolbar
             <div class="ut-column-picker">
                 <TableToolbarButton Label="Видимость столбцов" Icon="@Icons.Material.Filled.ViewColumn" PopoverTarget="@_columnSettingsId" Disabled="@(_field is not null)" />
@@ -44,6 +39,11 @@
                                 Icon="@(CanResetSearchAndFilters ? Icons.Material.Filled.FilterAltOff : Icons.Material.Outlined.FilterAltOff)" Color="Color.Error" />
             <TableToolbarButton Label="Сбросить настройки столбцов" Icon="@Icons.Material.Filled.WebAssetOff" Color="Color.Error"
                                 Disabled="@(_field is not null || _userLayout.Count == 0)" OnClick="ResetLayoutAsync" />
+            @if (DeletedObjectsRequested.HasDelegate)
+            {
+                <TableToolbarButton Label="Удалённые объекты" Icon="@Icons.Material.Outlined.DeleteSweep"
+                                    Disabled="@(_field is not null || !CanViewDeletedObjects)" OnClick="DeletedObjectsRequested" />
+            }
             @if (ExportRequested.HasDelegate)
             {
                 <TableToolbarButton Label="Экспорт в Excel" Icon="@Front.Models.Images.XLSX" Color="Color.Success"
@@ -138,9 +138,16 @@
                                     var context=new CellContext(row,key,column,column.Read(row),diff);
                                     var editable = (rowEditable && CanEditColumn(column) && CellEnabled(context, ref rowDraft)) || CanEditInDialog?.Invoke(context) == true;
                                     var missing = Data.IsMissingField(new(key, column.SettingsField));
-                                    <div @key="column.Id" class="@($"ut-cell {(editable ? "" : "ut-cell-readonly")} {(diff.Changed ? "changed" : "")} {(missing ? "ut-required-missing" : "")} {(CanOpenCollection(column) && _field is null && !_bulkBusy ? "ut-collection-link" : "")}")" data-width="@column.Id" data-cell="@column.Id" style="@Width(column)" title="@(missing ? "Заполните обязательное поле для этого этапа заявки" : null)"
+                                    <div @key="column.Id" class="@($"ut-cell {(editable ? "" : "ut-cell-readonly")} {(diff.Changed ? "changed" : "")} {(missing ? "ut-required-missing" : "")} {(CanOpenCollection(column) && _field is null && !_bulkBusy ? "ut-collection-link" : "")}")" data-width="@column.Id" data-cell="@column.Id" style="@Width(column)"
                                         @onclick="()=>ActivateAsync(context)" @onmouseenter="()=>{HoverHeading(null);_hover=context;}" @onmouseleave="()=>_hover=null">
-                                        @CellContent(context)
+                                        @if (column.CellHref?.Invoke(context) is { } href)
+                                        {
+                                            <a href="@href" class="ut-ellipsis mud-link mud-link-underline-hover" @onclick:stopPropagation="true">@CellContent(context)</a>
+                                        }
+                                        else
+                                        {
+                                            @CellContent(context)
+                                        }
                                     </div>
                                 }
                             </div>
@@ -177,7 +184,7 @@
 @if(_field is not null)
 {
     <div class="ut-editor-overlay" @onclick="()=>_dialogEditor ? Task.CompletedTask : SaveCellAsync()" @oncontextmenu="CancelMenu" @oncontextmenu:preventDefault="true"></div>
-    <div class="ut-editor @(_editorMaximized ? "ut-editor-maximized" : null)" style="@(_editorMaximized ? null : _editorStyle)" role="@(_dialogEditor ? "dialog" : null)" aria-label="@_field.Column.Title" @ref="_editorHost" @onkeydown="EditorKeyAsync" @onkeydown:stopPropagation="true">
+    <div @key="_field" class="ut-editor @(_editorMaximized ? "ut-editor-maximized" : null)" style="@(_editorMaximized ? null : _editorStyle)" role="@(_dialogEditor ? "dialog" : null)" aria-label="@_field.Column.Title" @ref="_editorHost" @onkeydown="EditorKeyAsync" @onkeydown:stopPropagation="true">
         @if(_dialogEditor)
         {
             <header class="ut-editor-title">
@@ -211,7 +218,7 @@
     [Parameter,EditorRequired] public ITableLayoutStore LayoutStore {get;set;}=default!;
     [Parameter] public Func<object,bool>? FixedFilter {get;set;}
     [Parameter] public string? QueryScope { get; set; }
-    [Parameter] public object? SearchSectionId { get; set; }
+    [Parameter] public string? HiddenColumn { get; set; }
     [Parameter] public string Height {get;set;}="600px";
     [Parameter] public RenderFragment? Toolbar {get;set;}
     [Parameter] public RenderFragment? ViewToolbar { get; set; }
@@ -219,14 +226,11 @@
     [Parameter] public RenderFragment? RowControlsTooltip { get; set; }
     [Parameter] public bool ReadOnly {get;set;}
     [Parameter] public EventCallback<TableExport> ExportRequested { get; set; }
+    [Parameter] public EventCallback DeletedObjectsRequested { get; set; }
+    [Parameter] public bool CanViewDeletedObjects { get; set; }
     private bool _exporting;
     private bool TableBusy => _exporting || (_bulkBusy && _field is null);
     private const string SearchLabel = "Поиск по видимым столбцам";
-    private RenderFragment SearchInput => @<label class="ut-toolbar-search" data-ut-tooltip="@SearchLabel">
-        <input type="search" class="ut-input" aria-label="@SearchLabel" placeholder="Поиск" value="@_search"
-               disabled="@(_field is not null || TableBusy)" @oninput="e => ChangeSearch(e.Value?.ToString())" @onkeydown:stopPropagation="true" />
-        <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
-    </label>;
 
     private async Task ExportAsync()
     {
@@ -242,7 +246,7 @@
             var exportColumns = columns.Select(column => new TableExportColumn(column.Title,
                 column.Reference is { } reference && references.TryGetValue(reference.TargetType, out var labels)
                     ? labels.Values.Where(label => !string.IsNullOrWhiteSpace(label)).Distinct().Order().ToArray()
-                    : IsBoolean(column) ? ["да", "нет"] : null)).ToArray();
+                    : IsBoolean(column) ? [Options.Format(true, column), Options.Format(false, column)] : null)).ToArray();
             var rows = _rows.Select(row => columns.Select(column => ExportCell(row, column, references)).ToArray());
             await ExportRequested.InvokeAsync(new TableExport(_registration.ObjectType, exportColumns, rows));
         }
@@ -257,7 +261,7 @@
         if (column.Reference is { } reference)
             return FormDraft.ReadPath(row, reference.ForeignKeyPath) is Guid id && references.TryGetValue(reference.TargetType, out var labels)
                 ? labels.GetValueOrDefault(id) : null;
-        if (IsBoolean(column)) return column.Read(row) is bool flag ? (flag ? "да" : "нет") : null;
+        if (IsBoolean(column)) return column.Read(row) is bool flag ? Options.Format(flag, column) : null;
         if (column.ExportValue is { } exportValue) return exportValue(row);
         if (column.Collection is not null) return DisplayText(row, column);
         var value = column.Read(row);
@@ -344,6 +348,9 @@
     }
     [Parameter] public TimeSpan ConfirmationTimeout {get;set;}=TimeSpan.FromSeconds(30);
     private IReadOnlyList<TableColumn> _columns=[];
+    private TableColumn[] _columnsWithData = [];
+    private IReadOnlyList<object> _columnRows = [];
+    private IReadOnlyList<TableColumn> _modelColumns=[];
     private IEnumerable<TableColumn> Visible=>_columns.Where(c=>c.Visible).OrderBy(c=>c.Order).ThenBy(c=>c.Id,StringComparer.Ordinal);
     private TableQueryEngine? _engine;
     private ModelRegistration _registration=default!;
@@ -352,7 +359,7 @@
     private QueryState _query=new();
     private readonly List<TableNotice> _logs=[];
     private readonly string _columnSettingsId = $"ut-column-settings-{Guid.NewGuid():N}";
-    private bool _disposed,_unknown,_focusEditor;
+    private bool _disposed,_unknown;
     private bool _deferCellRefresh;
     private CellContext? _hover,_editing;
     private TableKey? _hoveredControl;
@@ -380,7 +387,9 @@
     {
         _registration=Registry.Get(ModelType);
         _fieldSettings = Services.GetService<ITableFieldSettings>();
-        _columns=_registration.CreateColumns(Services,Data);
+        _modelColumns=_registration.CreateColumns(Services,Data);
+        _columns=HiddenColumn is null ? _modelColumns : [.. _modelColumns.Where(column => column.Id != HiddenColumn)];
+        _columnsWithData = [.. _columns.Where(column => column.DataLoader is not null)];
         _defaultLayout=SnapshotLayout(includeTitles: true);
         _layoutKey=new(Data.Context.SettingsType(_registration.ObjectType),Data.Context.UserId);
         _customMenu=_registration.ConfigureMenu?.Invoke(Services) ?? [];
@@ -412,6 +421,8 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if(_disposed || _engine is null || _viewport.Context is null) return;
+        var renderedField = _field;
+        var editorHost = _editorHost;
         if(_uiInitialization is null)
         {
             _uiInitialization=InitializeUiAsync();
@@ -423,13 +434,8 @@
             await _controller.InvokeVoidAsync("tooltip");
             if (_contextMenu is not null) await _module.InvokeVoidAsync("showRowMenu", _menuHost, _menuX, _menuY, _root);
             if (_selectionChanged) { _selectionChanged = false; await NotifySelectionAsync(); }
-            if (_field is not null && !_dialogEditor && _editing is { } editing)
-                await _controller.InvokeVoidAsync("trackEditor", _editorHost, editing.Entity.Id.ToString(), editing.Column.Id);
-            if (_focusEditor && _field is not null)
-            {
-                await _module.InvokeVoidAsync("focusEditor", _editorHost);
-                _focusEditor = false;
-            }
+            if (renderedField is null || renderedField != _field || editorHost.Context is null || _editing is not { } editing) return;
+            await _controller.InvokeVoidAsync("trackEditor", editorHost, _dialogEditor ? null : editing.Entity.Id.ToString(), editing.Column.Id);
         }
         catch (JSDisconnectedException) { }
     }
@@ -449,7 +455,15 @@
         // При сохранении оставляйте якорь редактора видимым — включая ошибки, ожидающие закрытия.
         if(_engine is null || _deferCellRefresh) return;
         _engine.SearchText = _search;
-        var result=_engine.Apply(ReadRows(),_query,FixedFilter); _rows=result.Rows.ToList(); _total=result.ContextCount;
+        var source = ReadRows();
+        var fixedFilter = FixedFilter;
+        if (_columnsWithData.Length > 0)
+        {
+            _columnRows = fixedFilter is null ? source : [.. source.Where(fixedFilter)];
+            source = _columnRows;
+            fixedFilter = null;
+        }
+        var result=_engine.Apply(source,_query,fixedFilter); _rows=result.Rows.ToList(); _total=result.ContextCount;
         BuildGroups();
         var keys=_rows.Select(Key).ToHashSet();
         if(_selection.RemoveWhere(key=>!keys.Contains(key))>0) _selectionChanged=true;
@@ -491,17 +505,22 @@
             var value=FormDraft.ReadPath(row,reference.ForeignKeyPath);
             return value is Guid id && id != Guid.Empty ? Data.ResolveReference(reference.TargetType,id)?.Label ?? id.ToString() : "";
         }
-        return Options.Format(column.Read(row));
+        return Options.Format(column.Read(row), column);
     }
     private RenderFragment Tooltip(CellContext cell)
     {
+        if (Data.IsMissingField(new(cell.Entity, cell.Column.SettingsField)))
+            return @<div class="ut-error">@TooltipText.RequiredForStage</div>;
         if(cell.Column.TooltipTemplate is { } template) return template(cell);
         if(cell.Column.Reference is { } reference)
         {
             var value=FormDraft.ReadPath(cell.Row,reference.ForeignKeyPath);
             if(value is null || value is string {Length:0} || value is Guid key && key == Guid.Empty) return DescriptionTooltip(null);
-            if(value is Guid id && Data.ResolveReference(reference.TargetType,id) is { } option)
-                return DescriptionTooltip(option.Description ?? (cell.Value as IModel)?.ToDescription() ?? option.Label);
+            if(value is Guid id)
+            {
+                var option = Data.ResolveReference(reference.TargetType,id);
+                return DescriptionTooltip(option?.Description ?? option?.Label ?? id.ToString());
+            }
         }
         if(cell.Value is null || cell.Value is string {Length:0}) return DescriptionTooltip(null);
         if (cell.Value is IModel model) return DescriptionTooltip(model.ToDescription());
@@ -560,7 +579,7 @@
         _filter?.Close(); CloseRowMenu();
         _advancedFilters?.Open();
     }
-    private FormDraft CreateCellDraft(object row, TableColumn column) => FormDraft.ForCell(_registration, _columns, Data.Context, row, column);
+    private FormDraft CreateCellDraft(object row, TableColumn column) => FormDraft.ForCell(_registration, _modelColumns, Data.Context, row, column);
     private bool CanEditColumn(TableColumn column) => column.CellEditable && column.Collection is null &&
         column.PropertyPath != nameof(IModel.Id) && !(Data.Context.Mode == TableMode.Ticket && column.OneToOne);
 
@@ -587,7 +606,7 @@
         double[]? rect;
         try { rect = await _module.InvokeAsync<double[]?>("cellRect", _root, cell.Entity.Id.ToString(), cell.Column.Id); }
         catch (JSDisconnectedException) { return; }
-        if(rect is null || _disposed || (ReadOnly && !directory)) return;
+        if(rect is null || _disposed || _field is not null || (ReadOnly && !directory)) return;
         _editing=cell; _cellDraft=draft; _field=field; _unknown=false;
         _editorStyle=$"left:{N(rect[0])}px;top:{N(rect[1])}px;width:{N(rect[2])}px;min-height:30px";
         if (directory)
@@ -596,8 +615,8 @@
             _viewDirectory = viewOnly || ReadOnly;
             _editorStyle = "left:50%;top:4dvh;bottom:4dvh;transform:translateX(-50%);width:min(820px,94vw);display:flex;flex-direction:column";
         }
+        _hover=null;
         await SetEditorLockAsync(true);
-        _focusEditor=true; _hover=null;
     }
     private async Task SaveCellAsync()
     {

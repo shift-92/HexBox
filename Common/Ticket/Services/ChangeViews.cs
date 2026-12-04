@@ -72,6 +72,8 @@ public sealed class ChangePresenter(ModelRegistry registry, ChangePresentationOp
             return $"{TypeTitle(host.Type)} «{EntityTitle(host, state)}» — указать IP";
         var model = registry.Get(key.Type);
         var field = model.Properties[property];
+        if (value.ValueKind is JsonValueKind.True or JsonValueKind.False && field.GetCustomAttribute<BooleanLabelsAttribute>() is { } labels)
+            return labels.Format(value.GetBoolean());
         if ((Nullable.GetUnderlyingType(field.PropertyType) ?? field.PropertyType) == typeof(DateOnly) &&
             ScalarValues.Read(field, value) is DateOnly date)
             return date.ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture);

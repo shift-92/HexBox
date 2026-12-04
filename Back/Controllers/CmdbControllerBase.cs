@@ -51,7 +51,7 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
         try
         {
             if (!string.IsNullOrEmpty(query.Where)) queryable = queryable.Where(query.Where, query.WhereValues ?? []);
-            if (query.SelectedValues is { } filters) queryable = FilterSelectedValues(queryable, filters);
+            if (query.SelectedValues is { } filters) queryable = (IQueryable<T>)FilterSelectedValues(queryable, filters);
         }
         catch (System.Text.Json.JsonException)
         {
@@ -163,7 +163,7 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
         parameter.Context ??= context;
         var entity = await parameter.Context.Set<T>().FindAsync(item.Id);
         if (entity == null) return BadRequest();
-        parameter.Context.Entry(entity).CurrentValues.SetValues(item);
+        SetModelValues(parameter.Context.Entry(entity), item);
         return await SaveResult(parameter) ?? Ok(entity.Id);
     }
 
@@ -183,8 +183,23 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
         parameter.Context ??= context;
         var entity = await parameter.Context.Set<T>().FindAsync(item.Id);
         if (entity == null) parameter.Context.Add(item);
-        else parameter.Context.Entry(entity).CurrentValues.SetValues(item);
+        else SetModelValues(parameter.Context.Entry(entity), item);
         return await SaveResult(parameter) ?? Ok(item.Id);
+    }
+
+    protected static void SetModelValues(EntityEntry<T> entry, T source)
+    {
+        if (entry.Entity is not IAuditable audit)
+        {
+            entry.CurrentValues.SetValues(source);
+            return;
+        }
+
+        var values = entry.CurrentValues.Clone();
+        values.SetValues(source);
+        values[nameof(IAuditable.PeriodStart)] = audit.PeriodStart;
+        values[nameof(IAuditable.PeriodEnd)] = audit.PeriodEnd;
+        entry.CurrentValues.SetValues(values);
     }
 
     [ApiExplorerSettings(IgnoreApi = true)]
@@ -371,6 +386,16 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
         {
             return Conflict("Родитель алиаса изменился. Обновите данные и повторите операцию.");
         }
+        catch (DbUpdateException ex) when (ex.InnerException is SqlException sql &&
+            sql.Errors.Cast<SqlError>().Any(error => error.Number == 51001 ||
+                error.Number == 547 && error.Message.Contains("CK_dependencies_different_systems", StringComparison.Ordinal)))
+        {
+            return BadRequest(new
+            {
+                message = "Эта зависимость создаёт цикл.",
+                errors = new[] { new ValidationError { Field = nameof(ItSystemDependency.ChildId), Message = "ИТ-система не может зависеть от самой себя напрямую или через другие системы." } }
+            });
+        }
         // необработанные ошибки базы
         catch (DbUpdateException ex) when (ex.InnerException is SqlException sqlEx)
         {
@@ -424,25 +449,54 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
         }
         if (validationErrors.Count > 0) throw new Extensions.ValidationException(validationErrors);
 
+        var requiredOwnership = new HashSet<Guid>();
         // проверка доступов
         if (!system)
         {
-            var permissions = HttpContext.User.FindAll(Configure.ROLE_FIELD_TYPE).ToDictionary(x => x.Value, x => (EnumLevelAccess)int.Parse(x.ValueType));
+            var permissions = HttpContext.User.FindAll(Configure.ROLE_FIELD_TYPE).GroupBy(c => c.Value)
+                .ToDictionary(g => g.Key, g => g.Aggregate(EnumLevelAccess.None, (level, c) => level | (EnumLevelAccess)int.Parse(c.ValueType)));
             List<ValidationError> accessErrors = [];
+            List<Role>? ownerRoles = null;
+            bool RequireOwner(Guid teamId)
+            {
+                if (!User.HasClaim(Configure.AUTHENTICATE_SCHEME, Configure.AUTHENTICATE_SCHEME_USER)) return false;
+                requiredOwnership.Add(teamId);
+                return true;
+            }
             foreach (var entry in trackedEntries)
             {
+                // Прямой пользовательский PATCH, в том числе через навигацию Team.Owners.
+                if (entry.Entity is TeamOwner && entry.State is EntityState.Added or EntityState.Deleted &&
+                    User.HasClaim(Configure.AUTHENTICATE_SCHEME, Configure.AUTHENTICATE_SCHEME_USER))
+                {
+                    ownerRoles ??= await UserRoleAccess.Roles(parameter.Context, HttpContext.GetUserId())
+                        .Include(role => role.Accesses).AsNoTracking().ToListAsync();
+                    var adding = entry.State == EntityState.Added;
+                    var level = adding ? EnumLevelAccess.Add : EnumLevelAccess.Remove;
+                    if (!UserRoleAccess.Allows(typeof(TeamOwner), ownerRoles, level) || !CanReadCatalogType(typeof(TeamOwner), ownerRoles) ||
+                        adding && (!CanReadCatalogType(typeof(Team), ownerRoles) || !CanReadCatalogType(typeof(User), ownerRoles) ||
+                            new[] { nameof(TeamOwner.TeamId), nameof(TeamOwner.UserId) }.Any(name =>
+                                !UserRoleAccess.Allows(typeof(TeamOwner).GetProperty(name)!, ownerRoles, EnumLevelAccess.Read) ||
+                                !UserRoleAccess.Allows(typeof(TeamOwner).GetProperty(name)!, ownerRoles, EnumLevelAccess.Add))))
+                        accessErrors.Add(new ValidationError { Field = TeamOwner.OBJECT_NAME, Message = $"Нет доступа {level}" });
+                    continue;
+                }
                 var entityType = entry.Entity.GetType();
                 var entityAccessAttribute = entityType.GetCustomAttribute<AccessAttribute>();
                 var entityAccess = entityAccessAttribute?.Access;
                 if (entry.State == EntityState.Added)
                 {
                     if (string.IsNullOrEmpty(entityAccess) || entityAccessAttribute == null || !entityAccessAttribute.Levels.HasFlag(EnumLevelAccess.Add)) accessErrors.Add(new ValidationError { Field = entityType.Name, Message = $"Нет доступа {EnumLevelAccess.Add}" });
-                    if (!IsAdmin() && (string.IsNullOrEmpty(entityAccess) || !HasPermission(entityAccess, EnumLevelAccess.Add, permissions))) accessErrors.Add(new ValidationError { Field = entityType.Name, Message = $"Нет доступа {EnumLevelAccess.Add}" });
+                    if (!IsAdmin() && (string.IsNullOrEmpty(entityAccess) || !HasPermission(entityAccess, EnumLevelAccess.Add, permissions)) &&
+                        !(entry.Entity is TeamUser { Groups: null } member && RequireOwner(member.TeamId)))
+                        accessErrors.Add(new ValidationError { Field = entityType.Name, Message = $"Нет доступа {EnumLevelAccess.Add}" });
                 }
                 if (entry.State == EntityState.Deleted)
                 {
                     if (string.IsNullOrEmpty(entityAccess) || entityAccessAttribute == null || !entityAccessAttribute.Levels.HasFlag(EnumLevelAccess.Remove)) accessErrors.Add(new ValidationError { Field = entityType.Name, Message = $"Нет доступа {EnumLevelAccess.Remove}" });
-                    if (!IsAdmin() && (string.IsNullOrEmpty(entityAccess) || !HasPermission(entityAccess, EnumLevelAccess.Remove, permissions))) accessErrors.Add(new ValidationError { Field = entityType.Name, Message = $"Нет доступа {EnumLevelAccess.Remove}" });
+                    if (!IsAdmin() && (string.IsNullOrEmpty(entityAccess) || !HasPermission(entityAccess, EnumLevelAccess.Remove, permissions)) &&
+                        !(entry.Entity is TeamUser && RequireOwner((Guid)entry.Property(nameof(TeamUser.TeamId)).OriginalValue!)))
+                        accessErrors.Add(new ValidationError { Field = entityType.Name, Message = $"Нет доступа {EnumLevelAccess.Remove}" });
                 }
                 if (entry.State == EntityState.Modified)
                 {
@@ -453,12 +507,22 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
                         var finalPropertyPath = propertyAccessAttribute?.Access ?? entityAccess;
                         if (propertyAccessAttribute != null && !propertyAccessAttribute.Levels.HasFlag(EnumLevelAccess.Write)) accessErrors.Add(new ValidationError { Field = property.Metadata.Name, Message = $"Нет доступа {EnumLevelAccess.Write}" });
                         if (string.IsNullOrEmpty(finalPropertyPath)) continue;
-                        if (!IsAdmin() && !HasPermission(finalPropertyPath, EnumLevelAccess.Write, permissions)) accessErrors.Add(new ValidationError { Field = property.Metadata.Name, Message = $"Нет доступа {EnumLevelAccess.Write}" });
+                        if (!IsAdmin() && !HasPermission(finalPropertyPath, EnumLevelAccess.Write, permissions) &&
+                            !(entry.Entity is Team team && property.Metadata.Name == nameof(Team.GroupId) && RequireOwner(team.Id))) accessErrors.Add(new ValidationError { Field = property.Metadata.Name, Message = $"Нет доступа {EnumLevelAccess.Write}" });
                     }
                 }
             }
             if (accessErrors.Count > 0) throw new AccessDeniedException(accessErrors);
         }
+
+        async Task ValidateOwnership()
+        {
+            var userId = HttpContext.GetUserId();
+            if (await parameter.Context.Set<TeamOwner>().CountAsync(owner => owner.UserId == userId && requiredOwnership.Contains(owner.TeamId)) != requiredOwnership.Count)
+                throw new AccessDeniedException([new ValidationError { Field = nameof(Team.Owners), Message = "Нет доступа к управлению командой." }]);
+        }
+        // Проверяем до обращения к AD и повторно в транзакции записи, если назначение отозвали.
+        if (requiredOwnership.Count > 0) await ValidateOwnership();
 
         // Для прямого удаления проверяем связи в одной транзакции с записью, до обработчиков удаления.
         var liveDeletes = trackedEntries.Where(entry => !system && entry.State == EntityState.Deleted).ToArray();
@@ -477,6 +541,7 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
         var membershipChanges = parameter.Context.ChangeTracker.Entries().Where(VmClusterMembership.AffectsMembership).ToArray();
         async Task Persist()
         {
+            if (requiredOwnership.Count > 0) await ValidateOwnership();
             if (manualTeamIds.Length > 0 && await parameter.Context.Set<Team>().AnyAsync(team => manualTeamIds.Contains(team.Id) && team.GroupId.HasValue))
                 throw new Extensions.ValidationException([new ValidationError { Field = nameof(TeamUser.TeamId), Message = "Состав команды определяется группой AD. Для ручного изменения сначала снимите группу с команды." }]);
             foreach (var entry in liveDeletes)
@@ -495,7 +560,7 @@ public partial class CmdbControllerBase<T>(IDbContextFactory<DataContext> dataCo
             await parameter.Context.SaveChangesAsync();
         }
         if (parameter.Context.Database.CurrentTransaction is null && System.Transactions.Transaction.Current is null)
-            await parameter.Context.TransactionAsync(Persist, liveDeletes.Length > 0 || membershipChanges.Length > 0 || manualTeamIds.Length > 0
+            await parameter.Context.TransactionAsync(Persist, liveDeletes.Length > 0 || membershipChanges.Length > 0 || manualTeamIds.Length > 0 || requiredOwnership.Count > 0
                 ? System.Data.IsolationLevel.Serializable : System.Data.IsolationLevel.ReadUncommitted);
         else
             await Persist();

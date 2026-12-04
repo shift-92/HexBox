@@ -10,8 +10,8 @@ public class SubnetController(IDbContextFactory<DataContext> dataContextFactory,
 {
     private readonly IDbContextFactory<DataContext> _dataContextFactory = dataContextFactory;
     private readonly string _url = configuration.GetSection("NetBox:Url").Value ?? throw new InvalidOperationException("Не найден NetBox.Url.");
-    private readonly string _token = "";// configuration.GetSection("NetBox:Token").Value ?? throw new InvalidOperationException("Не найден NetBox.Token.");
-    private readonly string _keyHook = "";// configuration.GetSection("NetBoxHook:Token").Value ?? throw new InvalidOperationException("Не найден NetBoxHook.Token.");
+    private readonly string _token = configuration.GetSection("NetBox:Token").Value ?? throw new InvalidOperationException("Не найден NetBox.Token.");
+    private readonly string _keyHook = configuration.GetSection("NetBoxHook:Token").Value ?? throw new InvalidOperationException("Не найден NetBoxHook.Token.");
 
     [AllowAnonymous]
     [HttpPost, Route("[action]/{ev}")]
@@ -26,18 +26,17 @@ public class SubnetController(IDbContextFactory<DataContext> dataContextFactory,
         {
             case "created":
             case "updated":
-                var subnet = new Subnet
+                var subnet = await context.Set<Subnet>().FirstOrDefaultAsync(x => x.Key == item.Id);
+                if (subnet == null)
                 {
-                    Key = item.Id,
-                    Mask = item.Prefix,
-                    Description = item.Description,
-                    Status = Enum.Parse<EnumSubnetStatus>(item.Status.Value, true)
-                };
+                    subnet = new Subnet { Key = item.Id };
+                    context.Add(subnet);
+                }
+                subnet.Mask = item.Prefix;
+                subnet.Description = item.Description;
+                subnet.Status = Enum.Parse<EnumSubnetStatus>(item.Status.Value, true);
                 var vrf = item.Vrf != null ? await parameter.Context.Set<Vrf>().Where(x => x.Key.Equals(item.Vrf.Id)).FirstOrDefaultAsync() : null;
                 subnet.VrfId = vrf?.Id;
-                var entity = await parameter.Context.Set<Vrf>().FirstOrDefaultAsync(x => x.Key.Equals(subnet.Key));
-                if (entity == null) parameter.Context.Add(subnet);
-                else parameter.Context.Entry(entity).CurrentValues.SetValues(subnet);
                 return await SaveResult(parameter) ?? Ok();
             case "deleted":
                 var s = await parameter.Context.Set<Subnet>().Where(x => x.Key.Equals(item.Id)).FirstOrDefaultAsync();
@@ -69,7 +68,7 @@ public class SubnetController(IDbContextFactory<DataContext> dataContextFactory,
                 VrfId = vrfs.FirstOrDefault(x => x.Key.Equals(item.Vrf?.Id))?.Id,
             };
             var subnet = subnets.FirstOrDefault(x => x.Key.Equals(i.Key));
-            if (subnet != null) parameter.Context.Entry(subnet).CurrentValues.SetValues(i);
+            if (subnet != null) SetModelValues(parameter.Context.Entry(subnet), i);
             else parameter.Context.Set<Subnet>().Add(i);
             updated = updated < item.Updated ? item.Updated : updated;
         }

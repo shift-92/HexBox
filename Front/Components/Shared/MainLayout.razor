@@ -25,19 +25,8 @@
                 padding-inline: 0 !important;
             }
 
-            .cmdb-appbar {
-                transition: none !important;
-            }
-
             .cmdb-body-content {
                 transition: none !important;
-            }
-
-            .cmdb-appbar-mascot {
-                background-image: url('img/mascot.png'), url('img/header_@($"{_layoutService.CurrentPaletteScheme.Replace("#", "")}").png');
-                background-position: center center, left center;
-                background-repeat: no-repeat, repeat-x;
-                background-size: contain, auto;
             }
 
             .cmdb-tooltip-content {
@@ -54,65 +43,29 @@
                 z-index: 2001 !important;
             }
         </style>
-        <MudAppBar Elevation="0" Dense Class="cmdb-appbar-mascot cmdb-appbar">
-            <MudSpacer />
-            <SectionOutlet SectionId="@CatalogSearchSection" />
-            <MudTooltip Text="@FavoriteButtonLabel">
-                <MudIconButton Icon="@(_menu.SavedPage is null ? Icons.Material.Filled.StarBorder : Icons.Material.Filled.Star)"
-                               aria-label="@FavoriteButtonLabel" OnClick="EditFavorite" />
-            </MudTooltip>
-        </MudAppBar>
-        @if (!_layoutService.CurrentNavMenu)
-        {
-            <div @onclick="() => _layoutService.SetNavMenu(!_layoutService.CurrentNavMenu)" class="d-flex align-center cursor-pointer" style="position: absolute; z-index: 1301; left: 0; top: 0;">
-                <MudIcon Icon="@Icons.Material.Filled.KeyboardDoubleArrowRight" Color="Color.Primary" />
-                <MudAvatar Size="Size.Large" Style="background-color: var(--mud-palette-background); border: solid 2px var(--mud-palette-primary);">
-                    @if (_currentUser.Photo.Length == 0)
-                    {
-                        @if (_layoutService.IsDarkMode)
-                        {
-                            <MudImage Src="img/avatar_dark.png" />
-                        }
-                        else
-                        {
-                            <MudImage Src="img/avatar_light.png" />
-                        }
-                    }
-                    else
-                    {
-                        <MudImage Src="@($"api/photo/{_currentUser.UserId}")" />
-                    }
-                </MudAvatar>
-            </div>
-        }
-
-        <MudDrawer Open="_layoutService.CurrentNavMenu" Anchor="Anchor.Start" Variant="DrawerVariant.Mini" Class="pa-2 cmdb-profile" Color="Color.Inherit" Elevation="0" Width="300px" MiniWidth="50px" Breakpoint="Breakpoint.Xs">
+        <MudDrawer Open="_layoutService.CurrentNavMenu" Anchor="Anchor.Start" Variant="DrawerVariant.Mini" ClipMode="DrawerClipMode.Never" Class="pa-2 cmdb-profile" Color="Color.Inherit" Elevation="0" Width="300px" MiniWidth="50px" Breakpoint="Breakpoint.Xs">
             <div class="d-flex flex-column gap-1 align-center justify-end" style="height: 190px; overflow-y: auto; overflow-x: hidden;">
                 @{
                     var roles = _currentUser.Roles().Select(x => x.Name).ToArray();
                 }
+                <button type="button" class="cmdb-profile-toggle"
+                        aria-label="@(_layoutService.CurrentNavMenu ? "Свернуть меню" : "Развернуть меню")" aria-expanded="@(_layoutService.CurrentNavMenu ? "true" : "false")"
+                        @onclick="() => _layoutService.SetNavMenu(!_layoutService.CurrentNavMenu)">
+                    <MudIcon Class="cmdb-profile-chevron" Size="@(_layoutService.CurrentNavMenu ? Size.Medium : Size.Small)" Color="Color.Primary"
+                             Icon="@(_layoutService.CurrentNavMenu ? Icons.Material.Filled.KeyboardDoubleArrowLeft : Icons.Material.Filled.KeyboardDoubleArrowRight)" />
+                    <MudAvatar Class="cmdb-profile-avatar" Size="@(_layoutService.CurrentNavMenu ? Size.Large : Size.Medium)" Style="background-color: var(--mud-palette-background); border: solid 2px var(--mud-palette-primary);">
+                        @if (_currentUser.Photo.Length == 0)
+                        {
+                            <MudImage Src="@(_layoutService.IsDarkMode ? "img/avatar_dark.png" : "img/avatar_light.png")" />
+                        }
+                        else
+                        {
+                            <MudImage Src="@($"api/photo/{_currentUser.UserId}")" />
+                        }
+                    </MudAvatar>
+                </button>
                 @if (_layoutService.CurrentNavMenu)
                 {
-                    <div @onclick="() => _layoutService.SetNavMenu(!_layoutService.CurrentNavMenu)" class="d-flex align-center justify-center cursor-pointer" style="height: 56px; width: 100%;">
-                        <MudIcon Icon="@Icons.Material.Filled.KeyboardDoubleArrowLeft" Color="Color.Primary" />
-                        <MudAvatar Size="Size.Large" Style="background-color: var(--mud-palette-background); border: solid 2px var(--mud-palette-primary);">
-                            @if (_currentUser.Photo.Length == 0)
-                            {
-                                @if (_layoutService.IsDarkMode)
-                                {
-                                    <MudImage Src="img/avatar_dark.png" />
-                                }
-                                else
-                                {
-                                    <MudImage Src="img/avatar_light.png" />
-                                }
-                            }
-                            else
-                            {
-                                <MudImage Src="@($"api/photo/{_currentUser.UserId}")" />
-                            }
-                        </MudAvatar>
-                    </div>
                     <div class="d-flex gap-1">
                         <MudText><b>@_currentUser.Name</b></MudText>
                         <MudTooltip Color="Color.Inherit">
@@ -150,7 +103,6 @@
                 }
                 else
                 {
-                    <div style="height: 56px;"></div>
                     <MudTooltip Color="Color.Inherit" Placement="Placement.Right">
                         <ChildContent>
                             <MudButton DropShadow="false" Variant="Variant.Filled" Style="height: 36px; min-width: 36px; max-width: 36px;"><MudIcon Icon="@Icons.Material.Filled.Group" /></MudButton>
@@ -351,12 +303,18 @@
                             var childColor = _menu.IsActive(child) ? Color.Primary : Color.Default;
                             @if (_layoutService.CurrentNavMenu)
                             {
-                                <MudButton DropShadow="false" Size="Size.Small" Variant="Variant.Filled" Color="childColor" Class="ml-4 d-flex justify-start" Style="min-height: 22px; min-width: 270px;" Href="@child.Href" Disabled="@child.Disabled">
-                                    <div class="d-flex justify-start gap-2">
-                                        <MudIcon Size="Size.Small" Icon="@child.Icon" />
-                                        <MudText Typo="Typo.body2" Style="white-space: nowrap;">@child.Name</MudText>
-                                    </div>
-                                </MudButton>
+                                var isFavorite = item == _menu.Group;
+                                <MudTooltip Disabled="@(!isFavorite)" Placement="Placement.Right" Arrow Color="Color.Inherit" RootClass="d-flex justify-center cmdb-menu-child">
+                                    <ChildContent>
+                                        <MudButton DropShadow="false" Size="Size.Small" Variant="Variant.Filled" Color="childColor" Class="ml-4 d-flex justify-start" Style="min-height: 22px; width: min(270px, calc(100% - 16px));" Href="@child.Href" Disabled="@child.Disabled">
+                                            <div class="d-flex justify-start gap-2" style="max-width: 100%;">
+                                                <MudIcon Size="Size.Small" Icon="@child.Icon" />
+                                                <MudText Typo="Typo.body2" Style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">@child.Name</MudText>
+                                            </div>
+                                        </MudButton>
+                                    </ChildContent>
+                                    <TooltipContent><div class="cmdb-tooltip-content">@child.Name</div></TooltipContent>
+                                </MudTooltip>
                             }
                             else
                             {
@@ -374,12 +332,17 @@
                         }
                         @if (item == _menu.Group)
                         {
-                            <MudButton DropShadow="false" Size="Size.Small" Variant="Variant.Filled" Class="flex-shrink-0"
-                                       StartIcon="@Icons.Material.Filled.Settings" OnClick="ManageFavorites"
-                                       aria-label="Управление избранным" title="Управление избранным"
-                                       Style="@(_layoutService.CurrentNavMenu ? "min-width: 270px; justify-content: flex-start;" : "min-width: 32px; padding-inline: 8px;")">
-                                @if (_layoutService.CurrentNavMenu) { <span>Управление избранным</span> }
-                            </MudButton>
+                            <MudTooltip Placement="Placement.Right" Arrow Color="Color.Inherit">
+                                <ChildContent>
+                                    <MudButton DropShadow="false" Size="Size.Small" Variant="Variant.Filled" Class="flex-shrink-0"
+                                               StartIcon="@Icons.Material.Filled.Settings" OnClick="ManageFavorites"
+                                               aria-label="Управление избранным"
+                                               Style="@(_layoutService.CurrentNavMenu ? "min-width: 270px; justify-content: flex-start;" : "min-width: 32px; padding-inline: 8px;")">
+                                        @if (_layoutService.CurrentNavMenu) { <span>Управление избранным</span> }
+                                    </MudButton>
+                                </ChildContent>
+                                <TooltipContent><div class="cmdb-tooltip-content">Управление избранным</div></TooltipContent>
+                            </MudTooltip>
                         }
                     }
                 }
@@ -428,11 +391,21 @@
                 }
             </div>
         </MudDrawer>
-        <MudMainContent Class="cmdb-body-content">
-            <div class="pa-4">
+        <MudMainContent Class="cmdb-body-content pt-0">
+            <div class="cmdb-page pa-4">
+                <div class="d-flex align-center gap-1">
+                    <div class="flex-grow-1 overflow-hidden">
+                        <SectionOutlet SectionId="@PageToolbarSection" />
+                    </div>
+                    <span class="cmdb-favorite-action">
+                        <MudIconButton Size="Size.Small" Icon="@(_menu.SavedPage is null ? Icons.Material.Filled.StarBorder : Icons.Material.Filled.Star)"
+                                       aria-label="@FavoriteButtonLabel" OnClick="EditFavorite" Color="Color.Primary" />
+                        <span class="cmdb-favorite-hint" aria-hidden="true">@FavoriteButtonLabel</span>
+                    </span>
+                </div>
                 <ErrorBoundary @ref="_boundary">
                     <ChildContent>
-                        <CascadingValue Value="_menu">@Body</CascadingValue>
+                        <div class="overflow-auto"><CascadingValue Value="_menu">@Body</CascadingValue></div>
                     </ChildContent>
                     <ErrorContent Context="ex">
                         @if (ex is AggregateException aggEx)
@@ -464,8 +437,8 @@ else
     <Load />
 }
 
-        @code {
-    public static readonly object CatalogSearchSection = new();
+@code {
+    internal static readonly object PageToolbarSection = new();
     [CascadingParameter] public Task<AuthenticationState>? AuthenticationStateTask { get; set; }
     [Inject] private LayoutService _layoutService { get; set; } = default!;
     [Inject] private IDialogService _dialogService { get; set; } = default!;
@@ -534,19 +507,14 @@ else
             _isRender = true;
             StateHasChanged();
             if (_currentUser.UserId != Guid.Empty)
-            {
-                _events.LayoutInvalidated += FavoritesInvalidated;
-                _fragmentReceiver = DotNetObjectReference.Create(this);
-                _fragmentListener = await _js.InvokeAsync<IJSObjectReference>("watchFavoriteFragment", _fragmentReceiver);
-                await LoadFavorites();
-            }
+                await Task.WhenAll(_layoutService.ApplySavedThemeAsync(), InitializeFavoritesAsync());
         }
         catch (JSDisconnectedException) { }
     }
 
     private async Task UpdateMenu(string type, Guid sessionId, Guid userId, EventHubService.Operation Operation, string? message)
     {
-        if (RoleAccessPolicy.Events.Contains(type))
+        if (RoleAccessPolicy.Events.Contains(type) || type == Common.Models.Team.TeamOwner.OBJECT_TYPE)
         {
             await _currentUser.SetMenu(_webData);
             await InvokeAsync(() => { RefreshNavigation(); StateHasChanged(); });

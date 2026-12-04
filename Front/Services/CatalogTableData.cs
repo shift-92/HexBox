@@ -5,8 +5,6 @@ using DirectoryUser = Common.Models.User.User;
 using Front.Models.Cmdb.ItSystem;
 using Common.Models.Rule;
 using IpModel = Common.Models.Ip.Ip;
-using Common.Models.Hardware;
-using Common.Models.Shd;
 using Common.Interfaces.Models;
 using Front.UniversalTables.Configuration;
 using Front.UniversalTables.Models;
@@ -45,6 +43,10 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
     private readonly Func<T, bool>? _rowFilter;
     private readonly Func<IEnumerable<IModel>>? _linkedRows;
     private readonly IServiceProvider _services;
+    private readonly bool _ownedTeamsOnly;
+    private readonly Guid? _memberTeam;
+    private bool OwnMemberTeam => _memberTeam is Guid teamId && _user.OwnsTeam(teamId);
+    private bool OwnerScope => _ownedTeamsOnly && _user.OwnedTeams().Any() || OwnMemberTeam;
     public bool ReadOnly { get; init; }
     internal Func<IModel, bool>? EditReferenceFilter { get; init; }
     public bool IsCatalogCreation { get; }
@@ -64,12 +66,14 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
         : this(webData, user, registry, services, rowFilter, forCreation, null) { }
 
     internal CatalogTableData(WebDataService webData, CurrentUserService user, TableModelRegistry registry, IServiceProvider services,
-        Func<T, bool>? rowFilter, bool forCreation, Func<IEnumerable<IModel>>? linkedRows)
+        Func<T, bool>? rowFilter, bool forCreation, Func<IEnumerable<IModel>>? linkedRows, bool ownedTeamsOnly = false, Guid? memberTeam = null)
     {
         _webData = webData;
         _setting = webData.GetCache(typeof(T));
         _user = user;
         _registry = registry;
+        _ownedTeamsOnly = ownedTeamsOnly && typeof(T) == typeof(TeamModel);
+        _memberTeam = typeof(T) == typeof(TeamUser) ? memberTeam : null;
         _rowFilter = rowFilter;
         _linkedRows = linkedRows;
         _services = services;
@@ -86,12 +90,16 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
 
     private MetaDataService.Meta? Meta(Type type) => _webData.Meta.MetaData.GetValueOrDefault(_webData.GetCache(type).Name);
 
-    public bool CanReadReferenceType(Type type) => CatalogFieldAccess.CanReadModel(_user, Meta(type));
+    public bool CanReadReferenceType(Type type) => CatalogFieldAccess.CanReadModel(_user, Meta(type)) ||
+        OwnerScope && (type == typeof(TeamModel) || type == typeof(TeamUser) || type == typeof(DirectoryUser) ||
+            _ownedTeamsOnly && (type == typeof(TeamGroup) || type == typeof(DirectoryGroup)));
 
     public bool CanReadField(Type type, string property)
     {
         var separator = property.IndexOf('.');
-        if (separator < 0) return HasAccess && _user.IsAccess(Meta(type)?.Fields.FirstOrDefault(field => field.Name == property), EnumLevelAccess.Read);
+        if (separator < 0) return HasAccess && (_user.IsAccess(Meta(type)?.Fields.FirstOrDefault(field => field.Name == property), EnumLevelAccess.Read) ||
+            OwnerScope && (type == typeof(TeamModel) && property is nameof(TeamModel.Name) or nameof(TeamModel.GroupId) ||
+                type == typeof(TeamUser) && property is nameof(TeamUser.TeamId) or nameof(TeamUser.UserId)));
         var navigation = property[..separator];
         var key = type.GetProperty(nameof(IModel.Id));
         return key is not null && ColumnMetadata.StringArgument(key, nameof(Common.Attributes.MainObjectAttribute)) == navigation &&
@@ -101,25 +109,27 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
 
     public bool CanReadCollection(Type elementType, string foreignKey) => HasAccess && CanReadReferenceType(elementType);
     public bool CanReadCollectionItem(IModel item) => _webData.GetData().TryGetValue(item.GetObjectType(), out var setting)
-        && setting.CanReadRow(item, _user);
+        && setting.CanReadRow(item, _user) && (!OwnerScope || item switch
+        {
+            TeamModel team => _user.OwnsTeam(team.Id),
+            TeamUser member => _user.OwnsTeam(member.TeamId),
+            _ => true
+        });
 
     public IModel? FindReadableItem(Type type, Guid id)
     {
         if (!HasAccess || !CanReadReferenceType(type) ||
             !_webData.GetData().TryGetValue(_registry.Get(type).ObjectType, out var setting)) return null;
-        return setting.Rows.FirstOrDefault(item => item.Id == id && setting.CanReadRow(item, _user));
+        return setting.Rows.FirstOrDefault(item => item.Id == id && CanReadCollectionItem(item));
     }
 
-    public int CountReadableItems(Type type, IEnumerable<IModel> items)
-    {
-        var cache = _webData.GetCache(type);
-        return items.Count(item => cache.CanReadRow(item, _user));
-    }
+    public int CountReadableItems(Type type, IEnumerable<IModel> items) => items.Count(CanReadCollectionItem);
 
     public void RefreshRows()
     {
         List<T> rows = !HasAccess ? [] : _linkedRows is null ? _webData.GetList<T>(_user)
             : _linkedRows().Cast<T>().Where(row => CanReadCollectionItem(row)).ToList();
+        if (_ownedTeamsOnly) rows.RemoveAll(row => !_user.OwnsTeam(row.Id));
         if (_rowFilter is not null) rows.RemoveAll(row => !_rowFilter(row));
         // Индексируем только ссылки из доступных колонок и строк текущей выборки.
         var references = new Dictionary<(Type, Guid), IModel>();
@@ -137,9 +147,9 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
     public IReadOnlyList<object> Rows(Type type) => type == typeof(T) ? _rows : [];
     public ModelRegistration Registration => _registry.Get(typeof(T));
     public IReadOnlyList<TableColumn> CollectionColumns { get; }
-    public bool CanCreateRows => !ReadOnly && HasAccess && Registration.CatalogCreate && _canFillCreationForm &&
-        _user.IsAccess(Meta(typeof(T)), EnumLevelAccess.Add) && Registration.AvailableCreationKey(_rows) != Guid.Empty;
-    public bool CanDeleteRows => !ReadOnly && CatalogFieldAccess.CanManage(_user, _setting.Name) && HasAccess && Registration.CatalogDelete is not null && _user.IsAccess(Meta(typeof(T)), EnumLevelAccess.Remove);
+    public bool CanCreateRows => !ReadOnly && HasAccess && Registration.CatalogCreate && (OwnMemberTeam || _canFillCreationForm &&
+        _user.IsAccess(Meta(typeof(T)), EnumLevelAccess.Add)) && Registration.AvailableCreationKey(_rows) != Guid.Empty;
+    public bool CanDeleteRows => !ReadOnly && CatalogFieldAccess.CanManage(_user, _setting.Name) && HasAccess && Registration.CatalogDelete is not null && (OwnMemberTeam || _user.IsAccess(Meta(typeof(T)), EnumLevelAccess.Remove));
     private T? DeletableRow(TableKey key)
     {
         if (key.ObjectType != _setting.Name || !CanDeleteRows || Registration.CatalogDelete!.ProtectedKeys?.Contains(key.Id) == true)
@@ -231,11 +241,16 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
             message += $" · {label}";
         return TableNotice.ByUser(DateTimeOffset.UtcNow, change.UserId, actor, message, change.ActionId) with { AffectedRows = rows.Length };
     }
-    public ITableDataSource CreationData() => new CatalogTableData<T>(_webData, _user, _registry, _services, _rowFilter, forCreation: true) { ReadOnly = this.ReadOnly };
-    public bool CanWriteField(Type type, string property) => !ReadOnly && CatalogFieldAccess.CanWrite(_webData, _user, _webData.GetCache(type).Name, property, IsCatalogCreation);
+    public ITableDataSource CreationData() => new CatalogTableData<T>(_webData, _user, _registry, _services, _rowFilter, forCreation: true, linkedRows: null, memberTeam: _memberTeam) { ReadOnly = this.ReadOnly };
+    public bool CanWriteField(Type type, string property) => !ReadOnly && (CatalogFieldAccess.CanWrite(_webData, _user, _webData.GetCache(type).Name, property, IsCatalogCreation) ||
+        type == typeof(T) && (IsCatalogCreation && OwnMemberTeam && property is nameof(TeamUser.TeamId) or nameof(TeamUser.UserId) ||
+            !IsCatalogCreation && type == typeof(TeamModel) && property == nameof(TeamModel.GroupId) && _user.OwnedTeams().Any()));
     public bool CanEditRows => _editableFields.Any(property => CanWriteField(typeof(T), property));
     internal bool CanEditColumn(string field) => _editableFields.Contains(field) && CanWriteField(typeof(T), field);
+    internal bool CanEditGroup(Guid teamId) => !ReadOnly && (_user.OwnsTeam(teamId) ||
+        CatalogFieldAccess.CanWrite(_webData, _user, TeamModel.OBJECT_TYPE, nameof(TeamModel.GroupId)));
     public bool CanEdit(TableKey key) => key.ObjectType == _setting.Name && CanEditRows &&
+        (typeof(T) != typeof(TeamModel) || _editableFields.Any(field => field != nameof(TeamModel.GroupId)) || CanEditGroup(key.Id)) &&
         _rows.Any(row => row.Id == key.Id && (_rowFilter?.Invoke(row) ?? true) && CanReadCollectionItem(row));
     public RowState GetRowState(TableKey key) => new(false, false);
     public CellDifference GetDifference(CellKey key) => CellDifference.None;
@@ -261,13 +276,14 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
         var fullLabel = forExport ? _user.IsAdmin() : _user.IsAccess(meta, EnumLevelAccess.Read);
         var readable = fullLabel ? null :
             meta.Fields.Where(f => _user.IsAccess(f, EnumLevelAccess.Read)).Select(f => f.Name).ToHashSet();
-        if (readable is { Count: 0 } && !_user.IsAccess(meta, EnumLevelAccess.Read)) yield break;
+        if (readable is { Count: 0 } && !(OwnerScope && !forExport && CanReadReferenceType(type))) yield break;
         var catalogLabel = _links.FirstOrDefault(link => link.TargetType == type)?.CatalogLabel;
         HashSet<Guid>? directoryGroups = null;
         if (!forExport && typeof(T) == typeof(TeamModel) && type == typeof(TeamGroup) && CanReadReferenceType(typeof(DirectoryGroup)))
         {
             directoryGroups = [];
             var showName = CanReadField(typeof(DirectoryGroup), nameof(DirectoryGroup.Name));
+            var showId = CanReadField(typeof(DirectoryGroup), nameof(DirectoryGroup.Id));
             var showPath = CanReadField(typeof(DirectoryGroup), nameof(DirectoryGroup.DistinguishedName));
             foreach (var group in _webData.GetList<DirectoryGroup>(_user))
             {
@@ -276,14 +292,19 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
                 var target = new TeamGroup { Id = group.Id, Name = name };
                 if (EditReferenceFilter?.Invoke(target) == false) continue;
                 directoryGroups.Add(group.Id);
-                yield return new(group.Id, name) { Item = target, DirectoryPath = showPath ? group.DistinguishedName : null };
+                yield return new(group.Id, name)
+                {
+                    Item = target,
+                    Description = Common.Models.ModelDescription.Join(showName ? group.Name : null, showId ? group.Id.ToString() : null),
+                    DirectoryPath = showPath ? group.DistinguishedName : null
+                };
             }
         }
         foreach (var item in setting.Rows)
         {
-            if ((id.HasValue && item.Id != id) || item.Id == Guid.Empty || directoryGroups?.Contains(item.Id) == true || !setting.CanReadRow(item, _user) ||
+            if ((id.HasValue && item.Id != id) || item.Id == Guid.Empty || directoryGroups?.Contains(item.Id) == true || !CanReadCollectionItem(item) ||
                 (!forExport && EditReferenceFilter?.Invoke(item) == false)) continue;
-            if (catalogLabel is not null) yield return new(item.Id, catalogLabel(item) ?? item.Id.ToString()) { Item = item };
+            if (catalogLabel is not null) yield return CatalogLabelOption(item, catalogLabel, item);
             else if (HasRelatedLabel(item)) yield return Option(item);
             else if (readable is null) yield return forExport ? new(item.Id, item.ToString()) : Option(item);
             else
@@ -296,9 +317,19 @@ public sealed class CatalogTableData<T> : ICatalogTableData where T : class, IMo
 
     private ReferenceOption CatalogOption(Type type, IModel item) =>
         _links.FirstOrDefault(link => link.TargetType == type)?.CatalogLabel is { } label
-            ? new(item.Id, label(item) ?? item.Id.ToString()) { Item = type == typeof(DirectoryUser) ? item : null } : Option(item);
+            ? CatalogLabelOption(item, label, type == typeof(DirectoryUser) ? item : null) : Option(item);
 
-    private static bool HasRelatedLabel(IModel item) => PassportLabels.Supports(item) || item is HardwareMain or IHardwareProfile or ShdLunCluster or IpModel
+    private ReferenceOption CatalogLabelOption(IModel item, Func<IModel, string?> format, IModel? optionItem)
+    {
+        var label = format(item) ?? item.Id.ToString();
+        return new(item.Id, label)
+        {
+            Item = optionItem,
+            Description = HasRelatedLabel(item) ? _webData.PassportReference(item, _user)?.Description ?? label : label
+        };
+    }
+
+    private static bool HasRelatedLabel(IModel item) => PassportLabels.Supports(item) || item is IpModel
         or RuleServerNet or RuleExternalNet or RuleExternalIp or RuleUserNet or RuleUserNetAccess or RuleNetObjectSubnet;
 
     private ReferenceOption Option(IModel item) => HasRelatedLabel(item)

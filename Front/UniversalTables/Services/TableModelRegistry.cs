@@ -39,7 +39,7 @@ public sealed class ModelRegistration(Type type, string objectType, string title
         configure(services, true, null).Where(column => column.CanEditInCatalog(creating)).ToArray();
     internal bool CanReadColumn(TableColumn column, ITableDataSource data)
     {
-        if (column.IsComputed && !(data.Context.Mode == TableMode.Ticket ? column.ShowInTicket : data.Context.IsCatalog)) return false;
+        if (column.IsComputed && !(data.Context.Mode == TableMode.Ticket ? column.ShowInTicket : data.Context.IsCatalog || column.ShowInLivePassport)) return false;
         if (!column.IsComputed && column.Collection is null) return data.CanReadField(Type, column.SettingsField);
         var paths = ReadPaths(column);
         return paths.Length == 0 || paths.Any(path => path.Allows(data));

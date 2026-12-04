@@ -21,7 +21,7 @@ public sealed class FormDraft
     public List<CollectionDraft> Collections { get; }=[];
     private readonly Dictionary<string,JsonElement> _fixed=[];
     private readonly string[] _alternativeParents;
-    private readonly bool _catalogCell;
+    internal bool IsCell { get; }
     private FieldDraft? _input;
     public bool IsFixed(string field) => _fixed.ContainsKey(field);
     internal FormDraft(FormDraft child)
@@ -43,7 +43,7 @@ public sealed class FormDraft
         if(kind is not (ChangeKind.Add or ChangeKind.Copy or ChangeKind.Edit)) throw new ArgumentException("Недопустимый тип формы.");
         if(kind!=ChangeKind.Add && (source is not IModel || !registration.Type.IsInstanceOfType(source))) throw new ArgumentException("Требуется исходная модель.");
         ModelType=registration.Type; Context=context; Kind=kind;
-        _catalogCell = cellOperation && context.IsCatalog;
+        IsCell = cellOperation;
         _alternativeParents = registration.CatalogDelete is { MutuallyExclusive: true } relation ? relation.Parents : [];
         Source=source as IModel;
         SourceId=Source?.Id;
@@ -110,7 +110,7 @@ public sealed class FormDraft
 
     internal void SetInputValue(FieldDraft field, object? value)
     {
-        if (!_catalogCell || field.Column.ValuesChanged is null) { SetValue(field, value); return; }
+        if (!IsCell || field.Column.ValuesChanged is null) { SetValue(field, value); return; }
         if (!Fields.Contains(field) || IsDisabled(field)) throw new InvalidOperationException("Поле недоступно для редактирования.");
         // При посимвольном вводе промежуточное пустое значение не должно очищать соседнюю границу диапазона.
         field.ApplyValue(value);

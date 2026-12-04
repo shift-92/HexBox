@@ -48,6 +48,20 @@ public class TicketApproval : IModel, IAuditable, ISequence
     [Select(nameof(GroupKey))]
     public string GroupKey { get; set; } = string.Empty;
 
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
+
     [Display(Name = "Автор")]
     [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [Select(nameof(UserBy))]
@@ -73,7 +87,8 @@ public class TicketApproval : IModel, IAuditable, ISequence
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
 
-    public override string ToString() => Id.ToString();
+    public override string ToString() => ModelDescription.Join(ModelDescription.NameOrId(Type?.Name, TypeId),
+        Order.ToString(), ModelDescription.NameOrId(Role?.Name, RoleId));
 
     public string ToDescription() => ToString();
 }

@@ -1,0 +1,41 @@
+.rule-ticket-summary, .rule-ticket-heading {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+}
+.rule-ticket-summary {
+    min-width: 0;
+}
+.rule-ticket-summary > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.rule-ticket-summary button {
+    flex-shrink: 0;
+}
+.rule-ticket-history {
+    margin: auto;
+    max-width: 95vw;
+    max-height: 65vh;
+    overflow: auto;
+    padding: 1rem;
+    color: var(--mud-palette-text-primary);
+    background: var(--mud-palette-surface);
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius);
+    box-shadow: var(--mud-elevation-8);
+}
+.rule-ticket-heading {
+    justify-content: space-between;
+    margin-bottom: .5rem;
+}
+.rule-ticket-heading button {
+    padding-inline: .5rem;
+}
+.rule-ticket-history li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    padding-block: .25rem;
+}

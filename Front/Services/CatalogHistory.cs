@@ -30,6 +30,22 @@ public sealed class CatalogHistory<T> where T : class, IModel
     public static string? FieldName(TableColumn? column) =>
         column is { IsComputed: false, Collection: null } ? column.Reference?.ForeignKeyPath ?? column.PropertyPath : null;
 
+    internal bool IsTemporal => _meta?.IsTemporal == true;
+    internal bool CanViewDeleted => IsTemporal && _user.IsAccess(_meta, EnumLevelAccess.History) && CanViewHistoryField(nameof(IModel.Id)) &&
+        CanViewHistoryField(nameof(IAuditable.PeriodEnd));
+    internal bool CanViewDeletedBy => CanViewHistoryField(nameof(IAuditable.UserBy));
+
+    private bool CanViewHistoryField(string name)
+    {
+        var field = _meta?.Fields.FirstOrDefault(f => f.Name == name);
+        return _user.IsAccess(field, EnumLevelAccess.Read) && _user.IsAccess(field, EnumLevelAccess.History);
+    }
+
+    internal string[] DeletedFields() => _columns.OrderBy(pair => pair.Value.Order)
+        .Where(pair => pair.Value.Visible && pair.Key is not (nameof(IModel.Id) or nameof(IAuditable.PeriodStart) or
+            nameof(IAuditable.PeriodEnd) or nameof(IAuditable.UserBy) or nameof(IAuditable.ServiceBy) or nameof(ISequence.SequenceId)) &&
+            CanViewHistoryField(pair.Key)).Select(pair => pair.Key).ToArray();
+
     public string[] FieldsFor(Guid id, string? field)
     {
         if (_meta is null || !_data.Rows(typeof(T)).Cast<T>().Any(row => row.Id == id) ||
@@ -68,8 +84,12 @@ public sealed class CatalogHistory<T> where T : class, IModel
 
     internal bool IsUserReference(string field) => _columns[field].Reference?.TargetType == typeof(Common.Models.User.User);
 
-    public string? FormatValue(string field, string? value) =>
-        _columns[field].Reference is { } link && Guid.TryParse(value, out var id)
+    public string? FormatValue(string field, string? value)
+    {
+        var column = _columns[field];
+        if (column.BooleanLabels is { } labels && bool.TryParse(value, out var flag)) return labels.Format(flag);
+        return column.Reference is { } link && Guid.TryParse(value, out var id)
             ? _data.ResolveReference(link.TargetType, id)?.Label ?? value
             : value;
+    }
 }

@@ -10,23 +10,23 @@
 <section @ref="_panel" class="ut-filter ut-paged-filter @(_maximized ? "ut-filter-maximized" : null)" style="@($"position-anchor:{Anchor}")"
       popover="manual" role="dialog" aria-label="@($"Фильтр — {Column.Title}")"
       @onkeydown="KeyDown" @onkeydown:stopPropagation="true" tabindex="-1">
-    <header><strong>@Column.Title</strong><DialogHeaderActions Maximized="_maximized" Resize="() => _maximized = !_maximized" Close="Cancel" /></header>
+    <header><strong>@Column.Title</strong><DialogHeaderActions TableTooltips Maximized="_maximized" Resize="() => _maximized = !_maximized" Close="Cancel" /></header>
     <fieldset class="ut-filter-operations">
         <legend>Операция</legend>
         <div>
-            <button type="button" aria-label="@PickLabel" title="@PickLabel" aria-pressed="@Pressed(_pick)" @onclick="Pick">
+            <button type="button" aria-label="@PickLabel" data-ut-tooltip="@PickLabel" aria-pressed="@Pressed(_pick)" @onclick="Pick">
                 <MudIcon Icon="@(IsDate ? Icons.Material.Filled.DateRange : Images.Operation.IN)" Size="Size.Small" />
             </button>
             @if (Column.Kind == PagedFilterKind.Text)
             {
-                <button type="button" aria-label="Содержит" title="Содержит" aria-pressed="@Pressed(!_pick && !_exact)" @onclick="() => Manual(false)">
+                <button type="button" aria-label="Содержит" data-ut-tooltip="Содержит" aria-pressed="@Pressed(!_pick && !_exact)" @onclick="() => Manual(false)">
                     <MudIcon Icon="@Images.Operation.CONTAINS" Size="Size.Small" />
                 </button>
             }
             @if (Column.Kind is not (PagedFilterKind.Choice or PagedFilterKind.Enum))
             {
                 var label = IsDate ? "В диапазоне" : "Равно";
-                <button type="button" aria-label="@label" title="@label" aria-pressed="@Pressed(!_pick && (_exact || IsDate))" @onclick="() => Manual(true)">
+                <button type="button" aria-label="@label" data-ut-tooltip="@label" aria-pressed="@Pressed(!_pick && (_exact || IsDate))" @onclick="() => Manual(true)">
                     <MudIcon Icon="@(IsDate ? Images.Operation.BETWEEN : Images.Operation.EQUALS)" Size="Size.Small" />
                 </button>
             }
@@ -88,7 +88,7 @@
     private DateFilterTree? _tree;
     private bool _hasEmptyDate, _pick, _reading;
     private string? _loadError;
-    private bool IsDate => Column.Kind == PagedFilterKind.Date;
+    private bool IsDate => Column.IsDate;
     private string PickLabel => IsDate ? "Выбор дат (дерево)" : "Массив";
     private static string Pressed(bool value) => value ? "true" : "false";
     private ElementReference _panel;

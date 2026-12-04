@@ -75,8 +75,10 @@ public partial class IpSelectionDialog : IDisposable
         Cache.WebDataEvent += CacheChanged;
     }
 
-    private ReferenceOption VrfOption(Vrf vrf) => new(vrf.Id, vrf.Name) { Description = !Data.Context.IsCatalog && Cache.CanReadField(vrf, nameof(vrf.Description), User) ? vrf.ToDescription() : null };
-    private ReferenceOption SubnetOption(Subnet subnet) => new(subnet.Id, subnet.Mask) { Description = !Data.Context.IsCatalog && Cache.CanReadField(subnet, nameof(subnet.Description), User) ? subnet.ToDescription() : null };
+    private ReferenceOption VrfOption(Vrf vrf) =>
+        Cache.PassportReference(vrf, User) ?? new(vrf.Id, vrf.Id.ToString());
+    private ReferenceOption SubnetOption(Subnet subnet) =>
+        Cache.PassportReference(subnet, User) ?? new(subnet.Id, subnet.Id.ToString());
     private IEnumerable<ReferenceOption> VrfOptions() => Cache.IpVrfs.Where(v => (!Data.Context.IsCatalog || Data.CanReadCollectionItem(v)) &&
         v.Subnets.Any(s => s.Status == EnumSubnetStatus.Active && (!Data.Context.IsCatalog || Data.CanReadCollectionItem(s)))).Select(VrfOption);
     private IEnumerable<ReferenceOption> SubnetOptions() => Subnets.Select(SubnetOption);

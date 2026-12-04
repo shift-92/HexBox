@@ -18,6 +18,6 @@ public class UserSetting : IModel, ISequence
 
     public string GetObjectType() => OBJECT_TYPE;
     public string GetObjectName() => OBJECT_NAME;
-    public override string ToString() => Type;
+    public override string ToString() => ModelDescription.Join(ModelDescription.NameOrId(User?.Login, UserId), Type);
     public string ToDescription() => ToString();
 }

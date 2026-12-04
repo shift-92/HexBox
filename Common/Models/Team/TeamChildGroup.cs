@@ -39,7 +39,7 @@ public class TeamChildGroup : IModel, ISequence
 
     public string GetObjectName() => OBJECT_NAME;
 
-    public override string ToString() => Id.ToString();
+    public override string ToString() => ModelDescription.Join(ModelDescription.NameOrId(Group?.Name, GroupId), Key.ToString());
 
     public string ToDescription() => ToString();
 }

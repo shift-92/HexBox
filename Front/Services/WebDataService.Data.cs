@@ -74,6 +74,7 @@ public partial class WebDataService
         RegisterCommon<TeamGroup>(disabledExport: true);
         RegisterCommon<TeamModel>(disabledExport: true);
         RegisterCommon<TeamUser>(disabledExport: true);
+        RegisterCommon<TeamOwner>(disabledExport: true);
 
         RegisterCommon<RoleModel>(disabledExport: true);
         RegisterCommon<RoleAccess>(disabledExport: true);
@@ -102,8 +103,7 @@ public partial class WebDataService
         RegisterCommon<Contragent>();
         RegisterCommon<Agreement>(canReadRow: (agreement, user) => user.IsAdmin() ||
             agreement.Team?.TeamUsers.Any(member => member.UserId == user.UserId) == true);
-        RegisterCommon<HardwareMain>(canReadRow: CanReadHardware, historyTypes: [HardwareMain.OBJECT_TYPE,
-            HardwareServer.OBJECT_TYPE, HardwareShd.OBJECT_TYPE, HardwareSan.OBJECT_TYPE, HardwareBackup.OBJECT_TYPE, HardwareOther.OBJECT_TYPE]);
+        RegisterCommon<HardwareMain>(canReadRow: CanReadHardware);
         RegisterCommon<HardwareSan>(canReadRow: CanReadProfile);
         RegisterCommon<HardwareBackup>(canReadRow: CanReadProfile);
         RegisterCommon<BackupType>();
@@ -143,12 +143,13 @@ public partial class WebDataService
         RegisterCommon<TicketType>(disabledExport: true);
         RegisterCommon<TicketApproval>(disabledExport: true);
         RegisterCommon<FieldSetting>(disabledExport: true);
+        RegisterCommon<ItSystemDependency>();
         _dataByType = _data.Values.ToDictionary(cache => cache.Type);
         _relations = new CatalogRelations(_data);
 
-        void RegisterCommon<T>(bool disabledExport = false, Func<T, CurrentUserService, bool>? canReadRow = null, string[]? historyTypes = null) where T : class, Common.Interfaces.Models.IModel, new()
+        void RegisterCommon<T>(bool disabledExport = false, Func<T, CurrentUserService, bool>? canReadRow = null) where T : class, Common.Interfaces.Models.IModel, new()
         {
-            var cache = new CommonModelCache<T>(this, ++i, disabledExport, canReadRow, historyTypes);
+            var cache = new CommonModelCache<T>(this, ++i, disabledExport, canReadRow);
             _data.Add(cache.Name, cache);
         }
     }

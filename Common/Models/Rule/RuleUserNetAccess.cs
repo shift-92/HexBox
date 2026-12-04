@@ -62,6 +62,20 @@ public class RuleUserNetAccess : IModel, IAuditable, ISequence
     [Select(nameof(AccessPermission))]
     public DateOnly? AccessPermission { get; set; }
 
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
+
     [HistoryIgnore]
     [Display(Name = "Автор")]
     [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
@@ -86,6 +100,6 @@ public class RuleUserNetAccess : IModel, IAuditable, ISequence
     public string GetObjectType() => OBJECT_TYPE;
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
-    public override string ToString() => Id.ToString();
-    public string ToDescription() => ToString();
+    public override string ToString() => NetworkDescriptions.Full.Format(this, shortLabel: true);
+    public string ToDescription() => NetworkDescriptions.Full.Format(this);
 }

@@ -1,0 +1,32 @@
+@using Front.UniversalTables.Services
+
+<div class="ut4-field">
+    <label for="@_id">@Title</label>
+    <small class="ut4-field-status" id="@(_id + "-status")">
+        @(CurrentAssignments ? "Текущие назначения · только для чтения" : ReadOnly ? "Только для чтения" : null)
+    </small>
+    <button id="@_id" type="button" class="ut-input passport-assignment @(ReadOnly ? "ut-input-readonly" : null)"
+            aria-haspopup="dialog" aria-describedby="@(_id + "-status")" @onclick="Opened">
+        @if (UserIds.Length > 0 && Data is not null)
+        {
+            <UserGroupView UserIds="UserIds" Data="Data" />
+        }
+        else
+        {
+            <span>@(string.IsNullOrEmpty(Value) ? "Не задано" : Value)</span>
+        }
+        <MudIcon Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" />
+    </button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public Guid[] UserIds { get; set; } = [];
+    [Parameter] public ITableDataSource? Data { get; set; }
+    [Parameter] public bool ReadOnly { get; set; }
+    [Parameter] public bool CurrentAssignments { get; set; }
+    [Parameter, EditorRequired] public EventCallback Opened { get; set; }
+
+    private readonly string _id = $"passport-assignment-{Guid.NewGuid():N}";
+}

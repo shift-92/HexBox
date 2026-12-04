@@ -80,7 +80,8 @@ public static class DataExtension
         var myAccess = isAdmin ? access.Levels : myAccesses.TryGetValue(access.Access, out var m) ? (access.Levels & m) : EnumLevelAccess.None;
 
         List<Dictionary<string, object?>> fields = [];
-        var dbProperties = (context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(T))?.GetProperties() ?? []).ToArray();
+        var entityType = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(T));
+        var dbProperties = (entityType?.GetProperties() ?? []).ToArray();
         var properties = typeof(T).GetProperties();
         foreach (var property in properties)
         {
@@ -137,6 +138,7 @@ public static class DataExtension
         return new Data.Meta
         {
             DisplayName = typeof(T).GetCustomAttribute<DisplayAttribute>()?.Name ?? type,
+            IsTemporal = entityType?.IsTemporal() ?? false,
             Access = access.Access,
             AccessLevels = access.Levels,
             AccessLevelsString = access.Levels.ToString(),

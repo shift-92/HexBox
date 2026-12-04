@@ -44,6 +44,13 @@ public class FeedBack : IModel
     public string GetObjectType() => OBJECT_TYPE;
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
-    public override string ToString() => Id.ToString();
+    public override string ToString()
+    {
+        var author = User?.GetFullName();
+        if (string.IsNullOrWhiteSpace(author)) author = User?.Login;
+        if (string.IsNullOrWhiteSpace(author)) author = UserId == Guid.Empty ? null : UserId.ToString();
+        return ModelDescription.Join(ModelDescription.UtcTime(DateTimeUtc), author);
+    }
+
     public string ToDescription() => ToString();
 }

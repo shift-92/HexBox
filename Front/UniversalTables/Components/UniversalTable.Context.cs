@@ -16,6 +16,7 @@ public partial class UniversalTable
     [Parameter] public EventCallback<IReadOnlyList<TableKey>> DeleteSelectedRequested {get;set;}
     [Parameter] public EventCallback<TableKey> RestoreRequested {get;set;}
     [Parameter] public IReadOnlyList<TableMenuItem> ViewMenuItems { get; set; } = [];
+    [Parameter] public IReadOnlyList<TableMenuItem> ObjectViewMenuItems { get; set; } = [];
     private IReadOnlyList<TableMenuItem> _customMenu=[];
     private IReadOnlyList<TableMenuItem> _menuItems=[];
     private TableMenuContext? _contextMenu;
@@ -61,9 +62,15 @@ public partial class UniversalTable
         if(!ReadOnly && DeleteSelectedRequested.HasDelegate) items.Add(Item("delete-selected","Удалить выделенные",410,()=>DeleteSelectedRequested.InvokeAsync(deleteKeys),
             ()=>deleteKeys.Count>0 && deleteKeys.All(CanDeleteRow)));
         items.Add(Item("ungroup","Отменить все группировки",500,()=>{_groups.Clear();_collapsed.Clear();BuildGroups();return Task.CompletedTask;},()=>_groups.Count>0));
-        if(!ReadOnly && row is not null && HasRowActions)
+        if (row is not null)
         {
-            items.Add(new() {Id="object",Title="Объект",Order=600,Children=ObjectMenuItems(row)});
+            IReadOnlyList<TableMenuItem> actions = !ReadOnly && HasRowActions ? ObjectMenuItems(row) : [];
+            TableMenuItem[] children = [.. actions, .. ObjectViewMenuItems];
+            items.Add(new()
+            {
+                Id = "object", Title = "Объект", Order = 600, Children = children,
+                Visible = context => children.Any(item => item.IsVisible(context))
+            });
         }
         if(group && column is not null) items.Add(Item("ungroup-column",$"Убрать группировку по «{column.Title}»",510,()=>{_groups.Remove(column.Id);_collapsed.Clear();BuildGroups();return Task.CompletedTask;},()=>_groups.Contains(column.Id)));
         if(column is not null && !group)
@@ -202,7 +209,7 @@ public partial class UniversalTable
             if (changes.Count == 0) { Log("В выделенных строках уже установлено это значение.", false); return; }
             if (editor is not null) editor.Busy = true;
             var label = source.Column.Reference is { } reference && value is Guid id
-                ? Data.ResolveEditReference(reference.TargetType, id)?.Label : value is null ? null : Options.Format(value);
+                ? Data.ResolveEditReference(reference.TargetType, id)?.Label : value is null ? null : Options.Format(value, source.Column);
             if (await Dialogs.ShowMessageBoxAsync("Изменить выделенные строки",
                 $"Поле «{source.Column.Title}», значение «{label ?? "пусто"}». Выделено строк: {selected.Count}. Изменится: {changes.Count}.",
                 yesText:"Применить", cancelText:"Отмена") != true || _disposed) return;

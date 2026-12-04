@@ -9,7 +9,7 @@ public partial class ItSystemController(IDbContextFactory<DataContext> dataConte
     private readonly IDbContextFactory<DataContext> _dataContextFactory = dataContextFactory;
     private readonly ConnectionHub _hub = hub;
     private readonly string _url = configuration.GetSection("Jira:Url").Value ?? throw new InvalidOperationException("Не найден Jira.Url.");
-    private readonly string _token = "";// configuration.GetSection("Jira:Token").Value ?? throw new InvalidOperationException("Не найден Jira.Token.");
+    private readonly string _token = configuration.GetSection("Jira:Token").Value ?? throw new InvalidOperationException("Не найден Jira.Token.");
 
     /// <summary>
     /// Обновить IT системы

@@ -7,12 +7,15 @@
 @inject CurrentUserService CurrentUser
 @inject WebDataService WebData
 @inject TableQueryUrl QueryUrl
+@inject IDialogService Dialogs
 @implements IDisposable
 
 <CatalogTable TModel="ItSystemModel" RowFilter="@(MineOnly ? MySystem : null)">
     <ViewToolbar>
         <TableToolbarButton Label="Мои системы" Icon="@Icons.Material.Filled.Person" Color="@(MineOnly ? Color.Primary : Color.Default)"
                             Pressed="@(MineOnly ? "true" : "false")" OnClick="ToggleMine" />
+        <TableToolbarButton Label="Схема связей" Icon="@Icons.Material.Filled.Hub" OnClick="OpenGraph"
+                            Disabled="@(!ItSystemGraph.CanRead(WebData, CurrentUser))" />
     </ViewToolbar>
     <RowControls Context="system">
         @if (system.Deleted)
@@ -56,6 +59,14 @@
     private bool MineOnly => Mine == "1";
 
     private void ToggleMine() => QueryUrl.WriteParameters(new Dictionary<string, object?> { ["mine"] = MineOnly ? null : "1" });
+
+    private Task OpenGraph()
+    {
+        var parameters = new DialogParameters<ItSystemGraph>();
+        if (MineOnly) parameters.Add(d => d.StartFilter, MySystem);
+        return Dialogs.ShowAsync<ItSystemGraph>("Схема связей ИТ-систем", parameters,
+            Helper.DialogOptions with { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true });
+    }
 
     private bool MySystem(ItSystemModel system) => CurrentUser.HasPassportAssignment(system) ||
         system.Administrators.Any(link => link.UserId == CurrentUser.UserId);

@@ -56,7 +56,7 @@ public class TicketAction : IModel, ISequence
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
 
-    public override string ToString() => Id.ToString();
+    public override string ToString() => ModelDescription.Join(Ticket?.GetDisplayKey() ?? TicketId.ToString(), Sequence.ToString());
 
     public string ToDescription() => ToString();
 }

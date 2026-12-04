@@ -79,5 +79,5 @@ public class ApiLog : IModel, ISequence
     public string GetObjectName() => OBJECT_NAME;
     public string GetTitle() => TITLE;
     public override string ToString() => TraceId;
-    public string ToDescription() => $"{Method} {Path} ({Status})";
+    public string ToDescription() => ModelDescription.Join(TraceId, $"{Method} {Path}".Trim(), Status.ToString());
 }

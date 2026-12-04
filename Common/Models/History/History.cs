@@ -63,6 +63,15 @@ public class History : IModel, ISequence
     public string GetObjectType() => OBJECT_TYPE;
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
-    public override string ToString() => Id.ToString();
-    public string ToDescription() => ToString();
+    private string ObjectLabel => $"{Type} {Key}".Trim();
+    public override string ToString() => ModelDescription.Join(ObjectLabel, ModelDescription.UtcTime(DateTimeUtc));
+    public string ToDescription() => ModelDescription.Join(ObjectLabel, ActionTitle(Action), ModelDescription.UtcTime(DateTimeUtc));
+
+    public static string ActionTitle(EnumHistoryType action) => action switch
+    {
+        EnumHistoryType.Add => "Создание",
+        EnumHistoryType.Update => "Изменение",
+        EnumHistoryType.Delete => "Удаление",
+        _ => action.ToString()
+    };
 }

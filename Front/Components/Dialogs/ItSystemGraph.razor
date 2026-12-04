@@ -1,0 +1,40 @@
+<MudDialog>
+    <TitleContent><TitleDialog MudDialog="Dialog" CloseRequested="Dialog.Cancel" @bind-Height="_height" /></TitleContent>
+    <DialogContent>
+        <div class="graph-tools">
+            <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Disabled="@(_history.Count == 0)" OnClick="Back">Назад</MudButton>
+            <div class="graph-search">
+                <MudAutocomplete T="SystemOption" Label="ИТ-система" Value="_focus" ValueChanged="SelectSystem"
+                                 SearchFunc="Search" ToStringFunc="@(system => system?.Name ?? string.Empty)"
+                                 Strict="false" MaxItems="40" Margin="Margin.Dense" Variant="Variant.Outlined" Dense>
+                    <MoreItemsTemplate><MudText Class="px-4 py-2">Уточните название системы</MudText></MoreItemsTemplate>
+                </MudAutocomplete>
+            </div>
+            <div class="graph-direction">
+                <MudSelect T="Direction" Label="Направление" Value="_direction" ValueChanged="ChangeDirection"
+                           Margin="Margin.Dense" Variant="Variant.Outlined" Dense>
+                    <MudSelectItem Value="Direction.All">Все связи</MudSelectItem>
+                    <MudSelectItem Value="Direction.Outgoing">От чего зависит</MudSelectItem>
+                    <MudSelectItem Value="Direction.Incoming">Кто зависит</MudSelectItem>
+                </MudSelect>
+            </div>
+        </div>
+        <div class="graph-frame" style="@($"height: {_height}")">
+            <div class="graph-canvas" @ref="_canvas" tabindex="0" role="group"
+                 aria-label="@($"Связи ИТ-системы {_focus?.Name}. Стрелками выберите соседнюю систему, Enter для перехода.")"></div>
+            <span class="mud-sr-only" @ref="_announcement" role="status"></span>
+            @if (_focus is null || _neighbors.Length == 0)
+            {
+                <span class="graph-note" role="status">@(_focus is null ? "Нет доступных систем" : "Нет доступных связей")</span>
+            }
+            @if (_focus is not null)
+            {
+                <div class="graph-viewport" role="group" aria-label="Масштаб схемы">
+                    <MudIconButton Icon="@Icons.Material.Filled.Remove" aria-label="Уменьшить" OnClick='() => Viewport("out")' />
+                    <MudIconButton Icon="@Icons.Material.Filled.Add" aria-label="Увеличить" OnClick='() => Viewport("in")' />
+                    <MudIconButton Icon="@Icons.Material.Filled.CenterFocusStrong" aria-label="Вписать схему" OnClick='() => Viewport("fit")' />
+                </div>
+            }
+        </div>
+    </DialogContent>
+</MudDialog>

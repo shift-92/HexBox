@@ -39,6 +39,20 @@ public class Team : IModel, INameDescription, IAuditable, ISequence
     [MainObject(nameof(Group))]
     public Guid? GroupId { get; set; }
 
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
+
     [Display(Name = "Автор")]
     [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [Select(nameof(UserBy))]
@@ -57,6 +71,9 @@ public class Team : IModel, INameDescription, IAuditable, ISequence
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     [HistoryIgnore]
     public TeamGroup? Group { get; set; }
+
+    [PredictField(nameof(TeamOwner.TeamId))]
+    public virtual ICollection<TeamOwner> Owners { get; set; } = [];
 
     [PredictField(nameof(TeamUser.TeamId))]
     public virtual ICollection<TeamUser> TeamUsers { get; set; } = [];
@@ -81,5 +98,5 @@ public class Team : IModel, INameDescription, IAuditable, ISequence
 
     public override string ToString() => Name;
 
-    public string ToDescription() => ToString();
+    public string ToDescription() => $"{Name} / {Description}";
 }

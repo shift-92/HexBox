@@ -18,6 +18,7 @@ public sealed record CollectionBinding(Type ElementType, string ForeignKey);
 internal sealed record CatalogCollectionTarget(Type Type, string ForeignKey, Func<object, IEnumerable<IModel>> Rows);
 internal sealed record CollectionPresentation(Func<object, string> Text, Func<IModel, string> ItemLabel, ColumnReadRequirement[]? Requirements, bool RequireForeignKey);
 public sealed record CellContext(object Row, TableKey Entity, TableColumn Column, object? Value, CellDifference Difference);
+internal sealed record ColumnDataContext(IReadOnlyList<object> Rows, Func<Task> Refresh);
 public sealed record FilterChoiceContext(TableColumn Column, object? Row, System.Text.Json.JsonElement Value, string Label, bool Available);
 public sealed class FieldDraft
 {
@@ -57,6 +58,8 @@ public sealed class TableColumn
 {
     public bool IsComputed { get; init; }
     public bool ShowInTicket { get; init; }
+    internal bool ShowInLivePassport { get; set; }
+    internal RenderFragment<ColumnDataContext>? DataLoader { get; set; }
     internal ColumnReadPath[]? ReadPaths { get; set; }
     internal string? ReadAccessNote { get; set; }
     internal CollectionPresentation? CollectionPresentation { get; set; }
@@ -100,6 +103,7 @@ public sealed class TableColumn
     public bool Required { get; set; }
     internal ValidationAttribute[] Validators { get; set; } = [];
     internal string? NetworkMask { get; set; }
+    internal BooleanLabelsAttribute? BooleanLabels { get; set; }
     internal bool NullableText { get; set; }
     public bool CopyValue { get; set; } = true;
     public string? InheritFromFixedParent { get; set; }
@@ -114,6 +118,7 @@ public sealed class TableColumn
     public Func<object, string>? SearchText { get; set; }
 
     public RenderFragment<CellContext>? CellTemplate { get; set; }
+    public Func<CellContext, string?>? CellHref { get; set; }
     public RenderFragment<CellContext>? TooltipTemplate { get; set; }
     public RenderFragment<FilterChoiceContext>? FilterTemplate { get; set; }
     public Func<object,object?>? FilterChoiceValue { get; set; }
@@ -124,6 +129,7 @@ public sealed class TableColumn
     {
         if ((SearchText ?? CatalogText) is { } text) return text(row);
         if (Reference is { } reference) return reference.ReadNavigation?.Invoke(row)?.ToString();
-        return Read(row)?.ToString();
+        var value = Read(row);
+        return value is bool flag && BooleanLabels is { } labels ? $"{labels.Format(flag)} {flag}" : value?.ToString();
     }
 }

@@ -4,22 +4,22 @@
 
 ## Получить токен для интеграции
 
-Для сервисной интеграции нужны зарегистрированный в HexBox сервис, его OAuth-клиент и назначенные права. Получите у администратора адрес Back, адрес издателя токенов (включая путь к realm), идентификатор клиента и способ получения его секрета. Для обычной сервисной учётной записи также нужен GUID пользователя HexBox, от имени которого выполняется работа.
+Для сервисной интеграции нужны зарегистрированный в CMDB сервис, его OAuth-клиент и назначенные права. Получите у администратора адрес Back, адрес издателя токенов (включая путь к realm), идентификатор клиента и способ получения его секрета. Для обычной сервисной учётной записи также нужен GUID пользователя CMDB, от имени которого выполняется работа.
 
-Пример для PowerShell читает настройки из переменных окружения. В `HEXBOX_BACK_URL` укажите адрес Back без `/api`, в `HEXBOX_ISSUER` — адрес издателя без конечного пути выдачи токена. Передайте секрет через окружение процесса из хранилища вашей интеграции.
+Пример для PowerShell читает настройки из переменных окружения. В `CMDB_BACK_URL` укажите адрес Back без `/api`, в `CMDB_ISSUER` — адрес издателя без конечного пути выдачи токена. Передайте секрет через окружение процесса из хранилища вашей интеграции.
 
 ```powershell
-$back = $env:HEXBOX_BACK_URL.TrimEnd('/')
-$issuer = $env:HEXBOX_ISSUER.TrimEnd('/')
+$back = $env:CMDB_BACK_URL.TrimEnd('/')
+$issuer = $env:CMDB_ISSUER.TrimEnd('/')
 $form = @{
     grant_type    = 'client_credentials'
-    client_id     = $env:HEXBOX_CLIENT_ID
-    client_secret = $env:HEXBOX_CLIENT_SECRET
+    client_id     = $env:CMDB_CLIENT_ID
+    client_secret = $env:CMDB_CLIENT_SECRET
 }
 $token = Invoke-RestMethod -Method Post -Uri "$issuer/protocol/openid-connect/token" -ContentType 'application/x-www-form-urlencoded' -Body $form
 $headers = @{
     Authorization  = "Bearer $($token.access_token)"
-    'cmdb-user-id' = $env:HEXBOX_USER_ID
+    'cmdb-user-id' = $env:CMDB_USER_ID
 }
 ```
 

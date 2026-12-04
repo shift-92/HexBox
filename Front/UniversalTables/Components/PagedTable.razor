@@ -1,10 +1,11 @@
 @namespace Front.UniversalTables.Components
 @typeparam TItem
-@implements IDisposable
+@implements IAsyncDisposable
 @using Front.UniversalTables.Query
 @inject TableQueryUrl QueryUrl
+@inject IJSRuntime JS
 
-<div class="ut" style="@($"height:{Height}")">
+<div @ref="_root" class="ut" style="@($"height:{Height}")">
     @if (_urlFilter is not null || DataRevision != _loadedRevision)
     {
         <div class="ut-toolbar">
@@ -40,8 +41,9 @@
                     @foreach (var column in Columns)
                     {
                         var filtered = _filters.ContainsKey(column.Field);
+                        var filterLabel = $"Фильтр — {column.Title}";
                         <div class="ut-heading-actions" role="cell" style="@($"width:{column.Width}")">
-                            <button type="button" title="@($"Фильтр — {column.Title}")" aria-label="@($"Фильтр — {column.Title}")" class="@(filtered ? "active" : null)"
+                            <button type="button" data-ut-tooltip="@filterLabel" aria-label="@filterLabel" class="@(filtered ? "active" : null)"
                                     style="@($"anchor-name:{Anchor(column)}")" @onclick="() => _editing = column">
                                 <MudIcon Icon="@(filtered ? Icons.Material.Filled.FilterAlt : Icons.Material.Outlined.FilterAlt)" />
                             </button>
@@ -117,6 +119,8 @@
     private static readonly int[] PageSizes = [10, 25, 50, 100];
     private long _loadedRevision;
     private CancellationTokenSource? _request;
+    private ElementReference _root;
+    private IJSObjectReference? _tooltips;
     private bool _disposed;
     private readonly Dictionary<string, PagedFilterValue> _filters = [];
     private string? _urlFilter;
@@ -260,10 +264,33 @@
         }
     }
 
-    public void Dispose()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "./universal-tables/tooltip.js");
+            if (_disposed) return;
+            var tooltips = await module.InvokeAsync<IJSObjectReference?>("attachTooltip", _root);
+            if (_disposed) await ReleaseTooltips(tooltips);
+            else _tooltips = tooltips;
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private static async ValueTask ReleaseTooltips(IJSObjectReference? tooltips)
+    {
+        if (tooltips is null) return;
+        await using (tooltips)
+            await tooltips.InvokeVoidAsync("dispose");
+    }
+
+    public async ValueTask DisposeAsync()
     {
         _disposed = true;
         QueryUrl.Changed -= UrlChanged;
         _request?.Cancel();
+        try { await ReleaseTooltips(_tooltips); }
+        catch (JSDisconnectedException) { }
     }
 }

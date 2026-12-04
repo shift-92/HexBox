@@ -128,6 +128,7 @@ public sealed class TicketSession
         IReadOnlyList<object> ReferenceRows(Type type) => !AccessRevoked &&
             LiveTableData.IsExternalReference(type)
             ? LiveTableData.CatalogRows(type, cache, currentUser) : [];
+        var network = new NetworkDescriptions(ReadLabelField, FindLabelRow);
         Data = new(new(TableMode.Ticket, currentUser.UserId, Id), registry, ReferenceRows, t => _rows[t], t => _rows.ContainsKey(t), t => _deleted[t],
                 k => new(_current.Entities[new(k.ObjectType, k.Id)].IsDeleted, !_original.Entities.ContainsKey(new(k.ObjectType, k.Id))), Difference, _ => true, k => OriginalRow(new(k.ObjectType, k.Id)),
                 CanReadSnapshotField)
@@ -152,7 +153,7 @@ public sealed class TicketSession
                             ? $"{ip.Address} — {host.GetObjectName()} {owner.Name}" : ip.Address;
                     }
                 }
-                return label is null ? ReferenceOption.FromModel(row) : new(row.Id, label) { Item = row, Description = label };
+                return label is null ? ReferenceOption.FromModel(row) : new(row.Id, label) { Item = row, Description = network.TryFormat(row) ?? label };
             },
             CachedReference = row => AccessRevoked ? null : cache.PassportReference(row, currentUser),
             CollectionItemAccess = item => !AccessRevoked && (!LiveTableData.IsCatalogReference(item.GetType()) ||
@@ -361,8 +362,10 @@ public sealed class TicketSession
         {
             return new(true, Presenter.Value(key, cell.ColumnId, before, _original), Presenter.Value(key, cell.ColumnId, after, _current));
         }
-        var type = Schema.Get(key.Type).Properties.GetValueOrDefault(cell.ColumnId)?.PropertyType;
-        return new(true, TableOptions.FormatJsonValue(before, type), TableOptions.FormatJsonValue(after, type));
+        var property = Schema.Get(key.Type).Properties.GetValueOrDefault(cell.ColumnId);
+        var labels = property?.GetCustomAttribute<BooleanLabelsAttribute>();
+        return new(true, TableOptions.FormatJsonValue(before, property?.PropertyType, booleanLabels: labels),
+            TableOptions.FormatJsonValue(after, property?.PropertyType, booleanLabels: labels));
     }
 
     // Индекс только итоговых отличий: удаление свеже-добавленной строки или полная отмена правки остаются в журнале, но не должны подсвечивать коллекцию.

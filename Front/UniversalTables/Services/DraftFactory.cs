@@ -5,7 +5,10 @@ using Front.UniversalTables.Models;
 
 namespace Front.UniversalTables.Services;
 
-public sealed record FormSession(FormDraft Draft,IReadOnlyList<TableColumn> Columns);
+public sealed record FormSession(FormDraft Draft,IReadOnlyList<TableColumn> Columns)
+{
+    public string? HiddenColumn { get; init; }
+}
 
 public sealed class DraftFactory(TableModelRegistry registry,IServiceProvider services,ITableDefaultsProvider defaults)
 {

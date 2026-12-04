@@ -60,7 +60,7 @@ internal static class PagedFilterLink
     {
         var values = rule.Values;
         if (values.Count == 0) return null;
-        if (column.Kind == PagedFilterKind.Date)
+        if (column.IsDate)
         {
             if (rule.Operator == FilterOperator.DateTree)
             {

@@ -1,54 +1,71 @@
-﻿@page "/administrator/import"
+@page "/administrator/import"
 @attribute [Authorize]
 @implements IDisposable
+@inject ExcelService _excel
+@inject CurrentUserService _currentUser
+@inject WebDataService _webData
+@inject ISnackbar _snack
 
-<PageTitle>Импорт</PageTitle>
+<PageTitle>Импорт и экспорт</PageTitle>
 
 @if (_isRender)
 {
-    <NavMenuBreadcrumb Name="Импорт" />
-    <div class="pr-3 pb-4">
-        <MudGrid>
-            <MudItem xs="6">
-                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.FileDownload" Variant="Variant.Filled" Color="Color.Primary" FullWidth Class="mb-2" DropShadow="false" OnClick="() => Export()" Disabled="_load" Style="justify-content: start;"><MudText>Экспортировать всё</MudText></MudButton>
-            </MudItem>
-            <MudItem xs="6">
-                <MudFileUpload T="IBrowserFile" FilesChanged="x => Import(x)" Disabled="_load" Class="mb-2">
-                    <CustomContent>
-                        <MudButton OnClick="@context.OpenFilePickerAsync" Size="Size.Small" StartIcon="@Icons.Material.Filled.FileUpload" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Style="justify-content: start;"><MudText>Импортировать всё</MudText></MudButton>
-                    </CustomContent>
-                    <SelectedTemplate />
-                </MudFileUpload>
-            </MudItem>
-        </MudGrid>
-    </div>
-    <MudTextField @bind-Value="_search" Placeholder="Поиск" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
-    <div style="height: calc(100vh - var(--mud-appbar-height) - 166px); overflow-y: auto;">
-        <MudGrid>
-            <MudItem xs="6">
-                @foreach (var data in _webData.GetData().Where(x => !x.Value.DisabledExport && (string.IsNullOrWhiteSpace(_search) || x.Key.Contains(_search, StringComparison.OrdinalIgnoreCase) || x.Value.DisplayName.Contains(_search, StringComparison.OrdinalIgnoreCase))).OrderBy(x => x.Value.Order))
-                {
-                    <MudButton OnClick="() => Export(data.Key)" Size="Size.Small" StartIcon="@Icons.Material.Filled.FileDownload" Variant="Variant.Filled" Color="Color.Primary" FullWidth Class="mb-2" DropShadow="false" Disabled="_load" Style="justify-content: start;"><MudText>@data.Value.DisplayName (@data.Key)</MudText></MudButton>
-                }
-            </MudItem>
-            <MudItem xs="6">
-                @foreach (var data in _webData.GetData().Where(x => !x.Value.DisabledExport && (string.IsNullOrWhiteSpace(_search) || x.Key.Contains(_search, StringComparison.OrdinalIgnoreCase) || x.Value.DisplayName.Contains(_search, StringComparison.OrdinalIgnoreCase))).OrderBy(x => x.Value.Order))
-                {
-                    <MudFileUpload T="IBrowserFile" FilesChanged="x => Import(x, data.Key)" Disabled="_load" Class="mb-2">
-                        <CustomContent>
-                            <MudButton OnClick="@context.OpenFilePickerAsync" Size="Size.Small" StartIcon="@Icons.Material.Filled.FileUpload" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" Style="justify-content: start;"><MudText>@data.Value.DisplayName (@data.Key)</MudText></MudButton>
-                        </CustomContent>
-                        <SelectedTemplate />
-                    </MudFileUpload>
-                }
-            </MudItem>
-        </MudGrid>
+    <NavMenuBreadcrumb Name="Импорт и экспорт" />
+    <div class="import-page">
+        <MudAlert Severity="Severity.Warning">
+            <strong>Используйте импорт с осторожностью.</strong>
+            После выбора файла записи создаются или обновляются по ID. При ошибке в одной строке уже сохранённые изменения остаются в базе.
+            Перед импортом экспортируйте текущие данные и проверьте файл.
+        </MudAlert>
+
+        <section class="import-panel import-row">
+            <div>
+                <h2>Все типы данных</h2>
+                <p>Одна книга Excel (.xlsx). Импорт обработает все подходящие листы файла.</p>
+            </div>
+            @Actions("все типы данных")
+        </section>
+
+        <section class="import-panel">
+            <div class="import-row import-filter">
+                <h2>Отдельные типы данных</h2>
+                <div class="import-search">
+                    <MudTextField T="string" @bind-Value="_search" Label="Поиск по названию или имени листа"
+                                  Immediate Clearable Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
+                </div>
+            </div>
+            @{
+                var catalogs = FilteredCatalogs();
+            }
+            @foreach (var catalog in catalogs)
+            {
+                <div @key="catalog.Name" class="import-row import-catalog">
+                    <div>
+                        <strong>@catalog.DisplayName</strong>
+                        <p>Лист <code>@catalog.Name</code></p>
+                    </div>
+                    @Actions(catalog.DisplayName, catalog.Name)
+                </div>
+            }
+            @if (catalogs.Length == 0)
+            {
+                <p class="import-empty">Типы данных не найдены.</p>
+            }
+        </section>
     </div>
     @if (_load)
     {
-        <MudOverlay Visible>
-            <MudText Color="Color.Primary" Typo="Typo.h6" Style="margin-top: -150px !important;">@_operation @_itemName</MudText>
-            <Load />
+        <MudOverlay Visible DarkBackground ZIndex="1400">
+            <MudPaper Class="pa-4 d-flex align-center gap-3" role="status">
+                <div style="position: relative; width: 3rem; height: 3rem; flex-shrink: 0">
+                    <Load Mini Size="0.4" />
+                </div>
+                <div>
+                    <MudText Typo="Typo.subtitle1">@_operation</MudText>
+                    <MudText Typo="Typo.body2">@_itemName</MudText>
+                </div>
+            </MudPaper>
         </MudOverlay>
     }
 }
@@ -57,15 +74,35 @@ else
     <Load />
 }
 
-                            @code {
-    [Inject] private ExcelService _excel { get; set; } = default!;
-    [Inject] private CurrentUserService _currentUser { get; set; } = default!;
-    [Inject] private WebDataService _webData { get; set; } = default!;
-    [Inject] private ISnackbar _snack { get; set; } = default!;
+@code {
     private bool _isRender, _load;
     private string _itemName = string.Empty;
     private string _operation = string.Empty;
-    private string _search = string.Empty;
+    private string? _search;
+
+    private CatalogCache[] FilteredCatalogs()
+    {
+        var query = _search?.Trim() ?? string.Empty;
+        return _webData.GetData().Values
+            .Where(catalog => !catalog.DisabledExport &&
+                (catalog.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) || catalog.Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(catalog => catalog.Order)
+            .ToArray();
+    }
+
+    private RenderFragment Actions(string scope, params string[] webTypes) => @<div class="import-actions" role="group" aria-label="@scope">
+        <MudButton OnClick="() => Export(webTypes)" Disabled="_load" Size="Size.Small"
+                   StartIcon="@Icons.Material.Filled.FileDownload" Variant="Variant.Outlined" Color="Color.Primary"
+                   aria-label="@($"Экспортировать — {scope}")">Экспортировать</MudButton>
+        <MudFileUpload T="IBrowserFile" FilesChanged="file => Import(file, webTypes)" Accept=".xlsx" Disabled="_load" Class="ma-0">
+            <CustomContent>
+                <MudButton OnClick="@context.OpenFilePickerAsync" Disabled="_load" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.FileUpload" Variant="Variant.Outlined" Color="Color.Primary"
+                           aria-label="@($"Импортировать — {scope}")">Импортировать</MudButton>
+            </CustomContent>
+            <SelectedTemplate />
+        </MudFileUpload>
+    </div>;
 
     protected override void OnAfterRender(bool firstRender)
     {
@@ -100,41 +137,47 @@ else
         StateHasChanged();
     }
 
-    private async Task Import(IBrowserFile file, params string[] webTypes)
+    private async Task Import(IBrowserFile? file, string[] webTypes)
     {
-        _operation = "Импорт... ";
-        _itemName = string.Empty;
+        if (file is null || _load) return;
+        _operation = "Выполняется импорт";
+        _itemName = file.Name;
         _load = true;
         try
         {
             if (await _excel.ImportDb(file, webTypes)) _snack.Add("Импорт выполнен.", Severity.Success);
-            else _snack.Add("Импорт завершен с ошибками.", Severity.Warning);
+            else _snack.Add("В книге остались необработанные данные. Проверьте листы и строки в скачанном файле.", Severity.Warning);
         }
         catch (Exception ex)
         {
             _snack.Add(ex.Message, Severity.Error);
         }
-        _load = false;
-        StateHasChanged();
+        finally
+        {
+            _load = false;
+        }
     }
 
-    private async Task Export(params string[] webTypes)
+    private async Task Export(string[] webTypes)
     {
-        await Task.Yield();
-        _operation = "Экспорт... ";
+        if (_load) return;
+        _operation = "Выполняется экспорт";
         _itemName = string.Empty;
         _load = true;
         try
         {
+            await Task.Yield();
             await _excel.ExportDb(webTypes);
             _snack.Add("Экспорт выполнен.", Severity.Success);
         }
         catch (Exception ex)
         {
-            _snack.Add(ex.ToString(), Severity.Error);
+            _snack.Add(ex.Message, Severity.Error);
         }
-        _load = false;
-        StateHasChanged();
+        finally
+        {
+            _load = false;
+        }
     }
 
     public void Dispose()

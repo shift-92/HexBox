@@ -168,7 +168,7 @@ public sealed class TableQueryEngine(IEnumerable<TableColumn> columns,
             if (value is null || value is Guid empty && empty == Guid.Empty) return "(пусто)";
             if (value is Guid id && column.Reference is { } reference && referenceLabel?.Invoke(reference.TargetType, id) is { } label)
                 return label;
-            return value is Guid key ? TableOptions.FormatKey(key, column.KeyNames) : TableOptions.FormatValue(value);
+            return value is Guid key ? TableOptions.FormatKey(key, column.KeyNames) : TableOptions.FormatValue(value, booleanLabels: column.BooleanLabels);
         }
     }
     public RestoredQuery Restore(QueryState saved)

@@ -28,7 +28,7 @@ else if (Field.Column.Reference is { } directory && DirectorySelection.Supports(
 else if (Field.Column.Reference is { } reference)
 {
     <ReferenceAutocomplete Value="_selected" ValueChanged="SelectAsync" Items="()=>Data.EditReferenceOptions(reference.TargetType).Where(option => Draft.CanSelect(Field, option))"
-        Disabled="Disabled" Clearable="CanClearReference" Title="@Field.Column.Title" InputAttributes="Accessibility" Blurred="ValidateOnBlur" />
+        InitiallyOpen="InlineCell" Disabled="Disabled" Clearable="CanClearReference" Title="@Field.Column.Title" InputAttributes="Accessibility" Blurred="ValidateOnBlur" />
 }
 else if (_type == typeof(bool) || _type.IsEnum)
 {
@@ -43,7 +43,7 @@ else if (_type == typeof(bool) || _type.IsEnum)
         @if (_nullable) { <option value="">Не задано</option> }
         @if (_type == typeof(bool))
         {
-            <option value="true">Да</option><option value="false">Нет</option>
+            <option value="true">@BooleanLabel(true)</option><option value="false">@BooleanLabel(false)</option>
         }
         else
         {
@@ -77,7 +77,7 @@ else
         @oninput="@(ApplyOnChange ? default(EventCallback<ChangeEventArgs>) : EventCallback.Factory.Create<ChangeEventArgs>(this, Input))"
         @onchange="@(ApplyOnChange ? EventCallback.Factory.Create<ChangeEventArgs>(this, Input) : default(EventCallback<ChangeEventArgs>))" />
 }
-@if(Field.DisplayError is { } error) { <div class="ut-error" id="@_errorId" @ref="_errorElement" tabindex="-1" role="alert">@error</div> }
+@if(FieldMessage is { } message) { <div class="ut-error" id="@_errorId" @ref="_errorElement" tabindex="-1" role="alert">@message</div> }
 @code {
     [Parameter,EditorRequired] public FieldDraft Field {get;set;}=default!;
     [Parameter,EditorRequired] public FormDraft Draft {get;set;}=default!;
@@ -93,19 +93,21 @@ else
     private string SelectedLabel => Field.Value switch
     {
         null => "Не задано",
-        bool value => value ? "Да" : "Нет",
+        bool value => BooleanLabel(value),
         _ => _text
     };
+    private string BooleanLabel(bool value) => Field.Column.BooleanLabels?.Format(value) ?? (value ? "Да" : "Нет");
     private int? InlineListSize => InlineCell
         ? Math.Clamp((_type.IsEnum ? Enum.GetNames(_type).Length : 2) + (_nullable ? 1 : 0), 2, 8)
         : null;
     private ElementReference _errorElement;
+    private string? FieldMessage => Field.DisplayError ?? (Draft.IsMissingForStage(Field, Data) ? TooltipText.RequiredForStage : null);
     private string? NetworkExample => Field.Column.NetworkMask switch { "ipv4" => "10.0.1.25", "subnet" => "10.0.1.0/24", _ => null };
     private Dictionary<string, object> Accessibility => new()
     {
         ["aria-required"] = Draft.IsRequired(Field, Data) ? "true" : "false",
-        ["aria-invalid"] = Field.DisplayError is not null || Draft.IsMissingForStage(Field, Data) ? "true" : "false",
-        ["aria-describedby"] = Field.DisplayError is null ? "" : _errorId
+        ["aria-invalid"] = FieldMessage is not null ? "true" : "false",
+        ["aria-describedby"] = FieldMessage is null ? "" : _errorId
     };
     private void ValidateOnBlur()
     {
@@ -123,7 +125,7 @@ else
     private object? _displayedValue;
     private bool Disabled => Draft.IsDisabled(Field);
     private bool CanClearReference => Field.Column.Reference?.CanBeEmpty(Draft.Context) == true;
-    private bool ApplyOnChange => Data.IsCatalogCreation && Field.Column.ValuesChanged is not null;
+    private bool ApplyOnChange => !Draft.IsCell && Field.Column.ValuesChanged is not null;
     private Type _type=typeof(string);
     private bool _nullable;
     private string _text="";
@@ -248,7 +250,7 @@ else
             else if(_type.IsEnum) value=Enum.Parse(_type,_text,true);
             else value=TypeDescriptor.GetConverter(_type).ConvertFromString(null,Options.EffectiveCulture,_text);
             Draft.SetInputValue(Field,value);
-            if (Equals(value, Field.Value)) _displayedValue = value;
+            _displayedValue = value;
         }
         catch(Exception ex) when(ex is FormatException or ArgumentException or NotSupportedException or OverflowException or InvalidOperationException)
         {

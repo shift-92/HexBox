@@ -96,6 +96,10 @@ public class BackService(IHttpClientFactory httpClientFactory, CurrentUserServic
 
     public async Task<TicketDto> GetItSystemFromTicket(Guid itSystemId, bool add, CancellationToken ct = default) => (await Return(HttpMethod.Post, $"ticket/ItSystem/{itSystemId}?add={add}", ct)).JsonDeserialize(new TicketDto(null, itSystemId));
 
+    public async Task<RuleTicketDto[]> GetRuleTickets(string ruleType, Guid[] ids, CancellationToken ct) =>
+        JsonSerializer.Deserialize<RuleTicketDto[]>(await Return(HttpMethod.Post, $"ticket/rule-history/{ruleType}",
+            JsonSerializer.Serialize(ids), ct), ChangeJson.Options) ?? throw new InvalidOperationException("API вернул пустой ответ.");
+
     public async Task<TicketInfoDto> GetTicket(Guid ticketId, CancellationToken ct = default)
         => JsonSerializer.Deserialize<TicketInfoDto>(await Return(HttpMethod.Get, $"ticket/{ticketId}", ct), ChangeJson.Options) ?? throw new InvalidOperationException("API вернул пустой ответ.");
 

@@ -192,6 +192,20 @@ public class ItSystem : IModel, INameDescription, IAuditable, ISequence
     [StringLength(100, ErrorMessage = Errors.STRING_LENGTH_FIELD)]
     public string? ShortName { get; set; }
 
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
+
     [Display(Name = "Автор")]
     [Select(nameof(UserBy))]
     [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
@@ -209,6 +223,14 @@ public class ItSystem : IModel, INameDescription, IAuditable, ISequence
     [Access(OBJECT_ACCESS + "103" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [HistoryIgnore]
     public long SequenceId { get; set; }
+
+    [PredictField(nameof(ItSystemDependency.ParentId))]
+    [HistoryIgnore]
+    public virtual ICollection<ItSystemDependency> ServerDependencies { get; set; } = [];
+
+    [PredictField(nameof(ItSystemDependency.ChildId))]
+    [HistoryIgnore]
+    public virtual ICollection<ItSystemDependency> ParentDependencies { get; set; } = [];
 
     [PredictField(nameof(ItSystemTeam.ItSystemId))]
     [HistoryIgnore]

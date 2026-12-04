@@ -73,6 +73,6 @@ public partial class CatalogTable<TModel> where TModel : class, IModel
             return key is Guid id && link.ReadNavigation?.Invoke(item) is IModel target && target.Id == id
                 ? target.ToString() ?? "" : Options.Format(key);
         }
-        return Options.Format(column.Read(item));
+        return Options.Format(column.Read(item), column);
     }
 }

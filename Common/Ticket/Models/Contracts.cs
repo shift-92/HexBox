@@ -68,6 +68,7 @@ public sealed record ChangeErrorDto(string Code, string Message, long? ActualSeq
 public sealed record TicketStatusDto(DateTime DateTimeUtc, EnumTicketStatus Status, Guid? RoleId, Guid? UserId, string? Comment, long SequenceId);
 public sealed record TicketInfoDto(Guid TicketId, Guid MainObjectKey, int LastSequence, EnumTicketStatus Status, TicketStatusDto[] Statuses, List<TicketEntityState> OriginalRows, List<TicketEntityState> CurrentRows, Dictionary<string, string[]>? ReadableFields = null, string? AccessVersion = null, Dictionary<string, string[]>? RequiredFields = null, string? OuterKey = null);
 public sealed record TicketDto(Guid? TicketId, Guid MainObjectKey);
+public sealed record RuleTicketDto(Guid RuleId, Guid TicketId, Guid SystemId, string? OuterKey, bool Created, DateTime? CompletedUtc);
 public sealed record CompleteSessionRequest(long ExpectedSequence);
 public sealed record CompleteSessionResponse(Guid SessionId, long FinalSequence, DateTimeOffset CompletedAt, string CompletedBy);
 public sealed record StatusTicketRequest(long ExpectedSequence, EnumNextStatus NextStatus, string? Comment, Guid? UserId = null, long? ExpectedStatusSequence = null);

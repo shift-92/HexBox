@@ -30,11 +30,15 @@ public partial class CmdbControllerBase<T>
         var model = db.Model.FindEntityType(typeof(T))!;
         var roles = await UserRoleAccess.Roles(db, userId).Include(role => role.Accesses).AsNoTracking().ToListAsync(ct);
         var admin = roles.Any(role => role.Id == EnumRole.Administrator.ToGuid());
-        if (model[DataContextConfig.CatalogDeleteParents] is not string[] || !CanReadCatalogType(typeof(T), roles) ||
-            !UserRoleAccess.Allows(typeof(T), roles, EnumLevelAccess.Remove) || typeof(T) == typeof(FieldSetting) && !admin) return Forbid();
+        if (model[DataContextConfig.CatalogDeleteParents] is not string[] || typeof(T) == typeof(FieldSetting) && !admin) return Forbid();
+        if (!CanReadCatalogType(typeof(T), roles) || !UserRoleAccess.Allows(typeof(T), roles, EnumLevelAccess.Remove))
+        {
+            if (typeof(T) != typeof(TeamUser) || await db.Set<TeamUser>().CountAsync(member => ids.Contains(member.Id) &&
+                member.Team.Owners.Any(owner => owner.UserId == userId), ct) != ids.Length) return Forbid();
+        }
 
         var teams = admin ? null : db.Set<TeamUser>().Where(member => member.UserId == userId).Select(member => (Guid?)member.TeamId);
-        var roots = await VisibleDependencyRows(db.Set<T>(), model, teams).Cast<T>().Where(row => ids.Contains(row.Id)).ToListAsync(ct);
+        var roots = await VisibleCatalogObjects(db.Set<T>(), model, teams).Cast<T>().Where(row => ids.Contains(row.Id)).ToListAsync(ct);
         if (roots.Count != ids.Length) return NotFound("Одна из выбранных записей недоступна.");
         if (summary)
         {
@@ -65,7 +69,7 @@ public partial class CmdbControllerBase<T>
                 hidden = true;
                 continue;
             }
-            var visible = VisibleDependencyRows(dependency.Rows, child, teams);
+            var visible = VisibleCatalogObjects(dependency.Rows, child, teams);
             if (child.ClrType == typeof(Ticket))
             {
                 var systems = TicketReadAccess.VisibleSystems(db, roles, userId).Select(system => system.Id);
@@ -98,7 +102,7 @@ public partial class CmdbControllerBase<T>
         return Ok(new CatalogDeleteDependencies([.. groups.OrderBy(group => group.Title)], hidden));
     }
 
-    private static IQueryable VisibleDependencyRows(IQueryable rows, IEntityType model, IQueryable<Guid?>? teams)
+    private static IQueryable VisibleCatalogObjects(IQueryable rows, IEntityType model, IQueryable<Guid?>? teams)
     {
         var visible = VisibleCatalogRows(rows, model, teams).Where("Id != @0", DefaultGuid.ND);
         return model[DataContextConfig.CatalogReservation] is string reservation ? visible.Where($"{reservation} == null") : visible;

@@ -1,7 +1,7 @@
 ﻿namespace Back.Db;
 
-using IpAddressModel = Common.Models.Ip.Ip;
 using AgreementModel = Common.Models.Agreement.Agreement;
+using IpAddressModel = Common.Models.Ip.Ip;
 
 public static class DataContextConfig
 {
@@ -19,9 +19,9 @@ public static class DataContextConfig
     internal static readonly string[] IpOwners = [nameof(IpAddressModel.VmId), nameof(IpAddressModel.ClusterId), nameof(IpAddressModel.ServerId),
         nameof(IpAddressModel.BackupId), nameof(IpAddressModel.ShdId), nameof(IpAddressModel.SanId), nameof(IpAddressModel.OtherId)];
 
-    public static void OnModelCreating(ModelBuilder modelBuilder)
+    public static void OnModelCreating(ModelBuilder modelBuilder, IConfiguration configuration)
     {
-        System(modelBuilder);
+        System(modelBuilder, configuration);
         History(modelBuilder);
         Service(modelBuilder);
         User(modelBuilder);
@@ -40,7 +40,7 @@ public static class DataContextConfig
         Group(modelBuilder);
     }
 
-    private static void System(ModelBuilder modelBuilder)
+    private static void System(ModelBuilder modelBuilder, IConfiguration configuration)
     {
         var schema = "system";
         modelBuilder.Entity<CatalogCommand>(entity =>
@@ -92,11 +92,12 @@ public static class DataContextConfig
         {
             entity.ToTable("defaults", schema);
             entity.HasKey(e => e.Key);
+            var dn = configuration.GetValue<string>("ActiveDirectory:Dn");
 
-            entity.HasData(new DefaultSetting { Key = "GROUP_DN", Value = $"[\"DC={CommonEnv.DOMAIN},DC=RU\"]" },
+            entity.HasData(new DefaultSetting { Key = "GROUP_DN", Value = dn == null ? "[]" : $"[\"{dn}\"]" },
                 new DefaultSetting { Key = "GROUP_DN_EXCEPTIONS", Value = "[]" },
                 new DefaultSetting { Key = "GROUP_WHEN_CHANGED", Value = "2000-01-01" },
-                new DefaultSetting { Key = "USER_DN", Value = $"[\"DC={CommonEnv.DOMAIN},DC=RU\"]" },
+                new DefaultSetting { Key = "USER_DN", Value = dn == null ? "[]" : $"[\"{dn}\"]" },
                 new DefaultSetting { Key = "USER_DN_EXCEPTIONS", Value = "[]" },
                 new DefaultSetting { Key = "USER_WHEN_CHANGED", Value = "2000-01-01" },
                 new DefaultSetting { Key = "NETBOX_VRF_UPDATED", Value = "2000-01-01" },
@@ -145,8 +146,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -163,8 +164,8 @@ public static class DataContextConfig
             entity.Property(e => e.Order).HasColumnName("order").HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Width).HasColumnName("width").HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Visible).HasColumnName("visible").HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -229,8 +230,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -243,8 +244,8 @@ public static class DataContextConfig
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Disabled).HasColumnName("disabled").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -318,8 +319,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -340,8 +341,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -354,8 +355,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -367,8 +368,8 @@ public static class DataContextConfig
             entity.Property(e => e.RoleId).HasColumnName("role_id").HasColumnOrder(order++).HasAnnotation(CatalogCreateOnly, true);
             entity.Property(e => e.Access).HasColumnName("access").HasColumnOrder(order++).HasAnnotation(CatalogCreateOnly, true);
             entity.Property(e => e.Level).HasConversion<int>().HasColumnName("level").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true).HasAnnotation(CatalogReplaceParents, new[] { nameof(RoleAccess.RoleId) });
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -382,8 +383,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -396,8 +397,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.RoleId).HasColumnName("role_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ServiceId).HasColumnName("service_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -412,8 +413,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -424,8 +425,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.RoleId).HasColumnName("role_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.TeamId).HasColumnName("team_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -440,8 +441,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -455,8 +456,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.RoleId).HasColumnName("role_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -476,8 +477,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -516,8 +517,8 @@ public static class DataContextConfig
             entity.Property(e => e.ShortName).HasColumnName("short_name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
 
             entity.Property(e => e.Schema).HasColumnName("schema").HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -529,8 +530,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -541,8 +542,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.ItSystemId).HasColumnName("it_system_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -557,8 +558,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -569,8 +570,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.ItSystemId).HasColumnName("it_system_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
             entity.HasOne(d => d.ItSystem).WithMany(p => p.Owners).HasForeignKey(d => d.ItSystemId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_owners_it_systems");
@@ -584,8 +585,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -596,8 +597,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.ItSystemId).HasColumnName("it_system_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -612,8 +613,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -624,13 +625,47 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.ItSystemId).HasColumnName("it_system_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
             entity.HasOne(d => d.ItSystem).WithMany(p => p.Administrators).HasForeignKey(d => d.ItSystemId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_administrators_it_systems");
             entity.HasOne(d => d.User).WithMany(p => p.ItSystemAdministrators).HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_administrators_users");
+        });
+        modelBuilder.Entity<ItSystemDependency>(entity =>
+        {
+            entity.HasAnnotation(CatalogCreate, true);
+            entity.HasAnnotation(CatalogDeleteParents, new[] { nameof(ItSystemDependency.ParentId), nameof(ItSystemDependency.ChildId) });
+            entity.HasAnnotation(CatalogHistoryParents, new[] { nameof(ItSystemDependency.ParentId) });
+            var name = "dependencies";
+            var order = 0;
+            entity.ToTable(name, schema, table =>
+            {
+                table.UseSqlOutputClause(false);
+                table.HasCheckConstraint("CK_dependencies_different_systems", "[parent_id] <> [child_id]");
+                table.IsTemporal(t =>
+                {
+                    t.HasPeriodStart(e => e.PeriodStart);
+                    t.HasPeriodEnd(e => e.PeriodEnd);
+                    t.UseHistoryTable("history_" + name, schema);
+                });
+            });
+            entity.HasKey(e => e.Id).IsClustered(false);
+            entity.HasIndex(e => e.SequenceId, $"{name}_{ISequence.SEQUENCE}").IsUnique().IsClustered();
+            entity.HasIndex(e => new { e.ParentId, e.ChildId }, $"{name}_parent_id_child_id").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("NEWID()").HasColumnOrder(order++);
+            entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
+            entity.Property(e => e.ParentId).HasColumnName("parent_id").HasColumnOrder(order++).HasAnnotation(CatalogCreateOnly, true);
+            entity.Property(e => e.ChildId).HasColumnName("child_id").HasColumnOrder(order++).HasAnnotation(CatalogCreateOnly, true);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
+            entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
+
+            entity.HasOne(d => d.Parent).WithMany(p => p.ServerDependencies).HasForeignKey(d => d.ParentId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_dependencies_parent");
+            entity.HasOne(d => d.Child).WithMany(p => p.ParentDependencies).HasForeignKey(d => d.ChildId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_dependencies_child");
         });
         modelBuilder.Entity<ItSystemTeam>(entity =>
         {
@@ -640,8 +675,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -652,8 +687,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.ItSystemId).HasColumnName("it_system_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.TeamId).HasColumnName("team_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -673,8 +708,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -686,8 +721,8 @@ public static class DataContextConfig
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.GroupId).HasColumnName("group_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -699,8 +734,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -712,13 +747,42 @@ public static class DataContextConfig
             entity.Property(e => e.TeamId).HasColumnName("team_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Groups).HasColumnName("groups").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
             entity.HasOne(d => d.Team).WithMany(p => p.TeamUsers).HasForeignKey(d => d.TeamId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_users_teams");
             entity.HasOne(d => d.User).WithMany(p => p.TeamUsers).HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_users_users");
+        });
+        modelBuilder.Entity<TeamOwner>(entity =>
+        {
+            entity.HasAnnotation(CatalogCreate, true);
+            entity.HasAnnotation(CatalogDeleteParents, new[] { nameof(TeamOwner.TeamId), nameof(TeamOwner.UserId) });
+            entity.HasAnnotation(CatalogHistoryParents, new[] { nameof(TeamOwner.TeamId) });
+            var name = "owners";
+            var order = 0;
+            entity.ToTable(name, schema, x => x.IsTemporal(t =>
+            {
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
+                t.UseHistoryTable("history_" + name, schema);
+            }));
+            entity.HasKey(e => e.Id).IsClustered(false);
+            entity.HasIndex(e => e.SequenceId, $"{name}_{ISequence.SEQUENCE}").IsUnique().IsClustered();
+            entity.HasIndex(e => new { e.TeamId, e.UserId }, $"{name}_team_id_user_id").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("NEWID()").HasColumnOrder(order++);
+            entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
+            entity.Property(e => e.TeamId).HasColumnName("team_id").HasColumnOrder(order++).HasAnnotation(CatalogCreateOnly, true);
+            entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++).HasAnnotation(CatalogCreateOnly, true);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
+            entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
+
+            entity.HasOne(d => d.Team).WithMany(p => p.Owners).HasForeignKey(d => d.TeamId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_team_owners_teams");
+            entity.HasOne(d => d.User).WithMany(p => p.TeamOwners).HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_team_owners_users");
         });
         modelBuilder.Entity<TeamGroup>(entity =>
         {
@@ -765,8 +829,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -798,8 +862,8 @@ public static class DataContextConfig
             entity.Property(e => e.EndSupportDate).HasColumnType("date").HasColumnName("end_support_date").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.TeamId).HasColumnName("team_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -819,8 +883,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -832,8 +896,8 @@ public static class DataContextConfig
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.VendorId).HasColumnName("vendor_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.TypeId).HasColumnName("type_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -848,8 +912,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -868,8 +932,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -881,8 +945,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -895,8 +959,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -908,8 +972,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -920,8 +984,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -933,8 +997,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -943,8 +1007,8 @@ public static class DataContextConfig
             entity.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("NEWID()").HasColumnOrder(order++);
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.PortCount).HasColumnName("total_ports").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -958,8 +1022,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -977,8 +1041,8 @@ public static class DataContextConfig
             entity.Property(e => e.ClusterId).HasColumnName("cluster_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.CpuTypeId).HasColumnName("cpu_type_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.RamTypeId).HasColumnName("ram_type_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -996,8 +1060,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1018,8 +1082,8 @@ public static class DataContextConfig
             entity.Property(e => e.RaidId).HasColumnName("raid_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.DiskSize).HasPrecision(11, 3).HasColumnName("disk_size").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.TierId).HasColumnName("tier_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1036,8 +1100,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1061,8 +1125,8 @@ public static class DataContextConfig
             entity.Property(e => e.DiskCount).HasColumnName("disk_count").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.DiskCapacity).HasColumnName("disk_capacity").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.RaidId).HasColumnName("raid_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1080,8 +1144,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1098,8 +1162,8 @@ public static class DataContextConfig
             entity.Property(e => e.Disk).HasPrecision(11, 3).HasColumnName("disk").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.CpuTypeId).HasColumnName("cpu_type_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.RamTypeId).HasColumnName("ram_type_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1121,8 +1185,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1137,8 +1201,8 @@ public static class DataContextConfig
             entity.Property(e => e.Capacity).HasColumnName("capacity").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.StorageDrs).HasColumnName("sdrs").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Policy).HasColumnName("policy").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1152,8 +1216,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1166,8 +1230,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1179,8 +1243,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1193,8 +1257,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1206,8 +1270,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1218,8 +1282,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.LunId).HasColumnName("lun_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ClusterId).HasColumnName("cluster_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1241,8 +1305,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1275,8 +1339,8 @@ public static class DataContextConfig
             entity.Property(e => e.FunctionId).HasColumnName("function_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.BackupTypeId).HasColumnName("backup_type_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ClusterId).HasColumnName("cluster_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1300,8 +1364,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1320,8 +1384,8 @@ public static class DataContextConfig
             entity.Property(e => e.Capacity).HasColumnName("capacity").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Mount).HasColumnName("mount").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Limit).HasColumnName("limit").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1336,8 +1400,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1350,8 +1414,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1363,8 +1427,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1377,8 +1441,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1390,8 +1454,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1402,8 +1466,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1415,8 +1479,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1427,8 +1491,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.VmId).HasColumnName("vm_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1446,8 +1510,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1459,8 +1523,8 @@ public static class DataContextConfig
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.VmId).HasColumnName("vm_id").HasColumnOrder(order++).IsConcurrencyToken().HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ClusterId).HasColumnName("cluster_id").HasColumnOrder(order++).IsConcurrencyToken().HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1477,8 +1541,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1490,8 +1554,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.VmId).HasColumnName("vm_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1507,8 +1571,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1522,8 +1586,8 @@ public static class DataContextConfig
             entity.Property(e => e.VmId).HasColumnName("vm_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.UserId).HasColumnName("user_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Logins).HasColumnName("logins").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1541,8 +1605,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1555,8 +1619,8 @@ public static class DataContextConfig
             entity.Property(e => e.MethodId).HasColumnName("method_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ItSystemId).HasColumnName("it_system_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1573,8 +1637,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1585,8 +1649,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ClusterId).HasColumnName("cluster_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1605,8 +1669,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1617,8 +1681,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1636,8 +1700,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1651,8 +1715,8 @@ public static class DataContextConfig
             entity.Property(e => e.TypeId).HasColumnName("type_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.TeamId).HasColumnName("team_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ContragentId).HasColumnName("contragent_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1668,8 +1732,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1680,8 +1744,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1693,8 +1757,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1705,8 +1769,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1718,8 +1782,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1730,8 +1794,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasMaxLength(30).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasMaxLength(300).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1748,8 +1812,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1764,8 +1828,8 @@ public static class DataContextConfig
             entity.Property(e => e.TypeId).HasColumnName("type_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Address).HasColumnName("address").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -1779,8 +1843,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1792,8 +1856,8 @@ public static class DataContextConfig
             entity.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("NEWID()").HasColumnOrder(order++);
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1805,8 +1869,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1822,8 +1886,8 @@ public static class DataContextConfig
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Frequency).HasColumnName("frequency").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Cores).HasColumnName("cores").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1835,8 +1899,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1848,8 +1912,8 @@ public static class DataContextConfig
             entity.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("NEWID()").HasColumnOrder(order++);
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1861,8 +1925,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1875,8 +1939,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1888,8 +1952,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1906,8 +1970,8 @@ public static class DataContextConfig
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Support).HasColumnName("support").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Type).HasConversion<byte>().HasColumnName("type").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1919,8 +1983,8 @@ public static class DataContextConfig
         var order = 0;
         entity.ToTable(name, schema, x => x.IsTemporal(t =>
         {
-            t.HasPeriodStart(IAuditable.START);
-            t.HasPeriodEnd(IAuditable.END);
+            t.HasPeriodStart(e => e.PeriodStart);
+            t.HasPeriodEnd(e => e.PeriodEnd);
             t.UseHistoryTable("history_" + name, schema);
         }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1933,8 +1997,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1946,8 +2010,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1961,8 +2025,8 @@ public static class DataContextConfig
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Notes).HasColumnName("notes").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -1979,8 +2043,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -1993,8 +2057,8 @@ public static class DataContextConfig
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Type).HasColumnName("type").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName("user_by").HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName("service_by").HasColumnOrder(order++);
         });
@@ -2006,8 +2070,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2020,8 +2084,8 @@ public static class DataContextConfig
             entity.Property(e => e.Always).HasColumnName("always").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.RoleId).HasColumnName("role_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.GroupKey).HasColumnName("group_key").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName("user_by").HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName("service_by").HasColumnOrder(order++);
 
@@ -2054,6 +2118,16 @@ public static class DataContextConfig
 
             entity.HasOne(d => d.Type).WithMany(p => p.Tickets).HasForeignKey(d => d.TypeId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_tickets_types");
             entity.HasOne(d => d.User).WithMany(p => p.Tickets).HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_tickets_users");
+        });
+        modelBuilder.Entity<RuleTicketLink>(entity =>
+        {
+            entity.ToTable("rule_links", schema);
+            entity.HasKey(link => new { link.RuleType, link.RuleId, link.TicketId });
+            entity.Property(link => link.RuleType).HasMaxLength(50).HasColumnName("rule_type");
+            entity.Property(link => link.RuleId).HasColumnName("rule_id");
+            entity.Property(link => link.TicketId).HasColumnName("ticket_id");
+            entity.Property(link => link.Created).HasColumnName("created");
+            entity.HasOne(link => link.Ticket).WithMany().HasForeignKey(link => link.TicketId);
         });
         modelBuilder.Entity<TicketStatus>(entity =>
         {
@@ -2110,8 +2184,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2124,8 +2198,8 @@ public static class DataContextConfig
             entity.Property(e => e.Key).HasColumnName("key").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -2137,8 +2211,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2157,8 +2231,8 @@ public static class DataContextConfig
             entity.Property(e => e.VrfId).HasColumnName("vrf_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Status).HasConversion<byte>().HasColumnName("status").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -2175,8 +2249,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2197,8 +2271,8 @@ public static class DataContextConfig
             entity.Property(e => e.VmId).HasColumnName("vm_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ClusterId).HasColumnName("cluster_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.OtherId).HasColumnName("other_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -2219,8 +2293,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2231,8 +2305,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -2252,8 +2326,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2271,8 +2345,8 @@ public static class DataContextConfig
             entity.Property(e => e.EndPort).HasColumnName("end_port").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.AccessPermission).HasColumnName("access_permission").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -2291,8 +2365,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2303,8 +2377,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.ItSystemId).HasColumnName("it_system_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.GroupId).HasColumnName("group_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -2322,8 +2396,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2339,8 +2413,8 @@ public static class DataContextConfig
             entity.Property(e => e.EndPort).HasColumnName("end_port").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.AccessPermission).HasColumnName("access_permission").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -2358,8 +2432,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2374,8 +2448,8 @@ public static class DataContextConfig
             entity.Property(e => e.EndPort).HasColumnName("end_port").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.IpId).HasColumnName("ip_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Port).HasColumnName("port").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -2392,8 +2466,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2406,8 +2480,8 @@ public static class DataContextConfig
             entity.Property(e => e.RuleId).HasColumnName("rule_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Ip).HasColumnName("ip").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.EndIp).HasColumnName("end_ip").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 
@@ -2421,8 +2495,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2433,8 +2507,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.Name).HasColumnName("name").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.Description).HasColumnName("description").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
         });
@@ -2447,8 +2521,8 @@ public static class DataContextConfig
             var order = 0;
             entity.ToTable(name, schema, x => x.IsTemporal(t =>
             {
-                t.HasPeriodStart(IAuditable.START);
-                t.HasPeriodEnd(IAuditable.END);
+                t.HasPeriodStart(e => e.PeriodStart);
+                t.HasPeriodEnd(e => e.PeriodEnd);
                 t.UseHistoryTable("history_" + name, schema);
             }));
             entity.HasKey(e => e.Id).IsClustered(false);
@@ -2458,8 +2532,8 @@ public static class DataContextConfig
             entity.Property(e => e.SequenceId).HasColumnName(ISequence.SEQUENCE).UseIdentityColumn().HasColumnOrder(order++).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Ignore);
             entity.Property(e => e.SubnetId).HasColumnName("subnet_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
             entity.Property(e => e.ObjectId).HasColumnName("object_id").HasColumnOrder(order++).HasAnnotation(CatalogEditable, true);
-            entity.Property<DateTime>(IAuditable.START).HasColumnOrder(order++);
-            entity.Property<DateTime>(IAuditable.END).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodStart).HasColumnName(IAuditable.START).HasColumnOrder(order++);
+            entity.Property(e => e.PeriodEnd).HasColumnName(IAuditable.END).HasColumnOrder(order++);
             entity.Property(e => e.UserBy).HasColumnName(IAuditable.USER).HasColumnOrder(order++);
             entity.Property(e => e.ServiceBy).HasColumnName(IAuditable.SERVICE).HasColumnOrder(order++);
 

@@ -1,5 +1,5 @@
 @namespace Front.UniversalTables.Components
-@foreach(var item in Items.OrderBy(x=>x.Order).Where(x=>(x.Areas & Context.Area)!=0 && (x.Visible?.Invoke(Context) ?? true)))
+@foreach(var item in Items.OrderBy(x=>x.Order).Where(x=>x.IsVisible(Context)))
 {
     @if(item.Separator is TableMenuSeparator.Top or TableMenuSeparator.Both)
     {

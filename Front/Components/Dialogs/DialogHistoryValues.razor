@@ -11,122 +11,78 @@
         <TitleDialog MudDialog="MudDialog" @bind-Height="_height" />
     </TitleContent>
     <DialogContent>
-        <style>
-            .history table {
-                table-layout: revert-layer !important;
-            }
-
-            .history td {
-                height: 32px;
-            }
-
-            .history .mud-table-empty-row {
-                background-color: inherit !important;
-            }
-        </style>
-
         <MudOverlay Visible="_isLoad">
             <Load />
         </MudOverlay>
-
-        <MudDataGrid @ref="_dataGrid" T="HistoryValue" ServerData="ServerDataFunc" FixedHeader Height="@_height" Elevation="0" Dense Hover ShowColumnOptions="false" SortMode="SortMode.None" Breakpoint="Breakpoint.None" Class="history">
-            <ColGroup>
-                <col style="width: 15%" />
-                <col style="width: 15%" />
-                <col style="width: 15%" />
-                <col style="width: 30%" />
-                <col style="width: 20%" />
-                @if (IsRestore)
+        <MudTable T="HistoryEvent" @ref="_table" ServerData="LoadEvents" Height="@_height" FixedHeader Dense
+                  Hover Elevation="0" Breakpoint="Breakpoint.None">
+            <HeaderContent>
+                @if (Field is not null)
                 {
-                    <col style="width: 5%" />
+                    <MudTh>Дата и автор</MudTh>
+                    <MudTh>Действие</MudTh>
+                    <MudTh>Было</MudTh>
+                    <MudTh>Стало</MudTh>
+                    <MudTh>Комментарий</MudTh>
+                    @if (IsRestore) { <MudTh></MudTh> }
                 }
-            </ColGroup>
-            <Columns>
-                <TemplateColumn>
-                    <HeaderTemplate>
-                        <b class="px-2">Дата</b>
-                    </HeaderTemplate>
-                    <CellTemplate>
-                        <span class="px-2">
-                            @context.Item.History.DateTimeUtc.AddMinutes(_currentUser.TimeZone).ToString(Helper.FORMAT_MINUTE)
-                        </span>
-                    </CellTemplate>
-                </TemplateColumn>
-
-                <TemplateColumn>
-                    <HeaderTemplate>
-                        <b class="px-2">Пользователь</b>
-                    </HeaderTemplate>
-                    <CellTemplate>
-                        <div class="px-2">
-                            <UserView UserId="context.Item.History.UserId" />
-                        </div>
-                    </CellTemplate>
-                </TemplateColumn>
-
-                <TemplateColumn>
-                    <HeaderTemplate>
-                        <b class="px-2">Свойство</b>
-                    </HeaderTemplate>
-                    <CellTemplate>
-                        <div class="px-2">
-                            @Catalog.Title(context.Item.Field)
-                        </div>
-                    </CellTemplate>
-                </TemplateColumn>
-
-                <TemplateColumn>
-                    <HeaderTemplate>
-                        <b class="px-2">Значение</b>
-                    </HeaderTemplate>
-                    <CellTemplate>
-                        <div class="px-2">
-                            @if (Catalog.IsUserReference(context.Item.Field) && Guid.TryParse(context.Item.Value, out var userId))
-                            {
-                                <UserView UserId="userId" />
-                            }
-                            else { @Catalog.FormatValue(context.Item.Field, context.Item.Value) }
-                        </div>
-                    </CellTemplate>
-                </TemplateColumn>
-                <TemplateColumn>
-                    <HeaderTemplate>
-                        <b class="px-2">Комментарий</b>
-                    </HeaderTemplate>
-                    <CellTemplate>
-                        <div class="px-2">
-                            @context.Item.Comment
-                        </div>
-                    </CellTemplate>
-                </TemplateColumn>
-
-                @if (IsRestore)
+            </HeaderContent>
+            <RowTemplate Context="entry">
+                @if (Field is null)
                 {
-                    <TemplateColumn>
-                        <CellTemplate>
-                            <div class="px-2">
-                                @if (Guid.TryParse(Key, out var id) && Catalog.CanRestore(id, context.Item.Field))
-                                {
-                                    <MudTooltip Color="Color.Inherit">
-                                        <ChildContent>
-                                            <MudIconButton Icon="@Icons.Material.Filled.Restore" Color="Color.Info" Size="Size.Small" Disabled="_isLoad" OnClick="() => Restore(context.Item.Field, context.Item.Value)" />
-                                        </ChildContent>
-                                        <TooltipContent>
-                                            <div class="tooltip-content">
-                                                Восстановить значение
-                                            </div>
-                                        </TooltipContent>
-                                    </MudTooltip>
-                                }
-                            </div>
-                        </CellTemplate>
-                    </TemplateColumn>
+                    <MudTd>
+                        @if (entry.Changes.Length == 0)
+                        {
+                            @EventHeading(entry)
+                        }
+                        else
+                        {
+                            <details @key="entry.Id" class="history-event">
+                                <summary>
+                                    @EventHeading(entry)
+                                    <span class="mud-text-secondary">@string.Join(", ", entry.Changes.Select(c => Catalog.Title(c.Field)))</span>
+                                </summary>
+                                <table class="history-fields">
+                                    <thead><tr>
+                                        <th>Свойство</th><th>Было</th><th>Стало</th><th>Комментарий</th>
+                                        @if (IsRestore) { <th></th> }
+                                    </tr></thead>
+                                    <tbody>
+                                        @foreach (var change in entry.Changes)
+                                        {
+                                            <tr>
+                                                <td>@Catalog.Title(change.Field)</td>
+                                                <td>@Before(entry, change)</td>
+                                                <td>@After(entry, change)</td>
+                                                <td>@change.Comment</td>
+                                                @if (IsRestore) { <td>@RestoreButton(entry, change)</td> }
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </details>
+                        }
+                    </MudTd>
                 }
-            </Columns>
+                else
+                {
+                    <MudTd>@EventTime(entry) <UserView UserId="entry.UserId" /></MudTd>
+                    <MudTd>@History.ActionTitle(entry.Action)</MudTd>
+                    <MudTd>@foreach (var change in entry.Changes) { <div>@Before(entry, change)</div> }</MudTd>
+                    <MudTd>@foreach (var change in entry.Changes) { <div>@After(entry, change)</div> }</MudTd>
+                    <MudTd>@foreach (var change in entry.Changes) { <div>@change.Comment</div> }</MudTd>
+                    @if (IsRestore)
+                    {
+                        <MudTd>@foreach (var change in entry.Changes) { @RestoreButton(entry, change) }</MudTd>
+                    }
+                }
+            </RowTemplate>
+            <NoRecordsContent>Нет записей истории.</NoRecordsContent>
             <PagerContent>
-                <MudDataGridPager T="HistoryValue" RowsPerPageString=" " InfoFormat="{first_item}-{last_item} из {all_items}" />
+                <MudTablePager PageSizeOptions="@(new[] { 10, 25, 50, 100 })" RowsPerPageString="Событий на странице"
+                               InfoFormat="{first_item}–{last_item} из {all_items}" />
             </PagerContent>
-        </MudDataGrid>
+        </MudTable>
     </DialogContent>
 </MudDialog>
 
@@ -146,8 +102,7 @@
     [Parameter] public bool IsRestore { get; set; }
     [Parameter, EditorRequired] public required CatalogHistory<T> Catalog { get; set; }
     private string _height = "400px";
-    private MudDataGrid<HistoryValue>? _dataGrid;
-    private readonly ApiTablePager<HistoryValue> _pager = new();
+    private MudTable<HistoryEvent>? _table;
     private bool _isLoad;
     private bool _disposed;
 
@@ -155,36 +110,56 @@
 
     private CatalogCache Cache => _webData.GetCache(typeof(T));
 
-    private async Task<GridData<HistoryValue>> ServerDataFunc(GridState<HistoryValue> gridState, CancellationToken ct)
+    private string EventTime(HistoryEvent entry) => entry.DateTimeUtc.AddMinutes(_currentUser.TimeZone).ToString(Helper.FORMAT_MINUTE);
+
+    private RenderFragment EventHeading(HistoryEvent entry) => @<span class="history-heading">
+        @EventTime(entry) · <UserView UserId="entry.UserId" /> · <strong>@History.ActionTitle(entry.Action)</strong>
+    </span>;
+
+    private RenderFragment Value(string field, string? value) =>
+        Catalog.IsUserReference(field) && Guid.TryParse(value, out var userId)
+            ? @<UserView UserId="userId" />
+            : @<span class="history-value">@(value switch { null => "Не задано", "" => "Пустая строка", _ => Catalog.FormatValue(field, value) })</span>;
+
+    private RenderFragment Before(HistoryEvent entry, HistoryFieldChange change) => entry.Action == EnumHistoryType.Add
+        ? @<span class="mud-text-secondary">Объект ещё не создан</span>
+        : change.HasBefore ? Value(change.Field, change.Before) : @<span class="mud-text-secondary">Нет данных</span>;
+
+    private RenderFragment After(HistoryEvent entry, HistoryFieldChange change) => entry.Action == EnumHistoryType.Delete
+        ? @<span class="mud-text-secondary">Объект удалён</span> : Value(change.Field, change.After);
+
+    private RenderFragment RestoreButton(HistoryEvent entry, HistoryFieldChange change) => @<text>
+        @if (Guid.TryParse(Key, out var id) && Catalog.CanRestore(id, change.Field))
+        {
+            <MudTooltip Text="Восстановить значение">
+                <MudIconButton Icon="@Icons.Material.Filled.Restore" Color="Color.Info" Size="Size.Small" Disabled="_isLoad"
+                               aria-label="Восстановить значение" OnClick="() => Restore(change.Field, entry.Action == EnumHistoryType.Delete ? change.Before : change.After)" />
+            </MudTooltip>
+        }
+    </text>;
+
+    private async Task<TableData<HistoryEvent>> LoadEvents(TableState state, CancellationToken ct)
     {
         try
         {
-            var types = Cache.HistoryTypes.JsonSerialize().Trim('[', ']');
-            const string history = nameof(HistoryValue.History);
-            var query = new QueryParameters()
-            {
-                Order = $"{history}.{nameof(History.DateTimeUtc)} desc, {nameof(HistoryValue.SequenceId)} desc",
-                Where = $"new[] {{{types}}}.Contains({history}.{nameof(History.Type)}) and {history}.{nameof(History.Key)} == \"{Key}\"",
-                Select = $"new(new({history}.{nameof(History.DateTimeUtc)}, {history}.{nameof(History.UserId)}) as {history}, " +
-                    $"{nameof(HistoryValue.Field)}, {nameof(HistoryValue.Value)}, {nameof(HistoryValue.Comment)})"
-            };
             if (!Guid.TryParse(Key, out var id)) return new() { Items = [] };
             var allowed = Catalog.FieldsFor(id, Field);
             if (allowed.Length == 0) return new() { Items = [] };
-            var fields = allowed.JsonSerialize().Trim('[', ']');
-            query.Where += $" and new[] {{{fields}}}.Contains({nameof(HistoryValue.Field)})";
-            if (LastDate.HasValue) query.Where = $"{query.Where} and {history}.{nameof(History.DateTimeUtc)} < \"{LastDate.Value.ToString("O")}\"";
-            var data = await _pager.LoadAsync(_back, HistoryValue.OBJECT_TYPE, query, gridState, ct);
+            var url = $"{Cache.Name}/HistoryEvents/{id:D}?page={state.Page}&size={state.PageSize}&singleField={Field is not null}";
+            url += "&" + string.Join("&", allowed.Select(f => $"fields={Uri.EscapeDataString(f)}"));
+            if (LastDate.HasValue) url += $"&lastDate={Uri.EscapeDataString(LastDate.Value.ToString("O"))}";
+            var json = await _back.Get(url, ct: ct);
+            ct.ThrowIfCancellationRequested();
+            var data = json.JsonDeserialize<Result<HistoryEvent>>() ?? throw new InvalidOperationException("Не удалось прочитать историю.");
             if (!Catalog.FieldsFor(id, Field).SequenceEqual(allowed) ||
-                data.Items.Any(row => !allowed.Contains(row.Field)))
-                return new() { Items = [] };
-            return data;
+                data.Content.SelectMany(e => e.Changes).Any(c => !allowed.Contains(c.Field))) return new() { Items = [] };
+            return new() { Items = data.Content, TotalItems = (int)(data.Total ?? 0) };
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             return new() { Items = [] };
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex)
         {
             _snack.AddError(ex);
             return new() { Items = [] };
@@ -218,9 +193,9 @@
 
     public async Task EventTask(string type, Guid sessionId, Guid userId, string json)
     {
-        if (type != Cache.Name) return;
+        if (!Cache.HistoryTypes.Contains(type, StringComparer.OrdinalIgnoreCase)) return;
         var data = json.JsonDeserialize(new DataHub<string>());
-        if (_dataGrid != null && data.Action != Operation.NotChange && data.Ids.Keys.Contains(Key, StringComparer.OrdinalIgnoreCase)) await InvokeAsync(_dataGrid.ReloadServerData);
+        if (_table != null && data.Action != Operation.NotChange && data.Ids.Keys.Contains(Key, StringComparer.OrdinalIgnoreCase)) await InvokeAsync(_table.ReloadServerData);
     }
 
     public void Dispose()

@@ -10,8 +10,8 @@ public class VrfController(IDbContextFactory<DataContext> dataContextFactory, IH
 {
     private readonly IDbContextFactory<DataContext> _dataContextFactory = dataContextFactory;
     private readonly string _url = configuration.GetSection("NetBox:Url").Value ?? throw new InvalidOperationException("Не найден NetBox.Url.");
-    private readonly string _token = "";//  configuration.GetSection("NetBox:Token").Value ?? throw new InvalidOperationException("Не найден NetBox.Token.");
-    private readonly string _keyHook = "";// configuration.GetSection("NetBoxHook:Token").Value ?? throw new InvalidOperationException("Не найден NetBoxHook.Token.");
+    private readonly string _token = configuration.GetSection("NetBox:Token").Value ?? throw new InvalidOperationException("Не найден NetBox.Token.");
+    private readonly string _keyHook = configuration.GetSection("NetBoxHook:Token").Value ?? throw new InvalidOperationException("Не найден NetBoxHook.Token.");
 
     [AllowAnonymous]
     [HttpPost, Route("[action]/{ev}")]
@@ -34,7 +34,7 @@ public class VrfController(IDbContextFactory<DataContext> dataContextFactory, IH
                 };
                 var entity = await parameter.Context.Set<Vrf>().FirstOrDefaultAsync(x => x.Key.Equals(vrf.Key));
                 if (entity == null) parameter.Context.Add(vrf);
-                else parameter.Context.Entry(entity).CurrentValues.SetValues(vrf);
+                else SetModelValues(parameter.Context.Entry(entity), vrf);
                 return await SaveResult(parameter) ?? Ok();
             case "deleted":
                 var v = await parameter.Context.Set<Vrf>().Where(x => x.Key.Equals(item.Id)).FirstOrDefaultAsync();
@@ -63,7 +63,7 @@ public class VrfController(IDbContextFactory<DataContext> dataContextFactory, IH
                 Description = item.Description
             };
             var vrf = vrfs.FirstOrDefault(x => x.Key.Equals(i.Key));
-            if (vrf != null) parameter.Context.Entry(vrf).CurrentValues.SetValues(i);
+            if (vrf != null) SetModelValues(parameter.Context.Entry(vrf), i);
             else parameter.Context.Set<Vrf>().Add(i);
             updated = updated < item.Updated ? item.Updated : updated;
         }

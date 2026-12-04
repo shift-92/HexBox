@@ -59,7 +59,20 @@ public class TicketStatus : IModel, ISequence
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
 
-    public override string ToString() => Id.ToString();
+    private string TicketKey => Ticket?.GetDisplayKey() ?? TicketId.ToString();
 
-    public string ToDescription() => ToString();
+    public override string ToString() => ModelDescription.Join(TicketKey, ModelDescription.UtcTime(DateTimeUtc));
+
+    public string ToDescription() => ModelDescription.Join(TicketKey, StatusName(Status), ModelDescription.UtcTime(DateTimeUtc));
+
+    public static string StatusName(EnumTicketStatus status) => status switch
+    {
+        EnumTicketStatus.Create => "Создано",
+        EnumTicketStatus.Project => "Проект",
+        EnumTicketStatus.Open => "Открыто",
+        EnumTicketStatus.InWork => "В работе",
+        EnumTicketStatus.Completed => "Выполнено",
+        EnumTicketStatus.NotCompleted => "Не выполнено",
+        _ => "Неизвестно"
+    };
 }

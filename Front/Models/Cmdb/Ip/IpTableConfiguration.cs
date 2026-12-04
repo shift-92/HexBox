@@ -21,14 +21,6 @@ internal static class IpTableConfiguration
     internal const string UserAccessColumn = "RuleUserNetAccesses";
     internal const string UsageColumn = "Ips";
 
-    internal static string AddressLabel(this IpModel ip, WebDataService cache, CurrentUserService user)
-    {
-        bool Read(string type, string field) => user.IsAccess(cache.Meta.MetaData.GetValueOrDefault(type)?.Fields.FirstOrDefault(f => f.Name == field), EnumLevelAccess.Read);
-        if (!Read(IpModel.OBJECT_TYPE, nameof(ip.Address))) return string.Empty;
-        return ip.Type is not null && Read(IpModel.OBJECT_TYPE, nameof(ip.TypeId)) && Read(IpType.OBJECT_TYPE, nameof(IpType.Name))
-            ? $"{ip.Address} ({ip.Type.Name})" : ip.Address;
-    }
-
     internal static void ConfigureSubnet(IServiceProvider services, Columns<Subnet> columns)
     {
         columns.Add(x => x.Key).Editable(false, inCatalog: true).Title("Ключ").Width(100);

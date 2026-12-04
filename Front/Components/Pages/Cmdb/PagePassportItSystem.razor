@@ -1,6 +1,9 @@
-﻿@using Common.Models.ItSystem
+﻿@using Microsoft.AspNetCore.Components.Sections
+@using Common.Models.ItSystem
 @using Common.Models.Vm
 @using ItSystemModel = Common.Models.ItSystem.ItSystem
+@using TeamModel = Common.Models.Team.Team
+@using Front.Services.Ticket
 @using VmModel = Common.Models.Vm.Vm
 @using IpModel = Common.Models.Ip.Ip
 @using Common.Models.Rule
@@ -44,101 +47,103 @@
     }
 </style>
 
-<div inert="@(_loadingMessage is not null ? "inert" : null)">
+<div class="passport-page" inert="@(_loadingMessage is not null ? "inert" : null)">
 @if (_isRender)
 {
-    <div @ref="_buttonsContainer" class="mb-1 responsive-buttons">
-        @GetButton("Список систем", Icons.Material.Filled.List, () => Navigate.NavigateTo(SystemListUrl))
-        @* <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false">Закрытые заявки</MudButton>
-        Переход на страницу заявок с фиксированным фильтром
-        *@
+    <SectionContent SectionId="@MainLayout.PageToolbarSection">
+        <ResponsiveButtons Inert="@(_loadingMessage is not null)">
+            @GetButton("Список систем", Icons.Material.Filled.List, () => Navigate.NavigateTo(SystemListUrl))
+            @* <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false">Закрытые заявки</MudButton>
+            Переход на страницу заявок с фиксированным фильтром
+            *@
 
-        @if (_ticket == null)
-        {
-            if (_hasTicket.HasValue)
+            @if (_ticket == null)
             {
-                @GetButton("Текущая заявка", Icons.Material.Filled.StickyNote2, () => Navigate.NavigateTo(Navigate.GetUriWithQueryParameter("ticket", _hasTicket.Value)), Color.Warning)
-            }
-            else if (_lookupComplete)
-            {
-                @GetButton("Создать проект", Icons.Material.Filled.Work, CreateProject, Color.Warning)
-            }
-        }
-        else
-        {
-            @GetButton("Текущее состояние", Icons.Material.Filled.FactCheck, () => Navigate.NavigateTo(Navigate.GetUriWithQueryParameter("ticket", (Guid?)null)))
-            if (_activeTab is >= 1 and <= 5)
-            {
-                @GetButton(_changedOnly ? "Показать все записи" : "Только изменённые", Icons.Material.Filled.FilterList,
-                    () => { _changedOnly = !_changedOnly; }, _changedOnly ? Color.Secondary : Color.Primary)
-            }
-
-
-            if (_ticket.Status == EnumTicketStatus.Project && !_readOnly)
-            {
-                var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Next);
-                var (name2, color2) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stop);
-                @*
-                    если есть хотя бы одно изменение
-                *@
-                if (_ticket.Work.Count > 0)
+                if (_hasTicket.HasValue)
                 {
-                    @GetButton(name, Icons.Material.Filled.Send, () => ChangeStatus(EnumNextStatus.Next), color)
+                    @GetButton("Текущая заявка", Icons.Material.Filled.StickyNote2, () => Navigate.NavigateTo(Navigate.GetUriWithQueryParameter("ticket", _hasTicket.Value)), Color.Warning)
                 }
-                @GetButton(name2, Icons.Material.Filled.Close, () => ChangeStatus(EnumNextStatus.Stop), color2)
+                else if (_lookupComplete && _activeTab != 7)
+                {
+                    @GetButton("Создать проект", Icons.Material.Filled.Work, CreateProject, Color.Warning)
+                }
             }
-            if (_ticket.Status == EnumTicketStatus.Open && _ticket.Statuses.LastOrDefault()?.RoleId is Guid roleId && CurrentUser.IsRole(roleId))
+            else
             {
-                var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stay);
-                @*
-                    только для чтения в статусе Open
-                    забрать на себя, если в той же роли
-                *@
-                @GetButton(name, Icons.Material.Filled.PersonAdd, () => ChangeStatus(EnumNextStatus.Stay), color)
-            }
-            if (_ticket.Status == EnumTicketStatus.InWork)
-            {
-                var lastStatus = _ticket.Statuses.LastOrDefault();
-                if (lastStatus?.UserId == CurrentUser.UserId)
+                @GetButton("Текущее состояние", Icons.Material.Filled.FactCheck, () => Navigate.NavigateTo(Navigate.GetUriWithQueryParameter("ticket", (Guid?)null)))
+                if (_activeTab is >= 1 and <= 5)
+                {
+                    @GetButton(_changedOnly ? "Показать все записи" : "Только изменённые", Icons.Material.Filled.FilterList,
+                        () => { _changedOnly = !_changedOnly; }, _changedOnly ? Color.Secondary : Color.Primary)
+                }
+
+
+                if (_ticket.Status == EnumTicketStatus.Project && !_readOnly)
                 {
                     var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Next);
                     var (name2, color2) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stop);
                     @*
-                        редактирование только у исполнителя
+                        если есть хотя бы одно изменение
                     *@
-                    @GetButton(name, Icons.Material.Filled.Check, () => ChangeStatus(EnumNextStatus.Next), color)
+                    if (_ticket.Work.Count > 0)
+                    {
+                        @GetButton(name, Icons.Material.Filled.Send, () => ChangeStatus(EnumNextStatus.Next), color)
+                    }
                     @GetButton(name2, Icons.Material.Filled.Close, () => ChangeStatus(EnumNextStatus.Stop), color2)
                 }
-                else if (lastStatus?.RoleId != null && CurrentUser.IsRole(lastStatus.RoleId.Value))
+                if (_ticket.Status == EnumTicketStatus.Open && _ticket.Statuses.LastOrDefault()?.RoleId is Guid roleId && CurrentUser.IsRole(roleId))
                 {
                     var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stay);
                     @*
+                        только для чтения в статусе Open
                         забрать на себя, если в той же роли
                     *@
                     @GetButton(name, Icons.Material.Filled.PersonAdd, () => ChangeStatus(EnumNextStatus.Stay), color)
                 }
+                if (_ticket.Status == EnumTicketStatus.InWork)
+                {
+                    var lastStatus = _ticket.Statuses.LastOrDefault();
+                    if (lastStatus?.UserId == CurrentUser.UserId)
+                    {
+                        var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Next);
+                        var (name2, color2) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stop);
+                        @*
+                            редактирование только у исполнителя
+                        *@
+                        @GetButton(name, Icons.Material.Filled.Check, () => ChangeStatus(EnumNextStatus.Next), color)
+                        @GetButton(name2, Icons.Material.Filled.Close, () => ChangeStatus(EnumNextStatus.Stop), color2)
+                    }
+                    else if (lastStatus?.RoleId != null && CurrentUser.IsRole(lastStatus.RoleId.Value))
+                    {
+                        var (name, color) = ButtonChangeStatus(_ticket.Status, EnumNextStatus.Stay);
+                        @*
+                            забрать на себя, если в той же роли
+                        *@
+                        @GetButton(name, Icons.Material.Filled.PersonAdd, () => ChangeStatus(EnumNextStatus.Stay), color)
+                    }
+                }
             }
-            if (_workspace is not null && _ticket.Id == TicketId)
+            @if (_refreshCount > 0 && _loadingMessage is null)
+            {
+                <div style="width: 3rem"><TableLoading Compact Label="Обновление данных заявки" /></div>
+            }
+            @if (_ticket is not null && _workspace is not null && _ticket.Id == TicketId)
             {
                 <TicketViewers @key="_ticket.Id" TicketId="_ticket.Id" />
             }
-        }
-        @if (_refreshCount > 0 && _loadingMessage is null)
-        {
-            <div style="width: 3rem"><TableLoading Compact Label="Обновление данных заявки" /></div>
-        }
-    </div>
+        </ResponsiveButtons>
+    </SectionContent>
     @if (_workspace is { } workspace)
     {
         var isLive = _ticket == null;
         var data = _ticket != null ? _ticket.Data : _liveData;
         bool Changed(Type type, Func<object, bool>? scope = null) => _ticket?.HasTableChanges(type, scope) == true;
-        <div class="d-flex align-start">
+        <div class="passport-content d-flex">
             @if (_ticket is { } ticket && (ticket.Statuses.Length > 0 || !string.IsNullOrWhiteSpace(ticket.OuterKey)))
             {
                 <TicketStatusTimeline Statuses="ticket.Statuses" OuterKey="@ticket.OuterKey" JiraUrl="@_jiraUrl" />
             }
-            <MudTabs Class="flex-grow-1" Style="min-width: 0" @key="(data, _accessVersion)" KeepPanelsAlive="true" @bind-ActivePanelIndex="_activeTab" @bind-ActivePanelIndex:after="WriteTab">
+            <MudTabs Class="cmdb-fill-tabs flex-grow-1" Style="min-width: 0" @key="(data, _accessVersion)" KeepPanelsAlive="true" @bind-ActivePanelIndex="_activeTab" @bind-ActivePanelIndex:after="WriteTab">
                 @{
                     var vm = typeof(VmModel);
                     var disk = typeof(VmDisk);
@@ -156,10 +161,11 @@
                 }
                 <MudTabPanel Text="Паспорт" Style="@ChangedTabStyle(Changed(typeof(ItSystemModel)) || Changed(typeof(ItSystemTeam)))">
                     <MudTabs Class="inner-tabs" KeepPanelsAlive="true" @bind-ActivePanelIndex="_innerTabs[0]" @bind-ActivePanelIndex:after="WriteTab">
-                        <MudTabPanel Text="Главная" Style="@ChangedTabStyle(Changed(typeof(ItSystemModel)))">
+                        <MudTabPanel Text="Главная" Style="@ChangedTabStyle(Changed(typeof(ItSystemModel)) || Changed(typeof(ItSystemTeam)))">
                             <PassportTabContent Active="@(_activeTab == 0 && _innerTabs[0] == 0)">
-                                <div class="passport-form pa-3" style="max-height: @_tableHeight; overflow-y: auto;">
-                                    <ItSystemPassportForm @key="(workspace, _readOnly)" Data="workspace.Data" ItSystemId="ItSystemId" ReadOnly="_readOnly" />
+                                <div class="passport-form pa-3" style="max-height: 100%; overflow-y: auto;">
+                                    <ItSystemPassportForm @key="(workspace, _readOnly)" Data="workspace.Data" ItSystemId="ItSystemId" ReadOnly="_readOnly"
+                                                          AssignmentFields="AssignmentFields(workspace)" />
                                 </div>
                             </PassportTabContent>
                         </MudTabPanel>
@@ -172,7 +178,7 @@
                             @if (CurrentUser.IsAccess(field, isLive ? EnumLevelAccess.Read : EnumLevelAccess.TicketRead) && CurrentUser.IsAccess(meta, EnumLevelAccess.TicketRead)
                                 && (CurrentUser.IsTicketAccess() || system is not null && CurrentUser.HasPassportAssignment(system)))
                             {
-                                <div style="max-height: @_tableHeight; overflow: auto">
+                                <div style="max-height: 100%; overflow: auto">
                                     <ItSystemSchema @key="(workspace, _schemaCleanupRevision)" ItSystemId="ItSystemId" CatalogVersion="@(system?.Schema)" Ticket="_ticket"
                                                     Active="@(_activeTab == 0 && _innerTabs[0] == 1)"
                                                     CanEdit="@(!_readOnly && CurrentUser.IsAccess(meta, EnumLevelAccess.TicketWrite) && CurrentUser.IsAccess(field, EnumLevelAccess.TicketWrite))" />
@@ -183,41 +189,6 @@
                                 <MudText Class="pa-3">Нет доступа к архитектурной схеме.</MudText>
                             }
                         </MudTabPanel>
-                        <MudTabPanel Text="Бизнес-владельцы">
-                            <PassportTabContent Active="@(_activeTab == 0 && _innerTabs[0] == 2)">
-                                @(AssignmentTable<ItSystemOwner>())
-                            </PassportTabContent>
-                        </MudTabPanel>
-                        <MudTabPanel Text="ИТ-владельцы">
-                            <PassportTabContent Active="@(_activeTab == 0 && _innerTabs[0] == 3)">
-                                @(AssignmentTable<ItSystemExploitationPerson>())
-                            </PassportTabContent>
-                        </MudTabPanel>
-                        <MudTabPanel Text="Архитекторы">
-                            <PassportTabContent Active="@(_activeTab == 0 && _innerTabs[0] == 4)">
-                                @(AssignmentTable<ItSystemArchitect>())
-                            </PassportTabContent>
-                        </MudTabPanel>
-                        <MudTabPanel Text="Администраторы">
-                            <PassportTabContent Active="@(_activeTab == 0 && _innerTabs[0] == 5)">
-                                @(AssignmentTable<ItSystemAdministrator>())
-                            </PassportTabContent>
-                        </MudTabPanel>
-                        <MudTabPanel Text="Команды" Style="@ChangedTabStyle(Changed(typeof(ItSystemTeam)))">
-                            <PassportTabContent Active="@(_activeTab == 0 && _innerTabs[0] == 6)">
-                                @if (_ticket is { } teamTicket && teamTicket.Data.CanReadField(typeof(ItSystemTeam), nameof(ItSystemTeam.TeamId)))
-                                {
-                                    <UniversalTable ModelType="typeof(ItSystemTeam)" Data="teamTicket.Data" LayoutStore="LayoutStore" Height="@_tableHeight"
-                                                    ReadOnly="@(!CanRemoveTeam)"
-                                                    AddRequested="@(CanAddTeam ? EventCallback.Factory.Create(this, AddTeam) : default)"
-                                                    DeleteRequested="RemoveTeam" RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" />
-                                }
-                                else
-                                {
-                                    @(AssignmentTable<ItSystemTeam>())
-                                }
-                            </PassportTabContent>
-                        </MudTabPanel>
                     </MudTabs>
                 </MudTabPanel>
                 <!-- #region Серверы -->
@@ -226,30 +197,29 @@
                         <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[1]" @bind-ActivePanelIndex:after="WriteTab">
                             <MudTabPanel @key="vm" Text="Главная" Style="@ChangedTabStyle(Changed(vm))">
                                 <UniversalTable ModelType="vm" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(vm, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                             </MudTabPanel>
                                             <MudTabPanel @key="disk" Text="Диски" Style="@ChangedTabStyle(Changed(disk))">
                                 <UniversalTable ModelType="disk" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(disk, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                             </MudTabPanel>
 
                             <MudTabPanel @key="ip" Text="IP адреса" Style="@ChangedTabStyle(Changed(ip, HasVmOwner))">
-                                <UniversalTable QueryScope="Vm.Ips" ModelType="ip" Data="data" FixedFilter="TableFilter(HasVmOwner)" LayoutStore="LayoutStore" Height="@_tableHeight" ReadOnly="true" />
+                                <UniversalTable QueryScope="Vm.Ips" ModelType="ip" Data="data" FixedFilter="TableFilter(HasVmOwner)" HiddenColumn="@nameof(IpModel.ClusterId)" LayoutStore="LayoutStore" Height="100%" ReadOnly="true" />
                             </MudTabPanel>
 
                             <MudTabPanel @key="software" Text="Программы" Style="@ChangedTabStyle(Changed(software))">
                                 <UniversalTable ModelType="software" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(software, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                             </MudTabPanel>
 
                             <MudTabPanel @key="admin" Text="Администраторы" Style="@ChangedTabStyle(Changed(admin))">
                                 <UniversalTable ModelType="admin" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(admin, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                             </MudTabPanel>
 
                             <MudTabPanel @key="alias" Text="Алиасы" Style="@ChangedTabStyle(Changed(alias, HasVmOwner))">
-                                <UniversalTable QueryScope="Vm.Aliases" ModelType="alias" Data="data" FixedFilter="TableFilter(HasVmOwner)" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(alias, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                @AliasTable(workspace, "Vm.Aliases", HasVmOwner, nameof(VmAlias.ClusterId))
                             </MudTabPanel>
                         </MudTabs>
                     </PassportTabContent>
@@ -259,7 +229,7 @@
                 <MudTabPanel @key="ruleServer" Text="Сетевые взаимодействия" Style="@ChangedTabStyle(Changed(ruleServer))">
                     <PassportTabContent Active="@(_activeTab == 2)">
                         <UniversalTable ModelType="ruleServer" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(ruleServer, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                        RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableParentHeight" ReadOnly="_readOnly || isLive" />
+                                        RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                     </PassportTabContent>
                 </MudTabPanel>
                 <!-- #endregion -->
@@ -269,12 +239,12 @@
                         <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[3]" @bind-ActivePanelIndex:after="WriteTab">
                             <MudTabPanel @key="ruleExternal" Text="Главная" Style="@ChangedTabStyle(Changed(ruleExternal))">
                                 <UniversalTable ModelType="ruleExternal" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(ruleExternal, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                             </MudTabPanel>
 
                             <MudTabPanel @key="externalIp" Text="Внешние IP адреса" Style="@ChangedTabStyle(Changed(externalIp))">
                                 <UniversalTable ModelType="externalIp" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(externalIp, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                             </MudTabPanel>
                         </MudTabs>
 
@@ -287,13 +257,13 @@
                         <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[4]" @bind-ActivePanelIndex:after="WriteTab">
                             <MudTabPanel @key="ruleUserAccess" Text="Главная" Style="@ChangedTabStyle(Changed(ruleUserAccess))">
                                 <UniversalTable ModelType="ruleUserAccess" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(ruleUserAccess, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                             </MudTabPanel>
 
                             <MudTabPanel @key="ruleUser" Text="Группы" Style="@ChangedTabStyle(Changed(ruleUser))">
                                 <UniversalTable ModelType="ruleUser" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection"
                                                 AddRequested="() => workspace.OpenForm(ruleUser, ChangeKind.Add, fixedValues: new Dictionary<string, object?> { [nameof(RuleUserNet.ItSystemId)] = ItSystemId })"
-                                                Height="@_tableHeight" ReadOnly="@(!CanAddInTicket<RuleUserNet>(nameof(RuleUserNet.ItSystemId), nameof(RuleUserNet.GroupId)))" />
+                                                Height="100%" ReadOnly="@(!CanAddInTicket<RuleUserNet>(nameof(RuleUserNet.ItSystemId), nameof(RuleUserNet.GroupId)))" />
                             </MudTabPanel>
                         </MudTabs>
                     </PassportTabContent>
@@ -305,40 +275,55 @@
                         <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[5]" @bind-ActivePanelIndex:after="WriteTab">
                             <MudTabPanel @key="cluster" Text="Главная" Style="@ChangedTabStyle(Changed(cluster))">
                                 <UniversalTable ModelType="cluster" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(cluster, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                             </MudTabPanel>
 
                             <MudTabPanel @key="ip" Text="IP адреса" Style="@ChangedTabStyle(Changed(ip, HasClusterOwner))">
-                                <UniversalTable QueryScope="Cluster.Ips" ModelType="ip" Data="data" FixedFilter="TableFilter(HasClusterOwner)" LayoutStore="LayoutStore" Height="@_tableHeight" ReadOnly="true" />
+                                <UniversalTable QueryScope="Cluster.Ips" ModelType="ip" Data="data" FixedFilter="TableFilter(HasClusterOwner)" HiddenColumn="@nameof(IpModel.VmId)" LayoutStore="LayoutStore" Height="100%" ReadOnly="true" />
                             </MudTabPanel>
 
                             <MudTabPanel @key="alias" Text="Алиасы" Style="@ChangedTabStyle(Changed(alias, HasClusterOwner))">
-                                <UniversalTable QueryScope="Cluster.Aliases" ModelType="alias" Data="data" FixedFilter="TableFilter(HasClusterOwner)" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(alias, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                @AliasTable(workspace, "Cluster.Aliases", HasClusterOwner, nameof(VmAlias.VmId))
                             </MudTabPanel>
 
                             <MudTabPanel @key="dns" Text="DNS имена" Style="@ChangedTabStyle(Changed(dns))">
                                 <UniversalTable ModelType="dns" Data="data" FixedFilter="TableFilter()" LayoutStore="LayoutStore" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection" AddRequested="() => workspace.OpenForm(dns, ChangeKind.Add)" RowOperationRequested="request => Operate(workspace, request)"
-                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="@_tableHeight" ReadOnly="_readOnly || isLive" />
+                                                RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" Height="100%" ReadOnly="_readOnly || isLive" />
                             </MudTabPanel>
                         </MudTabs>
                     </PassportTabContent>
                 </MudTabPanel>
                 <!-- #endregion -->
                 <!-- #region Журнал -->
+                @if (isLive && CanReadHistory)
+                {
+                    <MudTabPanel Text="История изменений">
+                        @if (_activeTab == 6)
+                        {
+                            <PassportHistory @key="(ItSystemId, _historyRevision)" SystemId="ItSystemId"
+                                             From="@HistoryFrom" Through="@HistoryThrough" ObjectType="@HistoryType" />
+                        }
+                    </MudTabPanel>
+                    <MudTabPanel Text="Состояние на дату">
+                        @if (_activeTab == 7)
+                        {
+                            <PassportSnapshot @key="(ItSystemId, _historyRevision)" SystemId="ItSystemId" At="@SnapshotAt" />
+                        }
+                    </MudTabPanel>
+                }
                 @if (_ticket != null)
                 {
                     <MudTabPanel Text="Журнал" Style="@ChangedTabStyle(_ticket.Work.Count > 0 || _ticket.Log.Count > 0)">
                         <PassportTabContent Active="@(_activeTab == 6)">
                             <MudTabs Class="inner-tabs" @bind-ActivePanelIndex="_innerTabs[6]" @bind-ActivePanelIndex:after="WriteTab">
                                 <MudTabPanel Text="Лог" Style="@ChangedTabStyle(_ticket.Log.Count > 0)">
-                                    <div style="height: calc(100vh - 250px); overflow-y: auto;">
+                                    <div style="height: 100%; overflow-y: auto;">
                                         <TicketChangeLog Entries="_ticket.Log" />
                                     </div>
                                 </MudTabPanel>
 
                                 <MudTabPanel Text="План работ" Style="@ChangedTabStyle(_ticket.Work.Count > 0)">
-                                    <div style="height: calc(100vh - 250px); overflow-y: auto;">
+                                    <div style="height: 100%; overflow-y: auto;">
                                         <TicketChangeWorkPlan Items="_ticket.Work" />
                                     </div>
                                 </MudTabPanel>
@@ -351,14 +336,42 @@
         </div>
         <TableWorkspace @key="workspace" Controller="workspace">
             <TableTemplate Context="table">
-                @{ void AddChild() => workspace.OpenForm(table.ModelType, ChangeKind.Add, fixedValues: table.FixedValues); }
-                <UniversalTable @key="table.WindowId" QueryScope="@table.QueryScope" ModelType="table.ModelType" Data="data" LayoutStore="LayoutStore" FixedFilter="@(CollectionRelations.FixedFilter(table.ModelType, table.ForeignKey!, table.ParentId!.Value))" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection"
-                                AddRequested="AddChild" RowOperationRequested="request => Operate(workspace, request, table.FixedValues)" RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" ReadOnly="@(_readOnly || isLive || table.ModelType == typeof(IpModel))" />
+                @if (table.ForeignKey is null && table.ObjectType == ItSystemTeam.OBJECT_TYPE)
+                {
+                    if (table.ModelType == typeof(ItSystemTeam) && CanReadTicketTeams)
+                    {
+                        <UniversalTable @key="table.WindowId" ModelType="table.ModelType" Data="workspace.Data" LayoutStore="LayoutStore"
+                                        ReadOnly="@(!CanRemoveTeam)" AddRequested="@(CanAddTeam ? EventCallback.Factory.Create(this, AddTeam) : default)"
+                                        DeleteRequested="RemoveTeam" RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" />
+                    }
+                    else if (_assignments is { } assignments && assignments.CanRead(table.ModelType))
+                    {
+                        <UniversalTable @key="assignments" ModelType="table.ModelType" Data="assignments.Data" LayoutStore="LayoutStore" ReadOnly="true" />
+                    }
+                    else
+                    {
+                        <MudText Class="pa-3">Нет доступа к списку.</MudText>
+                    }
+                }
+                else
+                {
+                    void AddChild() => workspace.OpenForm(table.ModelType, ChangeKind.Add, fixedValues: table.FixedValues);
+                    <UniversalTable @key="table.WindowId" QueryScope="@table.QueryScope" ModelType="table.ModelType" Data="data" LayoutStore="LayoutStore" FixedFilter="@(CollectionRelations.FixedFilter(table.ModelType, table.ForeignKey!, table.ParentId!.Value))" CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection"
+                                    AddRequested="AddChild" RowOperationRequested="request => Operate(workspace, request, table.FixedValues)" RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" ReadOnly="@(_readOnly || isLive || table.ModelType == typeof(IpModel))" />
+                }
             </TableTemplate>
             <CollectionEditorTemplate Context="window">
-                @if (window.CollectionColumn is not null)
+                @if (window.CollectionColumn?.Collection is { } relation)
                 {
-                    <DirectoryMembersDialog @key="window.Id" Workspace="workspace" Window="window" ReadOnly="@(_readOnly || isLive)" />
+                    var passportMembers = window.Entity?.ObjectType == ItSystemModel.OBJECT_TYPE;
+                    if (passportMembers && _assignments?.CanReadMembers(relation.ElementType) != true)
+                    {
+                        <MudText Class="pa-3">Нет доступа к списку.</MudText>
+                    }
+                    else
+                    {
+                        <DirectoryMembersDialog @key="window.Id" Workspace="workspace" Window="window" ReadOnly="@(passportMembers || _readOnly || isLive)" />
+                    }
                 }
                 else
                 {
@@ -381,21 +394,65 @@
 }
 
 @code {
-    private RenderFragment AssignmentTable<T>() where T : class, Common.Interfaces.Models.IModel, new() => @<div>
-        @if (_assignments is { } assignments && assignments.Data.CanReadField(typeof(PassportAssignment<T>), nameof(PassportAssignment<T>.Name)))
-        {
-            if (_ticket is not null)
+    private RenderFragment AliasTable(WorkspaceController workspace, string queryScope, Func<object, bool> ownerFilter, string hiddenColumn) =>
+        @<UniversalTable ModelType="typeof(VmAlias)" Data="workspace.Data" QueryScope="@queryScope" FixedFilter="TableFilter(ownerFilter)"
+                         HiddenColumn="@hiddenColumn" LayoutStore="LayoutStore" Height="100%" ReadOnly="@(_readOnly || _ticket is null)"
+                         CollectionRequested="cell => OpenCollection(workspace, cell)" CanEditInDialog="CanEditCollection"
+                         AddRequested="() => workspace.OpenForm(typeof(VmAlias), ChangeKind.Add, hiddenColumn: hiddenColumn)"
+                         RowOperationRequested="request => Operate(workspace, request, hiddenColumn: hiddenColumn)"
+                         RestoreRequested="key => workspace.OpenDeletion(key, restore: true)" DeleteSelectedRequested="workspace.OpenBulkDeletion" />;
+
+    private RenderFragment? AssignmentFields(WorkspaceController workspace)
+    {
+        if (_assignments is null || !_assignments.HasReadableAssignments && !CanReadTicketTeams) return null;
+        return @<text>
+            @(LiveAssignmentField<ItSystemOwner>(workspace, "Бизнес-владельцы"))
+            @(LiveAssignmentField<ItSystemExploitationPerson>(workspace, "ИТ-владельцы"))
+            @(LiveAssignmentField<ItSystemArchitect>(workspace, "Архитекторы"))
+            @(LiveAssignmentField<ItSystemAdministrator>(workspace, "Администраторы"))
+            @if (CanReadTicketTeams)
             {
-                <MudText Typo="Typo.caption">Текущие назначения в ИТ-системе</MudText>
+                var data = workspace.Data;
+                var teams = data.Rows(typeof(ItSystemTeam)).Cast<ItSystemTeam>()
+                    .Where(link => !data.GetRowState(new(ItSystemTeam.OBJECT_TYPE, link.Id)).IsDeleted)
+                    .Select(link => data.ResolveReference(typeof(TeamModel), link.TeamId)?.Label ?? link.TeamId.ToString());
+                <PassportAssignmentInput Title="Команды" Value="@string.Join(", ", teams)" ReadOnly="@(!CanRemoveTeam)"
+                                         Opened='() => workspace.OpenTable(typeof(ItSystemTeam), title: "Команды")' />
             }
-            <UniversalTable @key="assignments" ModelType="typeof(PassportAssignment<T>)" Data="assignments.Data"
-                            LayoutStore="LayoutStore" Height="@_tableHeight" ReadOnly="true" />
-        }
-        else
+            else
+            {
+                @(LiveAssignmentField<ItSystemTeam>(workspace, "Команды"))
+            }
+        </text>;
+    }
+
+    private RenderFragment? LiveAssignmentField<T>(WorkspaceController workspace, string title) where T : class, Common.Interfaces.Models.IModel, new()
+    {
+        var type = typeof(PassportAssignment<T>);
+        if (_assignments is not { } assignments || !assignments.CanRead(type)) return null;
+        var rows = assignments.Data.Rows(type).Cast<PassportAssignment<T>>();
+        var users = rows.Select(row => row.UserId).OfType<Guid>().Distinct().ToArray();
+        var value = users.Length == 0 ? string.Join(", ", rows.Select(row => row.Name)) : null;
+        return @<PassportAssignmentInput Title="@title" ReadOnly="true" Value="@value"
+                                         UserIds="users" Data="workspace.Data" CurrentAssignments="@(_ticket is not null)"
+                                         Opened="Open" />;
+
+        void Open()
         {
-            <MudText Class="pa-3">Нет доступа к списку.</MudText>
+            if (_assignments?.CanRead(type) != true) return;
+            if (typeof(T) == typeof(ItSystemTeam))
+            {
+                workspace.OpenTable(type, title: title);
+                return;
+            }
+            if (_liveData is not { } live) return;
+            var column = Registry.Get(typeof(ItSystemModel)).CreateColumns(Services, live)
+                .FirstOrDefault(c => c.Collection?.ElementType == typeof(T));
+            if (column?.Collection is { } relation)
+                workspace.OpenCollectionEditor(new(ItSystemModel.OBJECT_TYPE, ItSystemId), title, relation.ForeignKey,
+                    ownerData: live, column: column, collectionData: live);
         }
-    </div>;
+    }
 
     private RenderFragment GetButton(string text, string icon, Action onClick, Color color = Color.Primary) => GetButton(text, icon, () => { onClick(); return Task.CompletedTask; }, color);
 

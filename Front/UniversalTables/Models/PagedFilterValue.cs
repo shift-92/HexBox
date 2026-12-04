@@ -16,7 +16,7 @@ public sealed record PagedFilterValue(string Text = "", TableDateRange Dates = d
 
     public string? Condition(string field, PagedFilterKind kind, int offsetMinutes, List<string> values)
     {
-        if (kind == PagedFilterKind.Date)
+        if (kind is PagedFilterKind.Date or PagedFilterKind.CalendarDate)
         {
             List<string> alternatives = [];
             if (IncludeEmptyDate) alternatives.Add($"{field} == null");
@@ -27,10 +27,18 @@ public sealed record PagedFilterValue(string Text = "", TableDateRange Dates = d
             void AddRange(TableDateRange range)
             {
                 if (range.From > range.Through) throw new FormatException("Конец периода раньше начала.");
-                var (from, until) = range.UtcBounds(offsetMinutes);
                 List<string> parts = [];
-                if (from.HasValue) parts.Add($"{field} >= DateTime({from.Value.Ticks}L)");
-                if (until.HasValue) parts.Add($"{field} < DateTime({until.Value.Ticks}L)");
+                if (kind == PagedFilterKind.CalendarDate)
+                {
+                    if (range.From is { } first) parts.Add($"{field} >= \"{first:yyyy-MM-dd}\"");
+                    if (range.Through is { } last) parts.Add($"{field} <= \"{last:yyyy-MM-dd}\"");
+                }
+                else
+                {
+                    var (from, until) = range.UtcBounds(offsetMinutes);
+                    if (from.HasValue) parts.Add($"{field} >= DateTime({from.Value.Ticks}L)");
+                    if (until.HasValue) parts.Add($"{field} < DateTime({until.Value.Ticks}L)");
+                }
                 if (parts.Count > 0) alternatives.Add(string.Join(" and ", parts));
             }
         }

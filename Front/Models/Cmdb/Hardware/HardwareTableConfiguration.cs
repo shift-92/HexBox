@@ -103,6 +103,9 @@ internal static class HardwareTableConfiguration
 
     internal static IReadOnlySet<Guid>? ProfileModelTypes(Type type) => ModelTypes.GetValueOrDefault(type);
 
+    internal static Type CatalogForModelType(Guid typeId) =>
+        ModelTypes.FirstOrDefault(profile => profile.Value.Contains(typeId)).Key ?? typeof(HardwareMain);
+
     private static void AddProfile<T>(TableModelRegistry registry, Action<Columns<T>> configure,
         string deletionMessage = "Сначала удалите или отвяжите IP-адреса профиля.")
         where T : class, IHardwareProfile, new()

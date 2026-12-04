@@ -1,4 +1,5 @@
 ﻿using Common.Interfaces.Models;
+using System.Reflection;
 
 namespace Common.Models.Role;
 
@@ -37,6 +38,20 @@ public class RoleAccess : IModel, IAuditable, ISequence
     [Select(nameof(Level))]
     public EnumLevelAccess Level { get; set; }
 
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
+
     [Display(Name = "Автор")]
     [Access(OBJECT_ACCESS + "101" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [Select(nameof(UserBy))]
@@ -57,6 +72,21 @@ public class RoleAccess : IModel, IAuditable, ISequence
     public string GetObjectType() => OBJECT_TYPE;
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
-    public override string ToString() => Id.ToString();
-    public string ToDescription() => ToString();
+    public override string ToString() => ModelDescription.Join(ModelDescription.NameOrId(Role?.Name, RoleId), Access);
+    public string ToDescription() => ModelDescription.Join(ToString(), FormatLevel(Level));
+
+    public static string FormatLevel(EnumLevelAccess flags)
+    {
+        if (flags == EnumLevelAccess.None) return "Нет прав";
+        var labels = new List<string>();
+        foreach (var level in Enum.GetValues<EnumLevelAccess>())
+        {
+            if (level == EnumLevelAccess.None || !flags.HasFlag(level)) continue;
+            var name = typeof(EnumLevelAccess).GetField(level.ToString())?.GetCustomAttribute<DisplayAttribute>()?.Name ?? level.ToString();
+            labels.Add(level >= EnumLevelAccess.TicketRead ? $"Заявки · {name}" : name);
+            flags &= ~level;
+        }
+        if (flags != EnumLevelAccess.None) labels.Add($"Неизвестный уровень ({(int)flags})");
+        return string.Join(", ", labels);
+    }
 }

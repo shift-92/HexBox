@@ -1,0 +1,199 @@
+@page "/roles/history"
+@attribute [Authorize]
+@using Common.Models.History
+@using Common.Models.Role
+@using Common.Models.Team
+@using Common.Models.Service
+@implements IDisposable
+@inject CurrentUserService CurrentUser
+@inject WebDataService Data
+@inject BackService Back
+
+<PageTitle>История доступов</PageTitle>
+<NavMenuBreadcrumb Name="История доступов" />
+
+@{ var visible = Sections.ToDictionary(section => section.Type); }
+@if (RendererInfo.IsInteractive && visible.Count > 0)
+{
+    <div class="history-scroll">
+        <div class="history-filters">
+            <label>Раздел
+                <select @bind="_type">
+                    <option value="">Все доступные</option>
+                    @foreach (var section in visible.Values) { <option value="@section.Type">@section.Title</option> }
+                </select>
+            </label>
+            <label>Ключ роли, команды или получателя <input type="text" @bind="_subject" placeholder="GUID" /></label>
+            <label>С <input type="date" @bind="_from" /></label>
+            <label>По <input type="date" @bind="_through" /></label>
+            <MudButton Variant="Variant.Outlined" OnClick="Refresh" Disabled="@(!Valid)">@(Dirty ? "Применить" : "Обновить")</MudButton>
+        </div>
+        @if (!Valid) { <MudText Color="Color.Error">Проверьте ключ и порядок дат.</MudText> }
+        @if (_error != null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
+        @if (_loading) { <MudProgressLinear Indeterminate aria-label="Загрузка истории" /> }
+        <MudSimpleTable Dense Hover Elevation="0">
+            <thead><tr><th>Время</th><th>Автор</th><th>Изменение</th><th>Было</th><th>Стало</th></tr></thead>
+            <tbody>
+                @foreach (var item in _items)
+                {
+                    if (!visible.TryGetValue(item.Type, out var section)) continue;
+                    <tr>
+                        <td>@CurrentUser.FormatTicketTime(item.DateUtc)</td>
+                        <td>
+                            @if (item.Author is Guid author && author != Guid.Empty && CanSeeAuditField(item.Type, nameof(RoleAccess.UserBy)))
+                            { <UserView UserId="author" Passive /> }
+                            else { <span>Нет данных</span> }
+                            @if (item.AuthorService is Guid service && CanSeeAuditField(item.Type, nameof(RoleAccess.ServiceBy)))
+                            { <div>Через сервис · @FieldValue(nameof(RoleService.ServiceId), service.ToString())</div> }
+                        </td>
+                        <td>@section.Title<br />
+                            @(item.Action switch { EnumHistoryType.Add => "Добавление", EnumHistoryType.Update => "Изменение", _ => "Удаление" })</td>
+                        <td>@State(item.Type, item.Before)</td>
+                        <td>@State(item.Type, item.After)</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        @if (!_loading && _error == null && _items.Count == 0) { <p>По выбранным условиям изменений нет.</p> }
+        @if (_next != null) { <MudButton OnClick="More" Disabled="@(_loading || Dirty)">Показать ещё</MudButton> }
+    </div>
+}
+else if (RendererInfo.IsInteractive)
+{
+    <ErrorView ErrorText="Нет доступа к истории." />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "subject")] private string? Subject { get; set; }
+    private IEnumerable<AccessHistorySection> Sections => AccessHistorySection.All.Where(s => RoleAccessPolicy.CanReadHistory(Data.Meta, CurrentUser, s));
+    private string? _type, _subject, _error, _lastSubject;
+    private DateTime? _from, _through;
+    private bool _initialized, _loading;
+    private readonly List<AccessHistoryItem> _items = [];
+    private PassportHistoryCursor? _next;
+    private CancellationTokenSource? _request;
+    private (string? Type, string? Subject, DateTime? From, DateTime? Through) Filters =>
+        (string.IsNullOrEmpty(_type) ? null : _type, string.IsNullOrWhiteSpace(_subject) ? null : _subject.Trim(), _from, _through);
+    private (string? Type, string? Subject, DateTime? From, DateTime? Through) _applied;
+    private bool Dirty => Filters != _applied;
+    private bool Valid => !(_from > _through) && (Filters.Subject == null || Guid.TryParse(Filters.Subject, out _));
+    private bool CanSeeAuditField(string type, string name)
+    {
+        var field = Data.Meta.MetaData[type].Fields.FirstOrDefault(f => f.Name == name);
+        return CurrentUser.IsAccess(field, EnumLevelAccess.Read) && CurrentUser.IsAccess(field, EnumLevelAccess.History);
+    }
+
+    protected override void OnInitialized() => Data.WebDataEvent += AccessChanged;
+    protected override Task OnParametersSetAsync()
+    {
+        if (!RendererInfo.IsInteractive || _initialized && _lastSubject == Subject) return Task.CompletedTask;
+        _initialized = true;
+        _lastSubject = _subject = Subject;
+        return Refresh();
+    }
+
+    private Task AccessChanged(string type, Guid session, Guid user, EventHubService.Operation operation, string? message) =>
+        RoleAccessPolicy.Events.Contains(type) ? InvokeAsync(StateHasChanged) : Task.CompletedTask;
+
+    private Task Refresh()
+    {
+        _applied = Filters;
+        _items.Clear();
+        _next = null;
+        _request?.Cancel();
+        _error = null;
+        return Valid && Sections.Any() ? Load(null) : Task.CompletedTask;
+    }
+
+    private Task More() => _next == null || Dirty || _loading ? Task.CompletedTask : Load(_next);
+
+    private Task FilterBy(string key)
+    {
+        _subject = key;
+        return Refresh();
+    }
+
+    private async Task Load(PassportHistoryCursor? cursor)
+    {
+        using var request = new CancellationTokenSource();
+        _request = request;
+        _loading = true;
+        _error = null;
+        try
+        {
+            List<string> query = [];
+            if (cursor != null) query.Add($"ticks={cursor.Ticks}&source={cursor.Source}&sequence={cursor.Sequence}");
+            if (_applied.Type != null) query.Add($"type={Uri.EscapeDataString(_applied.Type)}");
+            if (_applied.Subject != null) query.Add($"subject={Guid.Parse(_applied.Subject)}");
+            void Boundary(string key, DateTime date, int days)
+            {
+                var ticks = date.Date.Ticks + days * TimeSpan.TicksPerDay - CurrentUser.TimeZone * TimeSpan.TicksPerMinute;
+                var utc = new DateTime(Math.Clamp(ticks, 0, DateTime.MaxValue.Ticks), DateTimeKind.Utc);
+                query.Add($"{key}={Uri.EscapeDataString(utc.ToString("O"))}");
+            }
+            if (_applied.From is DateTime from) Boundary("from", from, 0);
+            if (_applied.Through is DateTime through) Boundary("before", through, 1);
+            var json = await Back.Get($"{Role.OBJECT_TYPE}/AccessHistory?{string.Join("&", query)}", ct: request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            var page = json.JsonDeserialize<AccessHistoryPage>() ?? throw new InvalidOperationException();
+            _items.AddRange(page.Items);
+            _next = page.Next;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) when (!request.IsCancellationRequested)
+        {
+            if (ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden })
+            {
+                _items.Clear();
+                _next = null;
+                _error = "Нет доступа к выбранной истории.";
+            }
+            else _error = "Не удалось загрузить историю. Повторите запрос.";
+        }
+        finally { if (_request == request) { _loading = false; _request = null; } }
+    }
+
+    private RenderFragment State(string type, Dictionary<string, string?>? values) => @<div>
+        @if (values == null) { <span>—</span> }
+        else
+        {
+            @foreach (var (field, value) in values)
+            {
+                var title = type == Team.OBJECT_TYPE && field == nameof(Team.Id) ? "Команда" :
+                    Data.Meta.MetaData[type].Fields.First(f => f.Name == field).DisplayName;
+                <div><strong>@title</strong> ·
+                    @if (value != null && Guid.TryParse(value, out _))
+                    {
+                        <button class="history-subject" type="button" aria-label="@($"Отфильтровать по ключу {value}")"
+                                @onclick="() => FilterBy(value)">@FieldValue(field, value)</button>
+                    }
+                    else { @FieldValue(field, value) }
+                </div>
+            }
+        }
+    </div>;
+
+    private string FieldValue(string field, string? value)
+    {
+        if (value == null) return "Не задано";
+        if (field == nameof(RoleAccess.Access)) return Data.Meta.AccessNames.GetValueOrDefault(value, value);
+        if (field == nameof(RoleAccess.Level) && Enum.TryParse<EnumLevelAccess>(value, out var flags))
+            return RoleAccess.FormatLevel(flags);
+        if (!Guid.TryParse(value, out var id)) return value;
+        if (field == nameof(RoleUser.UserId))
+            return Data.User.FindById(id) is { } person ? person.MemberLabel(f => Data.CanReadField(person, f, CurrentUser)) : value;
+        var target = field switch
+        {
+            nameof(RoleAccess.RoleId) => typeof(Role), nameof(RoleService.ServiceId) => typeof(Service),
+            nameof(RoleTeam.TeamId) or nameof(Team.Id) => typeof(Team), nameof(Team.GroupId) => typeof(TeamGroup), _ => null
+        };
+        var label = target == null ? null : Data.ReadableRowLabel(Data.FindCatalogRow(target, id), CurrentUser);
+        return string.IsNullOrEmpty(label) ? value : label;
+    }
+
+    public void Dispose()
+    {
+        Data.WebDataEvent -= AccessChanged;
+        _request?.Cancel();
+    }
+}

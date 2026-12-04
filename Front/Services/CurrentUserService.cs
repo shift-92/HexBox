@@ -80,6 +80,7 @@ public class CurrentUserService(ILogger<CurrentUserService> logger, IConfigurati
             Mail = user.Mail;
             Photo = user.Photo;
 
+            OwnedTeams = () => webData.RelatedRows<Common.Models.Team.TeamOwner>(typeof(Common.Models.User.User), nameof(Common.Models.User.User.TeamOwners), UserId);
             Roles = () => webData.Roles.Where(x => x.Id.Equals(EnumRole.AllUser.ToGuid()) || x.Teams.Any(t => t.Team?.TeamUsers.Any(u => u.UserId.Equals(UserId)) == true) || x.Users.Any(u => u.UserId.Equals(UserId)));
             Accesses = () => Roles().SelectMany(x => x.Accesses).Distinct();
             await SetMenu(webData);
@@ -91,6 +92,9 @@ public class CurrentUserService(ILogger<CurrentUserService> logger, IConfigurati
             throw error;
         }
     }
+
+    internal Func<IEnumerable<Common.Models.Team.TeamOwner>> OwnedTeams { get; private set; } = () => [];
+    internal bool OwnsTeam(Guid id) => OwnedTeams().Any(owner => owner.TeamId == id);
 
     public Func<IEnumerable<RoleModel>> Roles = () => [];
 

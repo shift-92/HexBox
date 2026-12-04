@@ -76,5 +76,7 @@ public class Ticket : IModel, ISequence
 
     public override string ToString() => Id.ToString();
 
-    public string ToDescription() => ToString();
+    public string GetDisplayKey() => string.IsNullOrWhiteSpace(OuterKey) ? Id.ToString() : OuterKey;
+
+    public string ToDescription() => ModelDescription.Join(GetDisplayKey(), Type?.Name);
 }

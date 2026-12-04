@@ -1,14 +1,14 @@
 import { attachTooltip, positionTooltipAt } from './tooltip.js';
 
 const cellDropdownMinWidth = 300;
+const focusedEditors = new WeakSet();
 
 export function openPagedFilter(panel) {
     if (!panel?.isConnected) return null;
     panel.showPopover();
     (panel.querySelector('input,select') ?? panel).focus({ preventScroll: true });
     const checks = observeChecks(panel);
-    const tooltip = attachTooltip(panel);
-    return { dispose() { checks.disconnect(); tooltip.dispose(); } };
+    return { dispose() { checks.disconnect(); } };
 }
 
 function observeChecks(root) {
@@ -97,7 +97,12 @@ export function attach(root, viewport, dotnet) {
         editorFrame = null;
     }
     function trackEditor(host, id, column) {
+        if (!host?.isConnected) return;
         stopEditorTracking();
+        if (id === null) {
+            focusEditor(host);
+            return;
+        }
         const trigger = host.querySelector('.ut-select-trigger');
         const list = trigger?.popoverTargetElement;
         if (list && list !== boundList) bindCellSelect(trigger, list);
@@ -115,6 +120,7 @@ export function attach(root, viewport, dotnet) {
                     if (host.style[property] !== pixels) host.style[property] = pixels;
                 }
                 if (list?.matches(':popover-open')) positionDropdown(list, host.getBoundingClientRect(), cellDropdownMinWidth);
+                focusEditor(host);
             }
             editorFrame = requestAnimationFrame(update);
         };
@@ -318,15 +324,19 @@ export function cellRect(root, id, column, reveal = true) {
     return [Math.max(left,r.left),Math.max(top,r.top),Math.min(r.width,right-left),r.height];
 }
 export function focusEditor(host) {
+    if (!host?.isConnected || focusedEditors.has(host)) return;
     const trigger = host.querySelector('.ut-select-trigger:enabled');
-    if (trigger) {
-        trigger.focus({ preventScroll: true });
-        trigger.click();
-        return;
+    const list = trigger?.popoverTargetElement;
+    if (list) {
+        list.showPopover({ source: trigger });
+    } else {
+        const input = host.querySelector('input:enabled,select:enabled,textarea:enabled');
+        if (!input) return;
+        input.focus({ preventScroll: true });
+        if (document.activeElement !== input) return;
+        if (input instanceof HTMLInputElement) { try { input.select(); } catch {} }
     }
-    const input=host.querySelector('input:not([disabled]),select:not([disabled]),textarea:not([disabled])');
-    input?.focus({preventScroll:true});
-    if(input instanceof HTMLInputElement) { try { input.select(); } catch {} }
+    focusedEditors.add(host);
 }
 function closeMenuBranches(panel) {
     for (const child of panel.querySelectorAll('.ut-submenu')) {

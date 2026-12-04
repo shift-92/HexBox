@@ -31,6 +31,7 @@ public class Vm : IModel, INameDescription, IAuditable, ISequence
 
     [Select(nameof(On))]
     [Display(Name = "вкл / выкл")]
+    [BooleanLabels("вкл", "выкл")]
     [Access(OBJECT_ACCESS + "2" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History | EnumLevelAccess.TicketRead | EnumLevelAccess.TicketWrite | EnumLevelAccess.TicketRequired | EnumLevelAccess.TicketWriteCoordination)]
     public bool On { get; set; }
 
@@ -143,6 +144,20 @@ public class Vm : IModel, INameDescription, IAuditable, ISequence
     //[DnsName]
     [Select(nameof(DnsName))]
     public string? DnsName { get; set; }
+
+    [Display(Name = "Начало периода")]
+    [Access(OBJECT_ACCESS + "99" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodStart))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodStart { get; private set; }
+
+    [Display(Name = "Конец периода")]
+    [Access(OBJECT_ACCESS + "100" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
+    [Select(nameof(PeriodEnd))]
+    [HistoryIgnore]
+    [JsonInclude]
+    public DateTime PeriodEnd { get; private set; }
 
     [Select(nameof(UserBy))]
     [Display(Name = "Автор")]

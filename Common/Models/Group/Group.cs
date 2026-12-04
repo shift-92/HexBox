@@ -20,12 +20,12 @@ public class Group : IModel, INameDescription, ISequence
     public Guid Id { get; set; }
 
     [Display(Name = "Дата изменения")]
-    [Access(OBJECT_ACCESS + "2" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write)]
+    [Access(OBJECT_ACCESS + "2" + DOT, EnumLevelAccess.Read)]
     [Select(nameof(WhenChanged))]
     public DateTime WhenChanged { get; set; } = new DateTime(1990, 1, 1);
 
     [Display(Name = "Наименование")]
-    [Access(OBJECT_ACCESS + "3" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Access(OBJECT_ACCESS + "3" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [StringLength(256, ErrorMessage = Errors.STRING_LENGTH_FIELD)]
     [NotEmpty]
     [Select(nameof(Name))]
@@ -38,13 +38,13 @@ public class Group : IModel, INameDescription, ISequence
     public string? Description { get; set; }
 
     [Display(Name = "Расположение")]
-    [Access(OBJECT_ACCESS + "15" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Access(OBJECT_ACCESS + "15" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [StringLength(256, ErrorMessage = Errors.STRING_LENGTH_FIELD)]
     [Select(nameof(DistinguishedName))]
     public string DistinguishedName { get; set; } = string.Empty;
 
     [Display(Name = "Удален")]
-    [Access(OBJECT_ACCESS + "17" + DOT, EnumLevelAccess.Read | EnumLevelAccess.Write | EnumLevelAccess.History)]
+    [Access(OBJECT_ACCESS + "17" + DOT, EnumLevelAccess.Read | EnumLevelAccess.History)]
     [Select(nameof(Deleted))]
     public bool Deleted { get; set; }
 
@@ -61,5 +61,5 @@ public class Group : IModel, INameDescription, ISequence
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
     public override string ToString() => Name;
-    public string ToDescription() => ToString();
+    public string ToDescription() => $"{Name} / {Description}";
 }

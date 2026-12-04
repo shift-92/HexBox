@@ -1,0 +1,89 @@
+@using Common.Interfaces.Models
+@using Front.UniversalTables.Components
+@using Front.UniversalTables.Configuration
+@using Front.UniversalTables.Drafts
+@using Front.UniversalTables.Models
+@using DirectoryUser = Common.Models.User.User
+@typeparam T where T : class, IModel
+@inject BackService Back
+@inject CurrentUserService CurrentUser
+@inject WebDataService WebData
+
+<MudDialog Style="min-width:60vw">
+    <TitleContent>
+        <TitleDialog MudDialog="MudDialog" @bind-Height="_height" />
+    </TitleContent>
+    <DialogContent>
+        <PagedTable TItem="T" Label="Удалённые объекты" Height="@_height" MinContentWidth="@_minWidth"
+                   QueryScope="@($"DeletedObjects.{ObjectType}")" Columns="_columns" RowKey="row => row.Id"
+                   LoadPage="LoadPageAsync" LoadChoices="LoadChoicesAsync" TimeZoneMinutes="CurrentUser.TimeZone" />
+    </DialogContent>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance? MudDialog { get; set; }
+    [Parameter, EditorRequired] public required CatalogHistory<T> Catalog { get; set; }
+    [Parameter, EditorRequired] public required string ObjectType { get; set; }
+    private readonly ApiTablePager<T> _pager = new();
+    private PagedTableColumn<T>[] _columns = [];
+    private string _endpoint = "";
+    private string _height = "400px";
+    private string _minWidth = "";
+
+    protected override void OnInitialized()
+    {
+        var fields = Catalog.DeletedFields();
+        var count = fields.Length + (Catalog.CanViewDeletedBy ? 3 : 2);
+        var width = $"calc(100% / {count})";
+        _minWidth = $"{count * 170}px";
+        List<PagedTableColumn<T>> columns =
+        [
+            new("Дата удаления", width, row => DateCell(((IAuditable)row).PeriodEnd), nameof(IAuditable.PeriodEnd), PagedFilterKind.Date)
+        ];
+        if (Catalog.CanViewDeletedBy)
+            columns.Add(new("Кто удалил", width, row => UserCell(((IAuditable)row).UserBy), nameof(IAuditable.UserBy),
+                PagedFilterKind.Guid, UserLabel));
+
+        foreach (var field in fields)
+        {
+            var property = typeof(T).GetProperty(field)!;
+            var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            columns.Add(new(Catalog.Title(field), width, row => FieldCell(row, field), field, FilterKindFor(type),
+                key => Catalog.IsUserReference(field) ? UserLabel(key) :
+                    Catalog.FormatValue(field, type.IsEnum && Enum.TryParse(type, key, out var value) ? value!.ToString() : key)));
+        }
+        columns.Add(new("Идентификатор", width, row => TextCell(row.Id.ToString()), nameof(IModel.Id), PagedFilterKind.Guid));
+        _columns = [.. columns];
+        _endpoint = $"{ObjectType}/DeletedObjects?" + string.Join("&", columns.Select(c => $"fields={Uri.EscapeDataString(c.Field)}"));
+    }
+
+    private static PagedFilterKind FilterKindFor(Type type)
+    {
+        if (type == typeof(string)) return PagedFilterKind.Text;
+        if (type == typeof(Guid)) return PagedFilterKind.Guid;
+        if (type == typeof(DateTime)) return PagedFilterKind.Date;
+        if (type == typeof(DateOnly)) return PagedFilterKind.CalendarDate;
+        if (type.IsEnum) return PagedFilterKind.Enum;
+        if (type == typeof(bool)) return PagedFilterKind.Choice;
+        return PagedFilterKind.Number;
+    }
+
+    private static RenderFragment TextCell(string? text) => @<span class="ut-ellipsis" data-ut-tooltip="@text">@text</span>;
+    private RenderFragment DateCell(DateTime date) => TextCell(date.AddMinutes(CurrentUser.TimeZone).ToString(Helper.FORMAT_MINUTE));
+    private static RenderFragment UserCell(Guid id) => id == Guid.Empty ? TextCell("Неизвестно") : UserView.ForId(id);
+    private string UserLabel(string key) => Guid.TryParse(key, out var id) && id == Guid.Empty ? "Неизвестно" :
+        WebData.ReadableRowLabel(WebData.GetItem(DirectoryUser.OBJECT_TYPE, key), CurrentUser) ?? key;
+
+    private RenderFragment FieldCell(T row, string field)
+    {
+        var value = FormDraft.ReadPath(row, field);
+        if (value is DateTime date) return DateCell(date);
+        return value is Guid id && Catalog.IsUserReference(field) ? UserCell(id) : TextCell(Catalog.FormatValue(field, value?.ToString()));
+    }
+
+    private Task<GridData<T>> LoadPageAsync(GridState<T> state, QueryParameters query, CancellationToken ct) =>
+        _pager.LoadAsync(Back, _endpoint, query, state, ct);
+
+    private Task<List<PagedValueCount>> LoadChoicesAsync(QueryParameters query, CancellationToken ct) =>
+        ApiTablePager<T>.LoadChoicesAsync(Back, _endpoint, query, ct);
+}

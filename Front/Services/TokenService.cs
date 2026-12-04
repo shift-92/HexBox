@@ -26,7 +26,7 @@ public class TokenService(IHttpClientFactory httpClientFactory, IConfiguration c
             {
                 { "grant_type", "client_credentials" },
                 { "client_id", configuration["Token:ClientId"] },
-                { "client_secret", configuration["Token:ClientSecret"]  /*EncryptionService.Decrypt(configuration["Cmdb:Token"] ?? throw new Exception("Не найден Token."), "access", "cmdb")*/ }
+                { "client_secret", EncryptionService.Decrypt(configuration["Cmdb:Token"] ?? throw new Exception("Не найден Token."), "access", "cmdb") }
             };
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{configuration["Token:Issuer"]}/protocol/openid-connect/token") { Content = new FormUrlEncodedContent(form) };
             using var response = await httpClient.SendAsync(request);

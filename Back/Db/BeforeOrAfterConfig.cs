@@ -309,6 +309,7 @@ public static class BeforeOrAfterConfig
                 throw new ValidationException(nameof(model.Schema), "Измените изображение на вкладке «Архитектурная схема» паспорта.");
             if (state == EntityState.Deleted)
             {
+                await parameter.Context.NeverDeleteUsed<ItSystemDependency>(x => x.ParentId == model.Id || x.ChildId == model.Id, ItSystem.OBJECT_NAME);
                 await parameter.Context.NeverDeleteUsed<ItSystemTeam>(x => x.ItSystemId.Equals(model.Id), ItSystem.OBJECT_NAME);
                 await parameter.Context.NeverDeleteUsed<Vm>(x => x.ItSystemId.Equals(model.Id), ItSystem.OBJECT_NAME);
                 await parameter.Context.NeverDeleteUsed<Cluster>(x => x.ItSystemId.Equals(model.Id), ItSystem.OBJECT_NAME);

@@ -1,6 +1,7 @@
 using IChildUser = Common.Interfaces.IChildUser;
 using TeamModel = Common.Models.Team.Team;
 using DirectoryUser = Common.Models.User.User;
+using Common.Interfaces.Models;
 using Common.Models.ItSystem;
 using Front.Models.Cmdb.ItSystem;
 using Front.UniversalTables.Models;
@@ -12,6 +13,9 @@ internal sealed class PassportAssignmentTables
 {
     private readonly Dictionary<Type, IReadOnlyList<object>> _rows = [];
     public CompositeTableDataSource Data { get; }
+    public bool HasReadableAssignments => _rows.Count > 0;
+    public bool CanRead(Type type) => _rows.ContainsKey(type);
+    public bool CanReadMembers(Type linkType) => CanRead(typeof(PassportAssignment<>).MakeGenericType(linkType));
 
     public PassportAssignmentTables(TableModelRegistry registry, Guid userId, TableEventLog? eventLog)
     {
@@ -33,20 +37,32 @@ internal sealed class PassportAssignmentTables
         }
 
         var canReadUsers = user.IsAccess(webData.Meta.MetaData.GetValueOrDefault(DirectoryUser.OBJECT_TYPE), EnumLevelAccess.Read);
-        var teamName = CanRead(TeamModel.OBJECT_TYPE, nameof(TeamModel.Name));
+        var canReadTeams = user.IsAccess(webData.Meta.MetaData.GetValueOrDefault(TeamModel.OBJECT_TYPE), EnumLevelAccess.Read);
+        bool ReadDescriptionField(IModel item, string field) =>
+            (item is not DirectoryUser || canReadUsers) && (item is not TeamModel || canReadTeams) && webData.CanReadField(item, field, user);
         string PersonName(IChildUser link)
         {
-            var name = link.User?.ReadableName(field => CanRead(DirectoryUser.OBJECT_TYPE, field));
+            var name = canReadUsers && link.User is { } person
+                ? person.ReadableName(field => webData.CanReadField(person, field, user)) : null;
             return string.IsNullOrEmpty(name) ? link.UserId.ToString() : name;
         }
 
-        void Load<T>(string field, Func<T, Guid> parent, Func<T, string> label) where T : class, Common.Interfaces.Models.IModel, new()
+        void Load<T>(string field, Func<T, Guid> parent, Func<T, string> label) where T : class, IModel, new()
         {
             var type = typeof(PassportAssignment<T>);
             var objectType = new T().GetObjectType();
             if (CanRead(objectType, nameof(ItSystemOwner.ItSystemId)) && CanRead(objectType, field))
                 _rows[type] = [.. webData.GetList<T>(user).Where(row => parent(row) == systemId)
-                    .Select(row => new PassportAssignment<T> { Id = row.Id, Name = label(row), UserId = canReadUsers && row is IChildUser person ? person.UserId : null })];
+                    .Select(row =>
+                    {
+                        var name = label(row);
+                        var option = PassportLabels.For(row, ReadDescriptionField, webData.FindCatalogRow);
+                        return new PassportAssignment<T>
+                        {
+                            Id = row.Id, Name = name, Description = option?.Description ?? name,
+                            UserId = canReadUsers && row is IChildUser person ? person.UserId : null
+                        };
+                    })];
             else
                 _rows.Remove(type);
         }
@@ -56,7 +72,8 @@ internal sealed class PassportAssignmentTables
         Load<ItSystemArchitect>(nameof(ItSystemArchitect.UserId), x => x.ItSystemId, PersonName);
         Load<ItSystemAdministrator>(nameof(ItSystemAdministrator.UserId), x => x.ItSystemId, PersonName);
         Load<ItSystemTeam>(nameof(ItSystemTeam.TeamId), x => x.ItSystemId,
-            x => teamName && x.Team?.Name is { Length: > 0 } name ? name : x.TeamId.ToString());
+            x => canReadTeams && x.Team is { } team && webData.CanReadField(team, nameof(TeamModel.Name), user) &&
+                team.Name is { Length: > 0 } name ? name : x.TeamId.ToString());
         Data.PublishInvalidation(new(AssignmentTypes, 0));
     }
 

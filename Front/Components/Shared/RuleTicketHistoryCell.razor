@@ -1,0 +1,63 @@
+@inject CurrentUserService CurrentUser
+@inject IConfiguration Configuration
+
+@if (Links is not { Length: > 0 })
+{
+    <span>@(Links is null ? "…" : "—")</span>
+}
+else
+{
+    var creation = Links.FirstOrDefault(link => link.Created);
+    var lastChange = Links.FirstOrDefault(link => !link.Created);
+    var more = Links.Length - (creation is null ? 0 : 1) - (lastChange is null ? 0 : 1);
+    <span class="rule-ticket-summary" @onclick:stopPropagation="true">
+        @if (creation is not null) { <span>Создано · @TicketLink(creation)</span> }
+        @if (lastChange is not null) { <span>Изменено · @TicketLink(lastChange)</span> }
+        <button type="button" class="mud-link" popovertarget="@_popover" aria-label="История заявок правила">
+            @(more > 0 ? $"Ещё {more}" : "История")
+        </button>
+    </span>
+    <div id="@_popover" class="rule-ticket-history" popover="auto" role="dialog" aria-label="История заявок правила" @onclick:stopPropagation="true">
+        <div class="rule-ticket-heading"><strong>Заявки правила</strong>
+            <button type="button" popovertarget="@_popover" popovertargetaction="hide" aria-label="Закрыть">×</button>
+        </div>
+        <ul>
+            @foreach (var link in Links)
+            {
+                <li @key="link.TicketId">
+                    <span>@(link.Created ? "Создано" : "Изменено")</span>
+                    <span>@(link.CompletedUtc is DateTime date ? CurrentUser.FormatTicketTime(date) : "—")</span>
+                    @TicketLink(link)
+                    @if (!string.IsNullOrWhiteSpace(link.OuterKey))
+                    {
+                        <a class="mud-link" href="@Passport(link)">Открыть в HexBox</a>
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    [Parameter] public RuleTicketDto[]? Links { get; set; }
+    private readonly string _popover = $"rule-tickets-{Guid.NewGuid():N}";
+    private string? _jiraUrl;
+    protected override void OnInitialized() => _jiraUrl = Configuration["Jira:Url"]?.TrimEnd('/');
+    private static string Passport(RuleTicketDto link) => $"/types/ItSystem/{link.SystemId}?ticket={link.TicketId}";
+
+    private RenderFragment TicketLink(RuleTicketDto link) => @<text>
+        @if (string.IsNullOrWhiteSpace(link.OuterKey))
+        {
+            <a class="mud-link mud-link-underline-hover" href="@Passport(link)">Заявка HexBox</a>
+        }
+        else if (string.IsNullOrWhiteSpace(_jiraUrl))
+        {
+            @link.OuterKey
+        }
+        else
+        {
+            <a class="mud-link mud-link-underline-hover" href="@($"{_jiraUrl}/browse/{Uri.EscapeDataString(link.OuterKey)}")"
+               target="_blank" rel="noopener noreferrer">@link.OuterKey</a>
+        }
+    </text>;
+}

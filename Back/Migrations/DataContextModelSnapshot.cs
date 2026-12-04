@@ -16,7 +16,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261202152330_RemoveBackupPolicy";
+    public override string LastMigrationId => "20261204120000_AddRuleTicketLinks";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,32 @@ partial class DataContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
         SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
+
+        modelBuilder.Entity("Back.Db.RuleTicketLink", b =>
+            {
+                b.Property<string>("RuleType")
+                    .HasMaxLength(50)
+                    .HasColumnType("nvarchar(50)")
+                    .HasColumnName("rule_type");
+
+                b.Property<Guid>("RuleId")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("rule_id");
+
+                b.Property<Guid>("TicketId")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("ticket_id");
+
+                b.Property<bool>("Created")
+                    .HasColumnType("bit")
+                    .HasColumnName("created");
+
+                b.HasKey("RuleType", "RuleId", "TicketId");
+
+                b.HasIndex("TicketId");
+
+                b.ToTable("rule_links", "ticket");
+            });
 
         modelBuilder.Entity("Common.Models.Agreement.Agreement", b =>
             {
@@ -86,13 +112,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(9);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(8);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -125,10 +151,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_agreements", "agreement");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -178,13 +204,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -209,10 +235,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_types", "agreement");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -261,13 +287,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -292,10 +318,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_contragents", "agreement");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -344,13 +370,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -375,10 +401,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_support_types", "agreement");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -427,13 +453,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -458,10 +484,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_types", "backup");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -593,13 +619,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -624,10 +650,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_cluster_methods", "handbook");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -692,13 +718,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -727,10 +753,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_cpu_types", "handbook");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -802,13 +828,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(8);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -837,10 +863,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_os", "handbook");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -900,13 +926,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -931,10 +957,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_raid_types", "handbook");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -985,13 +1011,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(4);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -1016,10 +1042,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_ram_types", "handbook");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -1091,13 +1117,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(8);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -1124,10 +1150,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_sites", "handbook");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -1180,13 +1206,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(4);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -1211,10 +1237,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_site_types", "handbook");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -1272,13 +1298,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -1303,10 +1329,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_usages", "handbook");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -1411,13 +1437,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(14);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(13);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -1459,10 +1485,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_backups", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogDeleteParents", new string[0])
@@ -1600,13 +1626,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(20);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(19);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -1659,10 +1685,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_hardware", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -1717,13 +1743,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(3)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -1752,10 +1778,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_models", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -1826,13 +1852,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(10);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(9);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -1866,10 +1892,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_others", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogDeleteParents", new string[0])
@@ -1909,13 +1935,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(4);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -1937,10 +1963,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_sans", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogDeleteParents", new string[0])
@@ -2024,13 +2050,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(12);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(11);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -2064,10 +2090,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_servers", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogDeleteParents", new string[0])
@@ -2152,13 +2178,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(12);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(11);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -2196,10 +2222,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_shds", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogDeleteParents", new string[0])
@@ -2248,13 +2274,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -2279,10 +2305,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_types", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -2397,13 +2423,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -2428,10 +2454,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_usage_types", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -2489,13 +2515,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -2520,10 +2546,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_vendors", "hardware");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -2763,13 +2789,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(10)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(14);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -2815,10 +2841,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_ips", "ip");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -2870,13 +2896,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -2901,10 +2927,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_types", "ip");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -2981,13 +3007,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(6)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(10);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -3021,10 +3047,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_subnets", "ip");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -3079,13 +3105,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -3111,10 +3137,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_vrfs", "ip");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -3335,13 +3361,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(31);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(30);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -3369,10 +3395,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_it_systems", "it_system");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -3418,13 +3444,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(3)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -3451,10 +3477,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_administrators", "it_system");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -3500,13 +3526,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(3)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -3533,14 +3559,101 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_architects", "it_system");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
                     .HasAnnotation("HexBox:CatalogDeleteParents", new[] { "ItSystemId", "UserId" });
+            });
+
+        modelBuilder.Entity("Common.Models.ItSystem.ItSystemDependency", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("id")
+                    .HasColumnOrder(0)
+                    .HasDefaultValueSql("NEWID()");
+
+                b.Property<Guid>("ChildId")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("child_id")
+                    .HasColumnOrder(3)
+                    .HasAnnotation("HexBox:CatalogCreateOnly", true);
+
+                b.Property<Guid>("ParentId")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("parent_id")
+                    .HasColumnOrder(2)
+                    .HasAnnotation("HexBox:CatalogCreateOnly", true);
+
+                var sequenceId = b.Property<long>("SequenceId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("sequence_id")
+                    .HasColumnOrder(1);
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(sequenceId);
+
+                b.Property<Guid?>("ServiceBy")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("service_by")
+                    .HasColumnOrder(7);
+
+                b.Property<Guid>("UserBy")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("user_by")
+                    .HasColumnOrder(6);
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("period_end")
+                    .HasColumnOrder(5);
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("period_start")
+                    .HasColumnOrder(4);
+
+                var key = b.HasKey("Id");
+
+                SqlServerKeyBuilderExtensions.IsClustered(key, false);
+
+                b.HasIndex("ChildId");
+
+                b.HasIndex(new[] { "ParentId", "ChildId" }, "dependencies_parent_id_child_id")
+                    .IsUnique();
+
+                var index = b.HasIndex(new[] { "SequenceId" }, "dependencies_sequence_id")
+                    .IsUnique();
+
+                SqlServerIndexBuilderExtensions.IsClustered(index);
+
+                b.ToTable("dependencies", "it_system", t =>
+                    {
+                        t.HasCheckConstraint("CK_dependencies_different_systems", "[parent_id] <> [child_id]");
+                    });
+
+                b
+                    .ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("history_dependencies", "it_system");
+                            ttb
+                                .HasPeriodStart("PeriodStart")
+                                .HasColumnName("period_start");
+                            ttb
+                                .HasPeriodEnd("PeriodEnd")
+                                .HasColumnName("period_end");
+                        }))
+                    .HasAnnotation("HexBox:CatalogCreate", true)
+                    .HasAnnotation("HexBox:CatalogDeleteParents", new[] { "ParentId", "ChildId" })
+                    .HasAnnotation("HexBox:CatalogHistoryParents", new[] { "ParentId" })
+                    .HasAnnotation("SqlServer:UseSqlOutputClause", false);
             });
 
         modelBuilder.Entity("Common.Models.ItSystem.ItSystemExploitationPerson", b =>
@@ -3582,13 +3695,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(3)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -3615,10 +3728,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_exploitation_persons", "it_system");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -3664,13 +3777,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(3)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -3697,10 +3810,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_owners", "it_system");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -3746,13 +3859,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -3779,10 +3892,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_teams", "it_system");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -3831,13 +3944,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -3862,10 +3975,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_roles", "role");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -3994,13 +4107,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4025,10 +4138,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_accesses", "role");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -4075,13 +4188,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4108,10 +4221,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_services", "role");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -4167,13 +4280,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4200,10 +4313,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_teams", "role");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -4249,13 +4362,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(3)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4282,10 +4395,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_users", "role");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -4358,13 +4471,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4391,10 +4504,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_external_ips", "rule");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -4468,13 +4581,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(10);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(9);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4500,10 +4613,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_external_nets", "rule");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -4554,13 +4667,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4585,10 +4698,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_net_objects", "rule");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -4634,13 +4747,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4666,10 +4779,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_net_object_subnets", "rule");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -4759,13 +4872,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(13);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(12);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4797,10 +4910,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_server_nets", "rule");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -4848,13 +4961,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4881,10 +4994,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_user_nets", "rule");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -4962,13 +5075,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(2)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(10);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -4996,10 +5109,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_user_net_accesses", "rule");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -5056,13 +5169,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -5084,10 +5197,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_services", "service");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -5146,13 +5259,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -5177,10 +5290,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_disk_types", "shd");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -5257,13 +5370,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(9);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(8);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -5292,10 +5405,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_luns", "shd");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -5341,13 +5454,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -5374,10 +5487,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_lun_clusters", "shd");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -5426,13 +5539,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -5457,10 +5570,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_tiers", "shd");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -5660,7 +5773,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     new
                     {
                         Key = "GROUP_DN",
-                        Value = "[\"DC=DOMAIN,DC=RU\"]"
+                        Value = "[\"\"]"
                     },
                     new
                     {
@@ -5675,7 +5788,7 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     new
                     {
                         Key = "USER_DN",
-                        Value = "[\"DC=DOMAIN,DC=RU\"]"
+                        Value = "[\"\"]"
                     },
                     new
                     {
@@ -5833,13 +5946,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("width")
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -5865,10 +5978,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_field_settings", "system");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -5958,13 +6071,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -5989,10 +6102,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_teams", "team");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -6092,6 +6205,89 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasAnnotation("HexBox:CatalogDeleteParents", new string[0]);
             });
 
+        modelBuilder.Entity("Common.Models.Team.TeamOwner", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("id")
+                    .HasColumnOrder(0)
+                    .HasDefaultValueSql("NEWID()");
+
+                var sequenceId = b.Property<long>("SequenceId")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint")
+                    .HasColumnName("sequence_id")
+                    .HasColumnOrder(1);
+
+                SqlServerPropertyBuilderExtensions.UseIdentityColumn(sequenceId);
+
+                b.Property<Guid?>("ServiceBy")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("service_by")
+                    .HasColumnOrder(7);
+
+                b.Property<Guid>("TeamId")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("team_id")
+                    .HasColumnOrder(2)
+                    .HasAnnotation("HexBox:CatalogCreateOnly", true);
+
+                b.Property<Guid>("UserBy")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("user_by")
+                    .HasColumnOrder(6);
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uniqueidentifier")
+                    .HasColumnName("user_id")
+                    .HasColumnOrder(3)
+                    .HasAnnotation("HexBox:CatalogCreateOnly", true);
+
+                b.Property<DateTime>("PeriodEnd")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("period_end")
+                    .HasColumnOrder(5);
+
+                b.Property<DateTime>("PeriodStart")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("datetime2")
+                    .HasColumnName("period_start")
+                    .HasColumnOrder(4);
+
+                var key = b.HasKey("Id");
+
+                SqlServerKeyBuilderExtensions.IsClustered(key, false);
+
+                b.HasIndex("UserId");
+
+                var index = b.HasIndex(new[] { "SequenceId" }, "owners_sequence_id")
+                    .IsUnique();
+
+                SqlServerIndexBuilderExtensions.IsClustered(index);
+
+                b.HasIndex(new[] { "TeamId", "UserId" }, "owners_team_id_user_id")
+                    .IsUnique();
+
+                b.ToTable("owners", "team");
+
+                b
+                    .ToTable(tb => tb.IsTemporal(ttb =>
+                        {
+                            ttb.UseHistoryTable("history_owners", "team");
+                            ttb
+                                .HasPeriodStart("PeriodStart")
+                                .HasColumnName("period_start");
+                            ttb
+                                .HasPeriodEnd("PeriodEnd")
+                                .HasColumnName("period_end");
+                        }))
+                    .HasAnnotation("HexBox:CatalogCreate", true)
+                    .HasAnnotation("HexBox:CatalogDeleteParents", new[] { "TeamId", "UserId" })
+                    .HasAnnotation("HexBox:CatalogHistoryParents", new[] { "TeamId" });
+            });
+
         modelBuilder.Entity("Common.Models.Team.TeamUser", b =>
             {
                 b.Property<Guid>("Id")
@@ -6137,13 +6333,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(3)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -6170,10 +6366,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_users", "team");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -6394,13 +6590,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(9);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(8);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -6426,10 +6622,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_approvals", "ticket");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -6552,13 +6748,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -6586,10 +6782,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_types", "ticket");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -6907,13 +7103,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(8);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(7);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -6942,10 +7138,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_clusters", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -7093,13 +7289,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(7)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(21);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7156,10 +7352,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_vms", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -7214,13 +7410,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(2)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7249,10 +7445,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_admins", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -7310,13 +7506,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(3)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7345,10 +7541,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_aliases", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -7424,13 +7620,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(2)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(9);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7465,10 +7661,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_disks", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -7518,13 +7714,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7551,10 +7747,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_dns_names", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -7605,13 +7801,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7636,10 +7832,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_functions", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -7694,13 +7890,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(2)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7727,10 +7923,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_owners", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -7778,13 +7974,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnOrder(3)
                     .HasAnnotation("HexBox:CatalogEditable", true);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7812,10 +8008,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_software", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogBulkEdit", true)
@@ -7865,13 +8061,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7896,10 +8092,10 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_types", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
@@ -7966,13 +8162,13 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasColumnName("user_by")
                     .HasColumnOrder(6);
 
-                b.Property<DateTime>("period_end")
+                b.Property<DateTime>("PeriodEnd")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_end")
                     .HasColumnOrder(5);
 
-                b.Property<DateTime>("period_start")
+                b.Property<DateTime>("PeriodStart")
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("datetime2")
                     .HasColumnName("period_start")
@@ -7997,14 +8193,25 @@ partial class DataContextModelSnapshot : ModelSnapshot
                         {
                             ttb.UseHistoryTable("history_virtualization_clusters", "vm");
                             ttb
-                                .HasPeriodStart("period_start")
+                                .HasPeriodStart("PeriodStart")
                                 .HasColumnName("period_start");
                             ttb
-                                .HasPeriodEnd("period_end")
+                                .HasPeriodEnd("PeriodEnd")
                                 .HasColumnName("period_end");
                         }))
                     .HasAnnotation("HexBox:CatalogCreate", true)
                     .HasAnnotation("HexBox:CatalogDeleteParents", new string[0]);
+            });
+
+        modelBuilder.Entity("Back.Db.RuleTicketLink", b =>
+            {
+                b.HasOne("Common.Models.Ticket.Ticket", "Ticket")
+                    .WithMany()
+                    .HasForeignKey("TicketId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Ticket");
             });
 
         modelBuilder.Entity("Common.Models.Agreement.Agreement", b =>
@@ -8473,6 +8680,27 @@ partial class DataContextModelSnapshot : ModelSnapshot
                 b.Navigation("User");
             });
 
+        modelBuilder.Entity("Common.Models.ItSystem.ItSystemDependency", b =>
+            {
+                b.HasOne("Common.Models.ItSystem.ItSystem", "Child")
+                    .WithMany("ParentDependencies")
+                    .HasForeignKey("ChildId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("FK_dependencies_child");
+
+                b.HasOne("Common.Models.ItSystem.ItSystem", "Parent")
+                    .WithMany("ServerDependencies")
+                    .HasForeignKey("ParentId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("FK_dependencies_parent");
+
+                b.Navigation("Child");
+
+                b.Navigation("Parent");
+            });
+
         modelBuilder.Entity("Common.Models.ItSystem.ItSystemExploitationPerson", b =>
             {
                 b.HasOne("Common.Models.ItSystem.ItSystem", "ItSystem")
@@ -8788,6 +9016,27 @@ partial class DataContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("FK_child_groups_groups");
 
                 b.Navigation("Group");
+            });
+
+        modelBuilder.Entity("Common.Models.Team.TeamOwner", b =>
+            {
+                b.HasOne("Common.Models.Team.Team", "Team")
+                    .WithMany("Owners")
+                    .HasForeignKey("TeamId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("FK_team_owners_teams");
+
+                b.HasOne("Common.Models.User.User", "User")
+                    .WithMany("TeamOwners")
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.NoAction)
+                    .IsRequired()
+                    .HasConstraintName("FK_team_owners_users");
+
+                b.Navigation("Team");
+
+                b.Navigation("User");
             });
 
         modelBuilder.Entity("Common.Models.Team.TeamUser", b =>
@@ -9312,7 +9561,11 @@ partial class DataContextModelSnapshot : ModelSnapshot
 
                 b.Navigation("Owners");
 
+                b.Navigation("ParentDependencies");
+
                 b.Navigation("RuleUserNets");
+
+                b.Navigation("ServerDependencies");
 
                 b.Navigation("Teams");
 
@@ -9387,6 +9640,8 @@ partial class DataContextModelSnapshot : ModelSnapshot
 
                 b.Navigation("RoleTeams");
 
+                b.Navigation("Owners");
+
                 b.Navigation("TeamUsers");
             });
 
@@ -9428,6 +9683,8 @@ partial class DataContextModelSnapshot : ModelSnapshot
                 b.Navigation("RoleUsers");
 
                 b.Navigation("Settings");
+
+                b.Navigation("TeamOwners");
 
                 b.Navigation("TeamUsers");
 

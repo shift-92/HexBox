@@ -16,7 +16,7 @@ public abstract class CatalogCache
         Order = order;
         DisabledExport = disabledExport;
         EventTypes = [name];
-        HistoryTypes = [name];
+        HistoryTypes = Common.Models.History.HistoryEvent.TypesFor(name);
         ProjectedProperties = type.GetProperties().Where(p => p.IsDefined(typeof(SelectAttribute), false)).ToArray();
         if (ProjectedProperties.All(p => p.Name != nameof(IModel.Id)))
             throw new InvalidOperationException($"В проекции {name} отсутствует Id.");
@@ -32,7 +32,7 @@ public abstract class CatalogCache
     public IReadOnlyList<PropertyInfo> ProjectedProperties { get; }
     internal string Projection { get; }
     public string[] EventTypes { get; internal set; }
-    public string[] HistoryTypes { get; protected init; }
+    public string[] HistoryTypes { get; }
     public abstract IReadOnlyList<IModel> Rows { get; }
     public virtual bool CanReadRow(IModel row, CurrentUserService user) => Type.IsInstanceOfType(row) && row.Id != Common.DefaultGuid.ND;
     public virtual string? ReadableName(IModel row, Func<string, bool> canRead) =>
@@ -165,11 +165,10 @@ internal sealed class CommonModelCache<T> : CatalogCache<T> where T : class, IMo
 {
     private readonly Func<T, CurrentUserService, bool>? _canReadRow;
 
-    internal CommonModelCache(WebDataService data, int order, bool disabledExport, Func<T, CurrentUserService, bool>? canReadRow, string[]? historyTypes)
+    internal CommonModelCache(WebDataService data, int order, bool disabledExport, Func<T, CurrentUserService, bool>? canReadRow)
         : this(data, new T(), order, disabledExport)
     {
         _canReadRow = canReadRow;
-        if (historyTypes is not null) HistoryTypes = historyTypes;
     }
 
     public override bool CanReadRow(IModel row, CurrentUserService user) =>

@@ -7,6 +7,7 @@ public sealed record PagedTableColumn<T>(string Title, string Width, RenderFragm
     string? QueryExpression = null)
 {
     public string ValueExpression => Kind == PagedFilterKind.Enum ? $"int({QueryExpression ?? Field})" : QueryExpression ?? Field;
+    public bool IsDate => Kind is PagedFilterKind.Date or PagedFilterKind.CalendarDate;
 }
 
-public enum PagedFilterKind { Text, Number, Guid, Date, Enum, Choice }
+public enum PagedFilterKind { Text, Number, Guid, Date, Enum, Choice, CalendarDate }

@@ -69,7 +69,10 @@ public partial class Data
     public const string CLUSTER_METHOD = "ClusterMethod", CLUSTER_METHOD_NAME = "Метод кластеризации", CLUSTER_METHOD_ACCESS = MODEL + "61" + DOT;
     public const string DNS_NAME = "DnsName", DNS_NAME_NAME = "DNS имя", DNS_NAME_ACCESS = MODEL + "62" + DOT;
     public const string IT_SYSTEM_ARCHITECT = "ItSystemArchitect", IT_SYSTEM_ARCHITECT_NAME = "Архитектор ИТ системы", IT_SYSTEM_ARCHITECT_ACCESS = MODEL + "63" + DOT;
+    public const string IT_SYSTEM_DEPENDENCY = "ItSystemDependency", IT_SYSTEM_DEPENDENCY_NAME = "Серверная зависимость", IT_SYSTEM_DEPENDENCY_ACCESS = MODEL + "65" + DOT;
     public const string IT_SYSTEM_ADMINISTRATOR = "ItSystemAdministrator", IT_SYSTEM_ADMINISTRATOR_NAME = "Администратор ИТ системы", IT_SYSTEM_ADMINISTRATOR_ACCESS = MODEL + "64" + DOT;
+
+    public const string TEAM_OWNER = "TeamOwner", TEAM_OWNER_NAME = "Владелец команды", TEAM_OWNER_ACCESS = MODEL + "66" + DOT;
 
     public const string SYSTEM_MODEL = SYSTEM + "2" + DOT;
     public const string ROLE = "Role", ROLE_NAME = "Роль", ROLE_ACCESS = SYSTEM_MODEL + "1" + DOT;
@@ -180,6 +183,10 @@ public partial class Data
         DataTypes.Add(FieldSetting.OBJECT_TYPE, new TypeData(typeof(FieldSetting), i++));
         DataTypes.Add(ApiLog.OBJECT_TYPE, new TypeData(typeof(ApiLog), i++) { ReadOnlyApi = true });
 
+        DataTypes.Add(ItSystemDependency.OBJECT_TYPE, new TypeData(typeof(ItSystemDependency), i++));
+
+        DataTypes.Add(TeamOwner.OBJECT_TYPE, new TypeData(typeof(TeamOwner), i++));
+
         DataNameTypes = DataTypes.ToDictionary(x => x.Value.Type, x => x.Key);
         DataNameTypeNames = DataTypes.ToDictionary(x => x.Value.Type.Name, x => x.Key, StringComparer.OrdinalIgnoreCase);
     }
@@ -209,6 +216,7 @@ public partial class Data
     public class Meta
     {
         public string DisplayName { get; set; } = string.Empty;
+        public bool IsTemporal { get; set; }
         public string Access { get; set; } = string.Empty;
         public EnumLevelAccess AccessLevels { get; set; }
         public string AccessLevelsString { get; set; } = string.Empty;

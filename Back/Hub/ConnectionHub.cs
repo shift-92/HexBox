@@ -4,8 +4,9 @@ using HexBox.Diagnostics;
 
 namespace Back.Hub;
 
-public class ConnectionHub(IConfiguration configuration, TokenService tokenService, ILogger<ConnectionHub> logger, ApplicationConsole console) : BackgroundService
+public class ConnectionHub(IConfiguration configuration, TokenService tokenService, ILogger<ConnectionHub> logger, KafkaProducerService kafkaProducer, ApplicationConsole console) : BackgroundService
 {
+    private readonly int _maxObjectsPerMessage = GetMaxObjectsPerMessage(configuration);
     private readonly SemaphoreSlim _connecting = new(1);
     private readonly HubConnection _connection = new HubConnectionBuilder().WithUrl($"{configuration.GetSection("EventUrl").Value}/eventHub?consoleSource=Back", config =>
     {
@@ -56,8 +57,16 @@ public class ConnectionHub(IConfiguration configuration, TokenService tokenServi
         return (entry, new HubOperation(type, id, fields, fields.Count > 0 ? Operation.Update : Operation.NotChange));
     }
 
+    private static int GetMaxObjectsPerMessage(IConfiguration configuration)
+    {
+        var limit = configuration.GetValue("Kafka:MaxObjectsPerMessage", 1000);
+        return limit > 0 ? limit : throw new InvalidOperationException("Kafka:MaxObjectsPerMessage должен быть больше нуля.");
+    }
+
     public async Task SendFrontHub(List<HubOperation> hubs, HttpContext? context = null, Guid? actionId = null)
     {
+        var sessionId = Guid.TryParse(context?.Request.Headers["cmdb-session-id"].ToString(), out var session) ? session : default;
+        var userId = Guid.TryParse(context?.Request.Headers["cmdb-user-id"].ToString(), out var user) ? user : default;
         foreach (var operations in hubs.GroupBy(x => x.Operation).OrderBy(x => x.Key))
         {
             var types = operations.Key == Operation.Delete ? operations.GroupBy(x => x.Type)
@@ -65,13 +74,12 @@ public class ConnectionHub(IConfiguration configuration, TokenService tokenServi
                 : operations.GroupBy(x => x.Type).OrderBy(x => Data.DataTypes.TryGetValue(x.Key, out var i) ? i.Order : throw new InvalidOperationException($"Тип '{x.Key}' не поддерживается."));
             foreach (var items in types)
             {
-                Dictionary<string, string[]> ids = [];
-                foreach (var item in items.GroupBy(x => x.Id.ToString()!)) ids.Add(item.Key, [.. item.SelectMany(x => x.Fields).Distinct()]);
-                await SendAsync("FrontHub",
-                    items.Key,
-                    context != null && context.Request.Headers.TryGetValue("cmdb-session-id", out var session) && Guid.TryParse(session.ToString(), out var sessionId) ? sessionId : default,
-                    context != null && context.Request.Headers.TryGetValue("cmdb-user-id", out var user) && Guid.TryParse(user.ToString(), out var userId) ? userId : default,
-                    new DataHub<string> { Ids = ids, Action = (int)operations.Key, ActionId = actionId });
+                foreach (var batch in items.GroupBy(x => x.Id.ToString()!).Chunk(_maxObjectsPerMessage))
+                {
+                    var ids = batch.ToDictionary(item => item.Key, item => item.SelectMany(x => x.Fields).Distinct().ToArray());
+                    await SendAsync("FrontHub", items.Key, sessionId, userId,
+                        new DataHub<string> { Ids = ids, Action = (int)operations.Key, ActionId = actionId });
+                }
             }
         }
     }
@@ -97,7 +105,7 @@ public class ConnectionHub(IConfiguration configuration, TokenService tokenServi
         var json = data.JsonSerialize();
         await SendAsync(method, [type, sessionId, userId, json], ct);
         if (data.Action == (int)Operation.NotChange || (data.Action == (int)Operation.Update && data.Ids.All(x => x.Value.Length == 0))) return;
-        //_ = kafkaProducer.SendMessageAsync(type, userId, json);
+        _ = kafkaProducer.SendMessageAsync(type, userId, json);
     }
 
     public async Task SendAsync(string method, object?[] args, CancellationToken ct = default)

@@ -42,6 +42,6 @@ public class HistoryValue : IModel, ISequence
     public string GetObjectType() => OBJECT_TYPE;
     public string GetTitle() => TITLE;
     public string GetObjectName() => OBJECT_NAME;
-    public override string ToString() => Id.ToString();
-    public string ToDescription() => ToString();
+    public override string ToString() => ModelDescription.Join(HistoryId.ToString(), Field);
+    public string ToDescription() => ModelDescription.Join(ToString(), Value);
 }

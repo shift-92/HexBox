@@ -1,0 +1,105 @@
+@using Common.Interfaces.Models
+@using Common.Models.ItSystem
+@using Front.UniversalTables.Configuration
+@implements IDisposable
+@inject BackService Back
+@inject WebDataService WebData
+@inject ILogger<RuleTicketHistoryLoader> Logger
+
+@if (_failed)
+{
+    <div role="status">Не удалось загрузить заявки сетевых правил.
+        <button type="button" class="mud-link" @onclick="ReloadAsync">Повторить</button>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string RuleType { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<object> Rows { get; set; } = [];
+    [Parameter, EditorRequired] public Dictionary<Guid, RuleTicketDto[]> History { get; set; } = [];
+    [Parameter, EditorRequired] public Func<Task> Refresh { get; set; } = null!;
+
+    private IReadOnlyList<object>? _lastRows;
+    private HashSet<Guid> _ids = [];
+    private CancellationTokenSource? _request;
+    private bool _failed, _disposed;
+
+    internal static void Configure<T>(Columns<T> columns, string ruleType) where T : class, IModel
+    {
+        Dictionary<Guid, RuleTicketDto[]> history = [];
+        string Text(T rule) => history.TryGetValue(rule.Id, out var links)
+            ? string.Join(", ", links.Select(link => link.OuterKey ?? "Заявка HexBox")) : "";
+        var column = columns.AddComputed("RuleTickets", Text, showInTicket: true).Title("Заявки").Width(350).Definition;
+        column.ShowInLivePassport = true;
+        column.DataLoader = data => @<RuleTicketHistoryLoader RuleType="@ruleType" Rows="@data.Rows" History="@history" Refresh="@data.Refresh" />;
+        column.CellTemplate = cell => @<RuleTicketHistoryCell Links="@history.GetValueOrDefault(cell.Entity.Id)" />;
+        column.TooltipTemplate = cell => @<span>@Text((T)cell.Row)</span>;
+        column.FilterTemplate = choice => @<span>@choice.Label</span>;
+    }
+
+    protected override void OnInitialized()
+    {
+        WebData.TicketEvent += TicketChanged;
+        WebData.WebDataEvent += AccessChanged;
+    }
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(_lastRows, Rows)) return Task.CompletedTask;
+        _lastRows = Rows;
+        var ids = Rows.Cast<IModel>().Select(row => row.Id).ToHashSet();
+        if (_ids.SetEquals(ids)) return Task.CompletedTask;
+        _ids = ids;
+        return ReloadAsync();
+    }
+
+    private Task TicketChanged(Guid ticketId, Guid systemId, EnumTicketStatus status) =>
+        status == EnumTicketStatus.Completed ? InvokeAsync(ReloadAsync) : Task.CompletedTask;
+
+    private Task AccessChanged(string type, Guid sessionId, Guid userId, EventHubService.Operation operation, string? message) =>
+        operation != EventHubService.Operation.NotChange && (RoleAccessPolicy.Events.Contains(type) ||
+            type is ItSystemOwner.OBJECT_TYPE or ItSystemTeam.OBJECT_TYPE or ItSystemExploitationPerson.OBJECT_TYPE or ItSystem.OBJECT_TYPE)
+            ? InvokeAsync(ReloadAsync) : Task.CompletedTask;
+
+    private async Task ReloadAsync()
+    {
+        if (_disposed) return;
+        _request?.Cancel();
+        using var request = new CancellationTokenSource();
+        _request = request;
+        var ids = _ids;
+        var hadHistory = History.Count > 0;
+        History.Clear();
+        _failed = false;
+        try
+        {
+            if (hadHistory) await Refresh();
+            List<RuleTicketDto> links = [];
+            foreach (var batch in ids.Chunk(1000))
+                links.AddRange(await Back.GetRuleTickets(RuleType, batch, request.Token));
+            request.Token.ThrowIfCancellationRequested();
+            var groups = links.ToLookup(link => link.RuleId);
+            foreach (var id in ids)
+                History[id] = [.. groups[id].OrderByDescending(link => link.CompletedUtc).ThenBy(link => link.TicketId)];
+        }
+        catch (Exception) when (request.IsCancellationRequested) { return; }
+        catch (Exception ex)
+        {
+            _failed = true;
+            Logger.LogWarning(ex, "Ошибка загрузки заявок для {RuleType}", RuleType);
+        }
+        finally
+        {
+            if (ReferenceEquals(_request, request)) _request = null;
+        }
+        if (!_disposed && !request.IsCancellationRequested) await Refresh();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _request?.Cancel();
+        WebData.TicketEvent -= TicketChanged;
+        WebData.WebDataEvent -= AccessChanged;
+    }
+}

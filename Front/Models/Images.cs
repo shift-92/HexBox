@@ -11,7 +11,7 @@ public class Images
         [Data.TEAM] = Icons.Material.Filled.SupervisedUserCircle,
         [Data.TICKET] = Icons.Material.Filled.StickyNote2,
         [Data.FIELD_SETTING] = Icons.Material.Filled.Storage,
-        [Data.IT_SYSTEM] = Icons.Material.Filled.PermIdentity,
+        [Data.IT_SYSTEM] = Icons.Material.Filled.ViewInAr,
         [Data.VM] = Icons.Material.Filled.Dvr,
         [Data.VM_SOFTWARE] = Icons.Material.Filled.Storage,
         [Data.VM_ADMIN] = Icons.Material.Filled.Storage,

@@ -1,0 +1,209 @@
+@using Common.Models.History
+@using Common.Models.ItSystem
+@using System.Globalization
+@implements IDisposable
+@inject BackService Back
+@inject CurrentUserService CurrentUser
+@inject NavigationManager Navigation
+
+<div class="passport-history pa-3">
+    <div class="passport-history-controls">
+        <label>С <input type="date" @bind="_from" /></label>
+        <label>По <input type="date" @bind="_through" /></label>
+        <label @onpointerenter="LoadTypes">Тип объекта
+            <select @bind="_type" @onfocus="LoadTypes" @onpointerdown="LoadTypes">
+                <option value="">Все типы</option>
+                @foreach (var option in _types) { <option value="@option.Code">@option.Title</option> }
+            </select>
+        </label>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="Refresh" Disabled="@(!HasFilters || InvalidRange || _loading && !Dirty)">@(_applied == default || Dirty ? "Применить" : "Обновить")</MudButton>
+        @if (HasFilters || From != null || Through != null || ObjectType != null)
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="ResetFilters">Сбросить</MudButton>
+        }
+        @if (_loading) { <MudProgressCircular Indeterminate Size="Size.Small" /> }
+    </div>
+    @if (InvalidRange) { <MudText Color="Color.Error">Конец периода раньше начала.</MudText> }
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Error">@_error</MudAlert>
+    }
+    else if (_applied == default)
+    {
+        <MudText>Укажите период или выберите тип объекта и нажмите «Применить».</MudText>
+    }
+    else if (!_loading && _items.Count == 0)
+    {
+        <MudText>Для выбранных фильтров изменений не найдено.</MudText>
+    }
+    @foreach (var entry in _items)
+    {
+        @if (entry.TicketId is Guid ticket)
+        {
+            <div class="history-entry">
+                @Stamp(entry)
+                <a class="mud-link" href="@($"/types/ItSystem/{SystemId}?ticket={ticket}&tab=6")">Заявка применена @entry.ObjectName</a>
+            </div>
+        }
+        else if (entry.Changes.Length == 0)
+        {
+            <div class="history-entry">@Heading(entry) · <a class="mud-link" href="@SnapshotUrl(entry.DateUtc)">Состояние на этот момент</a></div>
+        }
+        else
+        {
+            <details class="history-entry" @key="entry">
+                <summary>@Heading(entry)</summary>
+                <table>
+                    <thead><tr><th>Поле</th><th>Было</th><th>Стало</th></tr></thead>
+                    <tbody>
+                        @foreach (var change in entry.Changes)
+                        {
+                            <tr>
+                                <td>@change.Title</td>
+                                <td>@(entry.Action == EnumHistoryType.Add ? "—" : Display(change.Before))</td>
+                                <td>@(entry.Action == EnumHistoryType.Delete ? "—" : Display(change.After))</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <a class="mud-link" href="@SnapshotUrl(entry.DateUtc)">Состояние на этот момент</a>
+            </details>
+        }
+    }
+    @if (_next is not null)
+    {
+        <div class="passport-history-controls">
+            <MudButton OnClick="More" Disabled="@(_loading || Dirty)">Показать ещё</MudButton>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid SystemId { get; set; }
+    [Parameter] public string? From { get; set; }
+    [Parameter] public string? Through { get; set; }
+    [Parameter] public string? ObjectType { get; set; }
+    private readonly List<PassportHistoryItem> _items = [];
+    private PassportHistoryCursor? _next;
+    private CancellationTokenSource? _request;
+    private bool _loading;
+    private string? _error;
+    private DateTime? _from, _through;
+    private string? _type;
+    private PassportHistoryType[] _types = [];
+    private (DateTime? From, DateTime? Through, string? Type) _applied;
+    private (Guid System, string? From, string? Through, string? Type)? _loaded;
+    private bool Dirty => _applied != (_from, _through, _type);
+    private bool InvalidRange => _from > _through;
+    private bool HasFilters => _from.HasValue || _through.HasValue || !string.IsNullOrWhiteSpace(_type);
+    private string SnapshotUrl(DateTime utc) => Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        { ["tab"] = "7", ["at"] = utc.ToString("O"), ["ticket"] = null });
+
+    protected override Task OnParametersSetAsync()
+    {
+        var scope = (SystemId, From, Through, ObjectType);
+        if (_loaded == scope) return Task.CompletedTask;
+        if (_loaded?.System != SystemId) _types = [];
+        _loaded = scope;
+        _type = string.IsNullOrWhiteSpace(ObjectType) ? null : ObjectType;
+        static DateTime? Parse(string? value) => DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var date) ? date : null;
+        _from = Parse(From);
+        _through = Parse(Through);
+        _applied = (_from, _through, _type);
+        var invalid = InvalidRange || From is not null && _from is null || Through is not null && _through is null;
+        if (invalid || !HasFilters)
+        {
+            _request?.Cancel();
+            _items.Clear();
+            _next = null;
+            _error = invalid ? "Проверьте даты в фильтре истории." : null;
+            return Task.CompletedTask;
+        }
+        return Load(null);
+    }
+    private Task LoadTypes() => !_loading && _types.Length == 0 ? Load(null, typesOnly: true) : Task.CompletedTask;
+    private Task ResetFilters()
+    {
+        (_from, _through, _type) = (null, null, null);
+        return Refresh();
+    }
+    private Task Refresh()
+    {
+        if (InvalidRange) return Task.CompletedTask;
+        if (string.IsNullOrEmpty(_type)) _type = null;
+        var url = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["historyFrom"] = _from?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["historyThrough"] = _through?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["historyType"] = _type
+        });
+        if (url != Navigation.Uri)
+        {
+            Navigation.NavigateTo(url, replace: true);
+            return Task.CompletedTask;
+        }
+        return HasFilters ? Load(null) : Task.CompletedTask;
+    }
+    private Task More() => _next is null ? Task.CompletedTask : Load(_next);
+
+    private async Task Load(PassportHistoryCursor? cursor, bool typesOnly = false)
+    {
+        if (!typesOnly && _applied == default) return;
+        _request?.Cancel();
+        using var request = new CancellationTokenSource();
+        _request = request;
+        _loading = true;
+        _error = null;
+        if (!typesOnly && cursor is null) { _items.Clear(); _next = null; }
+        try
+        {
+            List<string> query = [];
+            if (cursor is not null) query.Add($"ticks={cursor.Ticks}&source={cursor.Source}&sequence={cursor.Sequence}");
+            if (_applied.Type is { } type) query.Add($"objectType={Uri.EscapeDataString(type)}");
+            void Boundary(string key, DateTime day, int days)
+            {
+                var ticks = day.Date.Ticks + days * TimeSpan.TicksPerDay - CurrentUser.TimeZone * TimeSpan.TicksPerMinute;
+                var utc = new DateTime(Math.Clamp(ticks, 0, DateTime.MaxValue.Ticks), DateTimeKind.Utc);
+                query.Add($"{key}={Uri.EscapeDataString(utc.ToString("O"))}");
+            }
+            if (_applied.From is DateTime from) Boundary("from", from, 0);
+            if (_applied.Through is DateTime through) Boundary("before", through, 1);
+            var url = $"{ItSystem.OBJECT_TYPE}/{SystemId}/history?" + (typesOnly ? "typesOnly=true" : string.Join("&", query));
+            var json = await Back.Get(url, ct: request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            var page = json.JsonDeserialize<PassportHistoryPage>() ?? throw new InvalidOperationException("Не удалось прочитать историю.");
+            _types = page.Types;
+            if (typesOnly) return;
+            _items.AddRange(page.Items);
+            _next = page.Next;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception ex) when (!request.IsCancellationRequested)
+        {
+            if (ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound })
+            {
+                _items.Clear();
+                _types = [];
+                _next = null;
+                _error = "История этой ИТ-системы недоступна.";
+            }
+            else _error = "Не удалось загрузить историю. Повторите запрос.";
+        }
+        finally { if (_request == request) { _request = null; _loading = false; } }
+    }
+
+    private RenderFragment Stamp(PassportHistoryItem entry) => @<span class="stamp">
+        @CurrentUser.FormatTicketTime(entry.DateUtc) ·
+        @if (entry.UserId is Guid user && user != Guid.Empty) { <UserView UserId="user" Passive /> }
+        else { <span>Автор неизвестен</span> }
+    </span>;
+
+    private RenderFragment Heading(PassportHistoryItem entry) => @<span>
+        @Stamp(entry) · <strong>@entry.ObjectTitle @entry.ObjectName</strong> ·
+        @(entry.Action switch { EnumHistoryType.Add => "Добавление в паспорт", EnumHistoryType.Delete => "Исключение из паспорта", _ => "Изменение" })
+        @if (entry.Action == EnumHistoryType.Update) { <span> · @string.Join(", ", entry.Changes.Select(c => c.Title))</span> }
+    </span>;
+    private static string Display(string? value) => value switch { null => "Не задано", "" => "Пустая строка", _ => value };
+    public void Dispose() => _request?.Cancel();
+}

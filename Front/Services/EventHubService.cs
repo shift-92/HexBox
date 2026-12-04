@@ -4,13 +4,49 @@ using HexBox.Diagnostics;
 
 namespace Front.Services;
 
-public class EventHubService(TokenService token, IConfiguration configuration)
+public class EventHubService : IAsyncDisposable
 {
-    private readonly HubConnection _hub = new HubConnectionBuilder().WithUrl($"{configuration.GetSection("EventUrl").Value}/EventHub", config =>
+    private readonly HubConnection _hub;
+    private readonly HubConnection _workerHub;
+    private readonly Lock _workerStartLock = new();
+    private Task _workerStart = Task.CompletedTask;
+
+    public EventHubService(TokenService token, IConfiguration configuration)
     {
-        config.AccessTokenProvider = async () => await token.GetToken();
-        config.HttpMessageHandlerFactory = x => Configure.GetHandler(configuration);
-    }).WithAutomaticReconnect(new Configure.RetryPolicyLoop()).Build();
+        HubConnection CreateConnection(string hub) => new HubConnectionBuilder().WithUrl($"{configuration["EventUrl"]}/{hub}", config =>
+        {
+            config.AccessTokenProvider = async () => await token.GetToken();
+            config.HttpMessageHandlerFactory = _ => Configure.GetHandler(configuration);
+        }).WithAutomaticReconnect(new Configure.RetryPolicyLoop()).Build();
+
+        _hub = CreateConnection("EventHub");
+        _workerHub = CreateConnection("workerhub");
+        _workerHub.On<string, int, DateTime>("WorkerState", async (name, state, date) =>
+        {
+            if (WorkerStateChanged is { } subscribers)
+                await Task.WhenAll(subscribers.GetInvocationList().Cast<WorkerStateHandler>()
+                    .Select(async handler => await handler(name, state, date)));
+        });
+    }
+
+    public delegate Task WorkerStateHandler(string name, int state, DateTime date);
+    public event WorkerStateHandler? WorkerStateChanged;
+
+    public Task EnsureWorkerHubStartedAsync()
+    {
+        lock (_workerStartLock)
+        {
+            if (_workerStart.IsCompleted && _workerHub.State == HubConnectionState.Disconnected)
+                _workerStart = _workerHub.StartAsync();
+            return _workerStart;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _workerHub.DisposeAsync();
+        await _hub.DisposeAsync();
+    }
 
     public async Task Start(CancellationToken ct)
     {
